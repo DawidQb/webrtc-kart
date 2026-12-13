@@ -1,0 +1,21 @@
+import { coastal } from './coastal';
+import { Track } from './track';
+import type { TrackDef, TrackId } from './types';
+
+export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = { coastal };
+
+const cache = new Map<TrackId, Track>();
+
+export function getTrack(id: TrackId): Track {
+  let t = cache.get(id);
+  if (!t) {
+    const def = TRACK_DEFS[id];
+    if (!def) throw new Error(`Unknown track ${id}`);
+    t = new Track(def);
+    cache.set(id, t);
+  }
+  return t;
+}
+
+export { Track } from './track';
+export type { TrackDef, TrackId } from './types';

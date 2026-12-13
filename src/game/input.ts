@@ -49,15 +49,21 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 /** Tracks keyboard state and polls the first connected gamepad. */
 export class InputManager {
   private readonly keys = new Set<string>();
+  /** Keys pressed since the last read: a tap shorter than a frame still counts once. */
+  private readonly tapped = new Set<string>();
   private readonly off: () => void;
 
   constructor(target: Window = window) {
     const down = (e: KeyboardEvent) => {
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       this.keys.add(e.code);
+      this.tapped.add(e.code);
     };
     const up = (e: KeyboardEvent) => this.keys.delete(e.code);
-    const blur = () => this.keys.clear();
+    const blur = () => {
+      this.keys.clear();
+      this.tapped.clear();
+    };
     target.addEventListener('keydown', down);
     target.addEventListener('keyup', up);
     target.addEventListener('blur', blur);
@@ -77,7 +83,9 @@ export class InputManager {
           pad = g;
           break;
         }
-    return mapInput({ keys: this.keys, pad });
+    const keys = this.tapped.size ? new Set([...this.keys, ...this.tapped]) : this.keys;
+    this.tapped.clear();
+    return mapInput({ keys, pad });
   }
 
   dispose(): void {

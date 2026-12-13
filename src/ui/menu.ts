@@ -14,8 +14,9 @@ import { h } from './dom';
 import { formatTime } from '../game/race';
 import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
+import { MultiplayerPanel, type NetApi } from './multiplayer';
 
-export type MenuPage = 'main' | 'setup' | 'timeTrial' | 'settings';
+export type MenuPage = 'main' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
 
 export interface RaceChoice {
   /** Defaults to a race against the AI. */
@@ -27,6 +28,8 @@ export interface RaceChoice {
 
 export interface MenuCallbacks {
   startRace(choice: RaceChoice): void;
+  /** Online play; the Multiplayer button is disabled without it. */
+  net?: NetApi;
 }
 
 const TRACKS: TrackId[] = ['coastal', 'neon'];
@@ -45,6 +48,10 @@ export class Menu {
   }
 
   show(page: MenuPage): void {
+    if (page !== 'multiplayer' && this.mp) {
+      this.mp.dispose();
+      this.mp = null;
+    }
     this.page = page;
     this.render();
   }
@@ -60,7 +67,9 @@ export class Menu {
           ? this.setupPage()
           : this.page === 'timeTrial'
             ? this.timeTrialPage()
-            : this.settingsPage();
+            : this.page === 'multiplayer'
+              ? this.multiplayerPage()
+              : this.settingsPage();
     this.el.appendChild(page);
     page.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
@@ -141,7 +150,9 @@ export class Menu {
           'div',
           { class: 'menu-buttons' },
           this.button(t('menu.raceAi'), () => this.show('setup'), { primary: true }),
-          this.button(t('menu.multiplayer'), () => {}, { soon: true }),
+          this.button(t('menu.multiplayer'), () => this.show('multiplayer'), {
+            soon: !this.cb.net,
+          }),
           this.button(t('menu.timeTrial'), () => this.show('timeTrial')),
           this.button(t('menu.settings'), () => this.show('settings')),
         ),
@@ -188,6 +199,24 @@ export class Menu {
         return b;
       }),
     );
+  }
+
+  /** The multiplayer panel (kept while on that page, so the connection survives re-renders). */
+  mp: MultiplayerPanel | null = null;
+
+  private multiplayerPage(): HTMLElement {
+    this.mp ??= new MultiplayerPanel(
+      this.cb.net!,
+      () => this.page === 'multiplayer' && this.render(),
+      () => this.show('main'),
+    );
+    return this.mp.render((label, onClick, primary) => this.button(label, onClick, { primary }));
+  }
+
+  /** Open the multiplayer page and join a room (from a `#room=CODE` link). */
+  joinRoom(code: string): void {
+    this.show('multiplayer');
+    this.mp?.join(code);
   }
 
   private timeTrialPage(): HTMLElement {
@@ -357,6 +386,7 @@ export class Menu {
   }
 
   dispose(): void {
+    this.mp?.dispose();
     for (const c of this.cleanup) c();
     this.offLang();
     this.el.remove();

@@ -14,6 +14,10 @@ import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { Menu, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
+import { readConfig } from './config';
+import { Connection } from './net/connection';
+import { pickTransport, roomFromHash } from './net/signaling';
+import type { NetApi } from './ui/multiplayer';
 import { MusicPlayer } from './audio/music';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
@@ -66,6 +70,16 @@ export function bootstrap(root: HTMLElement): void {
   // ?simspeed=N (tests): N times more simulation per rendered frame, for slow CI machines.
   const simSpeed = Math.max(1, Math.min(8, Math.floor(Number(params.get('simspeed')) || 1)));
 
+  // Online play: Supabase Broadcast for signaling when configured, else same-browser (dev).
+  const config = readConfig();
+  const { factory, local } = pickTransport(config, params.get('signal') === 'local');
+  const netOpts = { transport: factory, iceServers: config.iceServers };
+  const net: NetApi = {
+    local,
+    create: () => Connection.host(netOpts),
+    join: (code) => Connection.join(code, netOpts),
+  };
+
   let session: RaceSession | null = null;
   let menu: Menu | null = null;
   let backdrop: MenuBackdrop | null = null;
@@ -76,7 +90,7 @@ export function bootstrap(root: HTMLElement): void {
     backdrop?.dispose();
     const s = getSettings();
     backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color]);
-    menu ??= new Menu({ startRace });
+    menu ??= new Menu({ startRace, net });
     menu.show('main');
     root.appendChild(menu.el);
     music.play('menu');
@@ -121,6 +135,11 @@ export function bootstrap(root: HTMLElement): void {
     });
   } else {
     showMenu();
+    const room = roomFromHash(location.hash);
+    if (room) {
+      history.replaceState(null, '', location.pathname + location.search);
+      menu!.joinRoom(room);
+    }
   }
   // Dev aid: ?debug=1 exposes the running session for inspection.
   if (params.get('debug') === '1') {

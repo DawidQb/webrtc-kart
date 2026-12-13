@@ -96,4 +96,8 @@ export const eo: Messages = {
   'mp.waitReady': 'Atendante, ke via amiko pretiĝu…',
   'mp.waitStart': 'Atendante, ke la gastiganto startigu…',
   'mp.hostPicks': 'La gastiganto elektas la agordojn.',
+  'mp.leaveTitle': 'Ĉu forlasi la vetkuron?',
+  'mp.leaveHint': 'La vetkuro daŭras – enrete ne estas paŭzo.',
+  'mp.keepRacing': 'Daŭrigi vetkuri',
+  'mp.leaveRace': 'Forlasi vetkuron',
 };

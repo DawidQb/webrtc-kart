@@ -97,4 +97,8 @@ export const en: Messages = {
   'mp.waitReady': 'Waiting for your friend to get ready…',
   'mp.waitStart': 'Waiting for the host to start…',
   'mp.hostPicks': 'The host chooses the settings.',
+  'mp.leaveTitle': 'Leave the race?',
+  'mp.leaveHint': 'The race goes on – there is no pause online.',
+  'mp.keepRacing': 'Keep racing',
+  'mp.leaveRace': 'Leave race',
 };

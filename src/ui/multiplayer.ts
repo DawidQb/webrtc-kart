@@ -20,7 +20,7 @@ export interface NetApi {
   /** Initial race settings when hosting. */
   settings(): RaceSettings;
   /** The host started the race (called on both sides). */
-  onStart(start: LobbyStart, lobby: Lobby): void;
+  onStart(start: LobbyStart, lobby: Lobby, rtt: number | null): void;
 }
 
 const TRACKS: TrackId[] = ['coastal', 'neon'];
@@ -68,7 +68,7 @@ export class MultiplayerPanel {
     const lobby = new Lobby(link, c.role, this.net.me(), this.net.settings());
     this.lobby = lobby;
     lobby.onChange(() => this.rerender());
-    lobby.onStart((start) => this.net.onStart(start, lobby));
+    lobby.onStart((start) => this.net.onStart(start, lobby, this.rtt));
     link.on('ping', (e) => link.send({ t: 'pong', at: e.at }));
     link.on('pong', (e) => {
       this.rtt = Math.round(performance.now() - e.at);

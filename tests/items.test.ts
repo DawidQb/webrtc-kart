@@ -55,7 +55,8 @@ describe('item boxes', () => {
     sys.step(SIM_DT, 0, [racer('a', k)]);
     const first = sys.holding('a');
     const ev = sys.step(SIM_DT, 5, [racer('a', k)]);
-    expect(ev).toEqual([]);
+    // The box is taken (and reported, for online sync), but no new item.
+    expect(ev).toEqual([{ type: 'box', racer: 'a', box: 0 }]);
     expect(sys.holding('a')).toBe(first);
     expect(sys.boxes[0].respawnAt).toBeCloseTo(5 + ITEMS.boxRespawn); // box still breaks
   });
@@ -104,7 +105,7 @@ describe('using items', () => {
     expect(sys.step(SIM_DT, 1.2, [racer('a', onSlick)])).toEqual([]);
     const b = kartAt(track.project(o.x, o.y, o.z).s, track.project(o.x, o.y, o.z).d);
     const ev = sys.step(SIM_DT, 1.3, [racer('b', b)]);
-    expect(ev).toContainEqual({ type: 'hit', racer: 'b', by: 'oil', owner: 'a' });
+    expect(ev).toContainEqual({ type: 'hit', racer: 'b', by: 'oil', owner: 'a', id: o.id });
     expect(b.spin).toBeGreaterThan(0);
     expect(sys.slicks).toHaveLength(0);
   });
@@ -228,5 +229,54 @@ describe('AI and items', () => {
     expect(minDist).toBeGreaterThan(ITEMS.oilRadius);
     expect(k.s).toBeGreaterThan(130);
     void KART;
+  });
+});
+
+describe('ItemSystem online', () => {
+  it('remote racers are not simulated here: no pick-ups, uses or hits for them', () => {
+    const sys = new ItemSystem(track, true, mulberry32(2));
+    const remote = racer('r', onBox(sys), { local: false });
+    expect(sys.step(SIM_DT, 0, [remote])).toEqual([]);
+    expect(sys.holding('r')).toBeNull();
+    expect(sys.boxes[0].respawnAt).toBe(0);
+  });
+
+  it('applies what the other device reports, with matching ids', () => {
+    const b = new ItemSystem(track, true, mulberry32(1), 1_000_000);
+    expect(b.applyRemote({ type: 'pickup', racer: 'x', box: 2, kind: 'oil' }, 5)).toEqual([
+      { type: 'pickup', racer: 'x', kind: 'oil', box: 2 },
+    ]);
+    expect(b.boxes[2].respawnAt).toBeCloseTo(5 + ITEMS.boxRespawn);
+    expect(b.holding('x')!.kind).toBe('oil');
+    b.applyRemote({ type: 'pickup', racer: 'y', box: 3, kind: null }, 5);
+    expect(b.holding('y')).toBeNull();
+    expect(b.boxes[3].respawnAt).toBeGreaterThan(5);
+
+    b.applyRemote(
+      { type: 'use', racer: 'x', kind: 'oil', id: 7, x: 1, y: 0, z: 2, target: null },
+      6,
+    );
+    expect(b.holding('x')).toBeNull();
+    expect(b.slicks.map((o) => o.id)).toEqual([7]);
+    const p0 = track.pointAt(100, 0);
+    b.applyRemote(
+      { type: 'use', racer: 'x', kind: 'puck', id: 8, x: p0.x, y: p0.y, z: p0.z, target: 'z' },
+      6,
+    );
+    expect(b.pucks[0]).toMatchObject({ id: 8, owner: 'x', target: 'z' });
+    expect(b.pucks[0].s).toBeCloseTo(102, 0);
+
+    expect(b.applyRemote({ type: 'hit', racer: 'z', by: 'oil', owner: 'x', id: 7 }, 7)).toEqual([
+      { type: 'hit', racer: 'z', by: 'oil', owner: 'x' },
+    ]);
+    expect(b.slicks).toEqual([]);
+  });
+
+  it('numbers slicks and pucks in each device’s own range', () => {
+    const sys = new ItemSystem(track, true, mulberry32(3), 1_000_000);
+    const k = kartAt(200, 0);
+    sys.held.set('g', { kind: 'oil', readyAt: 0 });
+    const ev = sys.step(SIM_DT, 1, [racer('g', k, { use: true })]);
+    expect(ev[0]).toMatchObject({ type: 'use', kind: 'oil', id: 1_000_001 });
   });
 });

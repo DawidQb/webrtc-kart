@@ -154,7 +154,8 @@ export type GameEvent =
   | { t: 'start'; delay: number; seed: number; slots: { host: number; guest: number } }
   | { t: 'progress'; slot: number; lap: number; cp: number }
   | { t: 'finish'; slot: number; time: number; bestLap: number | null }
-  | { t: 'item-pickup'; slot: number; box: number; kind: ItemKind }
+  /** A box taken by `slot`; `kind` is null if they already held an item. */
+  | { t: 'item-pickup'; slot: number; box: number; kind: ItemKind | null }
   | {
       t: 'item-use';
       slot: number;
@@ -223,7 +224,7 @@ const SCHEMA: Record<EventType, Record<string, Check>> = {
   },
   progress: { slot, lap: isInt(0, 10), cp: isInt(0, 63) },
   finish: { slot, time, bestLap: nullable(time) },
-  'item-pickup': { slot, box: isInt(0, 255), kind },
+  'item-pickup': { slot, box: isInt(0, 255), kind: nullable(kind) },
   'item-use': {
     slot,
     kind,

@@ -59,6 +59,11 @@ export const pl = {
   'item.turbo': 'Turbo',
   'item.oil': 'Plama oleju',
   'item.puck': 'Krążek namierzający',
+  'tt.bestLap': 'Rekord okrążenia',
+  'tt.bestRace': 'Rekord wyścigu',
+  'tt.none': 'brak',
+  'tt.record': 'Rekord',
+  'tt.newRecord': 'Nowy rekord!',
 };
 
 export type MessageKey = keyof typeof pl;

@@ -11,11 +11,15 @@ import {
   type Difficulty,
 } from '../settings';
 import { h } from './dom';
+import { formatTime } from '../game/race';
+import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
 
-export type MenuPage = 'main' | 'setup' | 'settings';
+export type MenuPage = 'main' | 'setup' | 'timeTrial' | 'settings';
 
 export interface RaceChoice {
+  /** Defaults to a race against the AI. */
+  mode?: 'race' | 'timeTrial';
   track: TrackId;
   difficulty: Difficulty;
   powerUps: boolean;
@@ -54,7 +58,9 @@ export class Menu {
         ? this.mainPage()
         : this.page === 'setup'
           ? this.setupPage()
-          : this.settingsPage();
+          : this.page === 'timeTrial'
+            ? this.timeTrialPage()
+            : this.settingsPage();
     this.el.appendChild(page);
     page.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
@@ -136,7 +142,7 @@ export class Menu {
           { class: 'menu-buttons' },
           this.button(t('menu.raceAi'), () => this.show('setup'), { primary: true }),
           this.button(t('menu.multiplayer'), () => {}, { soon: true }),
-          this.button(t('menu.timeTrial'), () => {}, { soon: true }),
+          this.button(t('menu.timeTrial'), () => this.show('timeTrial')),
           this.button(t('menu.settings'), () => this.show('settings')),
         ),
         this.toggle(t('menu.powerUps'), s.powerUps, (v) => {
@@ -154,9 +160,9 @@ export class Menu {
     );
   }
 
-  private setupPage(): HTMLElement {
+  private trackCards(): HTMLElement {
     const s = getSettings();
-    const tracks = h(
+    return h(
       'div',
       { class: 'track-cards' },
       ...TRACKS.map((id) => {
@@ -182,6 +188,52 @@ export class Menu {
         return b;
       }),
     );
+  }
+
+  private timeTrialPage(): HTMLElement {
+    const s = getSettings();
+    const track = TRACK_DEFS[s.track] ? s.track : 'coastal';
+    const rec = recordFor(track);
+    return h(
+      'div',
+      { class: 'menu-page time-trial' },
+      h(
+        'div',
+        { class: 'panel menu-panel wide' },
+        h('h2', {}, t('menu.timeTrial')),
+        h('h3', {}, t('setup.track')),
+        this.trackCards(),
+        h(
+          'dl',
+          { class: 'tt-records' },
+          h('dt', {}, t('tt.bestLap')),
+          h('dd', {}, rec.bestLap === null ? t('tt.none') : formatTime(rec.bestLap)),
+          h('dt', {}, t('tt.bestRace')),
+          h('dd', {}, rec.bestRace === null ? t('tt.none') : formatTime(rec.bestRace)),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          this.button(t('common.back'), () => this.show('main')),
+          this.button(
+            t('setup.start'),
+            () =>
+              this.cb.startRace({
+                mode: 'timeTrial',
+                track,
+                difficulty: s.difficulty,
+                powerUps: false,
+              }),
+            { primary: true },
+          ),
+        ),
+      ),
+    );
+  }
+
+  private setupPage(): HTMLElement {
+    const s = getSettings();
+    const tracks = this.trackCards();
     const diff = h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-label': t('setup.difficulty') },

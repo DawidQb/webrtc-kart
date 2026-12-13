@@ -79,6 +79,24 @@ describe('race progress', () => {
     expect(ev).toEqual([]);
   });
 
+  it('reversing back over the line after a lap does not count a bogus short lap', () => {
+    const p = createProgress();
+    drive(p, L - 10, 2 * L + 5, 0, 20); // lap 1 done (~L/20 s), now in lap 2
+    const lap1 = p.lapTimes[0];
+    const t = (L + 15) / 20;
+    drive(p, 2 * L + 5, 2 * L - 10, t); // back over the line
+    expect(p.lap).toBe(1);
+    expect(p.lapTimes).toEqual([]);
+    expect(p.bestLap).toBeNull();
+    const ev = drive(p, 2 * L - 10, 2 * L + 5, t + 1); // and forward again
+    expect(p.lap).toBe(2);
+    const laps = ev.filter((e) => e.type === 'lap') as { time: number }[];
+    expect(laps).toHaveLength(1);
+    expect(laps[0].time).toBeGreaterThan(lap1); // includes the time spent reversing
+    expect(p.lapTimes).toHaveLength(1);
+    expect(p.bestLap).toBe(p.lapTimes[0]);
+  });
+
   it('distance is continuous and increasing through the line', () => {
     const p = createProgress();
     let prev = -Infinity;

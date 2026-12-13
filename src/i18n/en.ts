@@ -60,4 +60,9 @@ export const en: Messages = {
   'item.turbo': 'Turbo',
   'item.oil': 'Oil slick',
   'item.puck': 'Homing puck',
+  'tt.bestLap': 'Best lap',
+  'tt.bestRace': 'Best race',
+  'tt.none': 'none',
+  'tt.record': 'Record',
+  'tt.newRecord': 'New record!',
 };

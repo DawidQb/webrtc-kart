@@ -25,3 +25,23 @@ test('profile and language survive a reload', async ({ page }) => {
   await expect(page.locator('.name-input')).toHaveValue('Zosia');
   await expect(page.getByRole('button', { name: 'Vetkuro kontraŭ AI' })).toBeVisible();
 });
+
+test('time trial: solo, no position, records saved and shown in the menu', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?laps=1&autoplay=1&simspeed=4');
+  await page.getByRole('button', { name: 'Jazda na czas' }).click();
+  await expect(page.locator('.tt-records dd').first()).toHaveText('brak');
+  await page.getByRole('button', { name: 'Start!' }).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.hud-pos')).toBeEmpty();
+  await expect(page.locator('.hud-item')).toBeHidden();
+  await expect(page.locator('.results-screen')).toBeVisible({ timeout: 200_000 });
+  await expect(page.locator('.result-notes')).toContainText('Nowy rekord!');
+  await expect(page.locator('table.results tbody tr')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'Jazda na czas' }).click();
+  await expect(page.locator('.tt-records dd').first()).toHaveText(/^\d:\d\d\.\d{3}$/);
+  expect(errors).toEqual([]);
+});

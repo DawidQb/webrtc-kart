@@ -29,6 +29,7 @@ export class KartView {
   private readonly disposables: { dispose(): void }[] = [];
   private wheelSpin = 0;
   private sparkCursor = 0;
+  private ghost = false;
 
   constructor(color: number) {
     const mat = (c: number, extra: THREE.MeshStandardMaterialParameters = {}) => {
@@ -152,6 +153,20 @@ export class KartView {
     scene.remove(this.root, this.sparks);
   }
 
+  /** Render as a see-through ghost (no shadows, no effects). */
+  setGhost(opacity = 0.35): void {
+    this.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.castShadow = false;
+      const m = o.material as THREE.Material;
+      m.transparent = true;
+      m.opacity = opacity;
+      m.depthWrite = false;
+    });
+    this.sparks.visible = false;
+    this.ghost = true;
+  }
+
   setVisible(v: boolean): void {
     this.root.visible = v;
   }
@@ -182,6 +197,7 @@ export class KartView {
       this.flame.scale.set(1, 1, 0.8 + Math.random() * 0.6);
     }
 
+    if (this.ghost) return;
     // Sparks while drifting with a charged tier.
     const tier = k.drifting ? driftTier(k.driftCharge) : 0;
     if (tier > 0 && k.onGround) {

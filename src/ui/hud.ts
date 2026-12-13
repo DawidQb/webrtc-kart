@@ -10,8 +10,11 @@ import { ITEM_ICONS } from './item-icons';
 import type { MessageKey } from '../i18n';
 
 export interface HudState {
-  position: number;
+  /** Race position; null hides it (Time Trial). */
+  position: number | null;
   racers: number;
+  /** Saved best lap for this track (Time Trial). */
+  record?: number | null;
   lap: number;
   laps: number;
   raceTime: number;
@@ -96,10 +99,12 @@ export class Hud {
 
   update(s: HudState, now: number): void {
     this.pos.innerHTML = '';
-    this.pos.append(
-      h('span', { class: 'hud-pos-n' }, ordinal(s.position)),
-      h('span', { class: 'hud-pos-of' }, `/${s.racers}`),
-    );
+    if (s.position !== null) {
+      this.pos.append(
+        h('span', { class: 'hud-pos-n' }, ordinal(s.position)),
+        h('span', { class: 'hud-pos-of' }, `/${s.racers}`),
+      );
+    }
     this.lap.textContent = t('hud.lap', {
       n: Math.max(1, Math.min(s.lap, s.laps)),
       total: s.laps ?? LAPS,
@@ -108,6 +113,7 @@ export class Hud {
     const rows = s.lapTimes.map((lt, i) => `${i + 1}: ${formatTime(lt)}`);
     if (!s.finished && s.lap >= 1) rows.push(`${s.lap}: ${formatTime(s.currentLap)}`);
     if (s.bestLap !== null) rows.push(`${t('hud.best')}: ${formatTime(s.bestLap)}`);
+    if (s.record !== undefined) rows.push(`${t('tt.record')}: ${formatTime(s.record)}`);
     this.splits.textContent = rows.join('\n');
     if (s.wrongWay && !s.finished) {
       this.banner.textContent = t('hud.wrongWay');

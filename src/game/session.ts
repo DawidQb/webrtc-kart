@@ -26,16 +26,28 @@ import {
 import { KartView } from './kart-view';
 import { ItemSystem, racerAhead, type ItemEvent, type ItemRacer } from './items';
 import { ItemsView } from './items-view';
+import {
+  ghostPose,
+  GhostRecorder,
+  loadRecords,
+  recordFor,
+  saveRecords,
+  submitResult,
+  type Ghost,
+} from './time-trial';
+import { SIM_DT } from './loop';
 import { Lighting } from './lights';
 import { FixedStepper } from './loop';
 import {
   COUNTDOWN,
   createProgress,
+  formatTime,
   isWrongWay,
   LAPS,
   standings,
   updateProgress,
   type Progress,
+  type ProgressEvent,
 } from './race';
 import type { RenderContext } from './renderer';
 import type { Difficulty } from '../settings';
@@ -63,6 +75,8 @@ export interface SessionOptions {
   onQuit(): void;
   /** Random source for the grid order (tests can make it deterministic). */
   random?: () => number;
+  /** Time Trial: solo against a ghost of the best lap; records saved per track. */
+  timeTrial?: boolean;
   /** Override the local player's controls (tests). Defaults to keyboard/gamepad. */
   readInput?: () => KartInput & { pause: boolean };
 }
@@ -83,6 +97,7 @@ interface Racer {
 export type Phase = 'countdown' | 'racing' | 'results';
 
 const RESULTS_DELAY = 2;
+const GHOST_COLOR = 0x4dd0e1;
 
 /** One race: simulation, views, HUD and overlays. */
 export class RaceSession {
@@ -112,6 +127,19 @@ export class RaceSession {
   private itemsView: ItemsView | null = null;
   /** Item events from the last step (for sound/effects and tests). */
   itemEvents: ItemEvent[] = [];
+  /** Time Trial state (null in normal races). */
+  tt: {
+    ghost: Ghost | null;
+    recorder: GhostRecorder;
+    /** Recorder of the previous lap, kept in case the line crossing is undone. */
+    prevRecorder: GhostRecorder | null;
+    newLap: boolean;
+    newRace: boolean;
+  } | null = null;
+  private ghostView: KartView | null = null;
+  private ghostState: KartState | null = null;
+  /** Simulation speed multiplier (dev/test aid). */
+  simSpeed = 1;
 
   constructor(
     root: HTMLElement,
@@ -127,6 +155,12 @@ export class RaceSession {
     this.hud = new Hud(this.track);
     this.overlay = h('div', { class: 'overlay session' }, this.hud.el);
     root.appendChild(this.overlay);
+    if (opts.timeTrial) {
+      this.ghostView = new KartView(GHOST_COLOR);
+      this.ghostView.setGhost(0.45);
+      this.ghostView.addTo(rc.scene);
+      this.ghostView.setVisible(false);
+    }
     for (const setup of opts.racers) {
       const view = new KartView(setup.color);
       view.addTo(rc.scene);
@@ -173,7 +207,20 @@ export class RaceSession {
       r.itemHeld = false;
     });
     this.itemsView?.dispose();
-    this.items = new ItemSystem(this.track, this.opts.powerUps ?? true, rnd);
+    this.items = new ItemSystem(
+      this.track,
+      !this.opts.timeTrial && (this.opts.powerUps ?? true),
+      rnd,
+    );
+    this.tt = this.opts.timeTrial
+      ? {
+          ghost: recordFor(this.opts.trackId).ghost,
+          recorder: new GhostRecorder(),
+          prevRecorder: null,
+          newLap: false,
+          newRace: false,
+        }
+      : null;
     this.itemsView = new ItemsView(this.rc.scene, this.items);
     this.itemEvents = [];
     this.phase = 'countdown';
@@ -233,8 +280,10 @@ export class RaceSession {
 
     for (const r of this.racers) {
       // Runs during the countdown too, so grid positions are ranked before GO.
+      const lapBefore = r.progress.lap;
       const evs = updateProgress(r.progress, this.track, r.kart.s, this.raceTime, this.laps);
       if (!racing) continue;
+      if (this.tt && r === this.player) this.timeTrialStep(r, lapBefore, evs);
       const p = this.track.project(r.kart.x, r.kart.y, r.kart.z, r.kart.hint);
       r.progress.wrongWay = isWrongWay(r.kart.yaw, p.tx, p.tz, speedOf(r.kart))
         ? r.progress.wrongWay + dt
@@ -254,6 +303,43 @@ export class RaceSession {
     if (this.phase === 'racing' && humans.length && humans.every((r) => r.progress.finished)) {
       this.allHumansDoneAt ??= this.clock;
       if (this.clock - this.allHumansDoneAt >= RESULTS_DELAY) this.showResults();
+    }
+  }
+
+  /** Record the ghost, and save laps / races that beat the records. */
+  private timeTrialStep(r: Racer, lapBefore: number, evs: ProgressEvent[]): void {
+    const tt = this.tt!;
+    const p = r.progress;
+    if (p.lap > lapBefore) {
+      let records = null;
+      for (const e of evs) {
+        if (e.type === 'lap') {
+          records ??= loadRecords();
+          const res = submitResult(records, this.opts.trackId, {
+            lap: { time: e.time, ghost: tt.recorder.finish(e.time) },
+          });
+          if (res.newLap) {
+            tt.newLap = true;
+            tt.ghost = recordFor(this.opts.trackId, records).ghost;
+            this.hud.flash(t('tt.newRecord'), this.clock);
+          }
+        } else if (e.type === 'finish') {
+          records ??= loadRecords();
+          if (submitResult(records, this.opts.trackId, { race: e.time }).newRace) tt.newRace = true;
+        }
+      }
+      if (records) saveRecords(records);
+      tt.prevRecorder = tt.recorder;
+      tt.recorder = new GhostRecorder();
+      tt.recorder.start();
+    } else if (p.lap < lapBefore && tt.prevRecorder) {
+      // Reversed back over the line: carry on recording the lap we were in.
+      tt.recorder = tt.prevRecorder;
+      tt.prevRecorder = null;
+    }
+    if (p.lap >= 1 && !p.finished) {
+      const k = r.kart;
+      tt.recorder.sample(this.raceTime - p.lapStart, k.x, k.y, k.z, k.yaw);
     }
   }
 
@@ -303,8 +389,10 @@ export class RaceSession {
 
   /** Called once per animation frame. */
   frame(elapsed: number): void {
-    const alpha = this.stepper.advance(elapsed);
-    if (!this.paused) this.visualTime += elapsed;
+    // simSpeed > 1 (tests only) simulates several frames' worth per rendered frame.
+    let alpha = 0;
+    for (let i = 0; i < this.simSpeed; i++) alpha = this.stepper.advance(elapsed);
+    if (!this.paused) this.visualTime += elapsed * this.simSpeed;
     for (const r of this.racers) {
       const pose = {
         x: r.prev.x + (r.kart.x - r.prev.x) * alpha,
@@ -333,10 +421,29 @@ export class RaceSession {
       const p = r.view.root.position;
       r.view.setVisible(Math.hypot(p.x - cam.x, p.y + 0.6 - cam.y, p.z - cam.z) > 2.6);
     }
+    this.updateGhost(alpha);
     this.itemsView?.update(this.raceTime, this.visualTime);
     this.trackView.update(this.visualTime);
     this.updateHud();
     this.rc.renderer.render(this.rc.scene, this.rc.camera);
+  }
+
+  private updateGhost(alpha: number): void {
+    const pl = this.player;
+    if (!this.ghostView || !this.tt || !pl) return;
+    const p = pl.progress;
+    // The karts are drawn (1 - alpha) steps behind the simulation; keep the ghost in step.
+    const t = this.raceTime - p.lapStart - (1 - alpha) * SIM_DT;
+    const pose =
+      this.tt.ghost && this.phase !== 'countdown' && p.lap >= 1 && !p.finished
+        ? ghostPose(this.tt.ghost, t)
+        : null;
+    this.ghostView.setVisible(!!pose);
+    if (pose) {
+      // A still kart state: no drift, boost or steering animation.
+      this.ghostState ??= createKart(this.track, 0, 0, 0);
+      this.ghostView.update(pose, this.ghostState, 0, 0, this.visualTime);
+    }
   }
 
   private updateHud(): void {
@@ -353,7 +460,7 @@ export class RaceSession {
     this.hud.countdown(this.phase === 'countdown' ? COUNTDOWN - this.clock : 0, this.raceTime);
     this.hud.update(
       {
-        position: order.findIndex((o) => o.id === pl.setup.id) + 1,
+        position: this.tt ? null : order.findIndex((o) => o.id === pl.setup.id) + 1,
         racers: this.racers.length,
         lap: pr.lap,
         laps: this.laps,
@@ -363,17 +470,40 @@ export class RaceSession {
         bestLap: pr.bestLap,
         wrongWay: pr.wrongWay > 1,
         item: this.items.enabled ? this.hudItem(pl.setup.id) : undefined,
+        record: this.tt ? (this.ttRecord ?? null) : undefined,
         finished: pr.finished,
-        dots: this.racers.map((r) => ({
-          x: r.kart.x,
-          z: r.kart.z,
-          color: `#${r.setup.color.toString(16).padStart(6, '0')}`,
-          isPlayer: r === pl,
-        })),
+        dots: [
+          ...this.racers.map((r) => ({
+            x: r.kart.x,
+            z: r.kart.z,
+            color: `#${r.setup.color.toString(16).padStart(6, '0')}`,
+            isPlayer: r === pl,
+          })),
+          ...(this.ghostView?.root.visible
+            ? [
+                {
+                  x: this.ghostView.root.position.x,
+                  z: this.ghostView.root.position.z,
+                  color: `#${GHOST_COLOR.toString(16)}`,
+                  isPlayer: false,
+                  ghost: true,
+                },
+              ]
+            : []),
+        ],
       },
       this.clock,
     );
   }
+
+  /** Saved best lap, cached per lap so the HUD doesn't read storage every frame. */
+  private get ttRecord(): number | null {
+    const key = `${this.player?.progress.lap}`;
+    if (this.ttRecordCache?.key !== key)
+      this.ttRecordCache = { key, value: recordFor(this.opts.trackId).bestLap };
+    return this.ttRecordCache.value;
+  }
+  private ttRecordCache: { key: string; value: number | null } | null = null;
 
   private hudItem(id: string) {
     const h = this.items.holding(id);
@@ -401,11 +531,27 @@ export class RaceSession {
   private showResults(): void {
     this.phase = 'results';
     this.openScreen({
-      el: resultsOverlay(this.results(), {
-        again: () => this.reset(),
-        menu: () => this.opts.onQuit(),
-      }),
+      el: resultsOverlay(
+        this.results(),
+        {
+          again: () => this.reset(),
+          menu: () => this.opts.onQuit(),
+        },
+        this.recordNotes(),
+      ),
     });
+  }
+
+  private recordNotes(): { text: string; highlight?: boolean }[] {
+    if (!this.tt) return [];
+    const rec = recordFor(this.opts.trackId);
+    const notes = [
+      { text: `${t('tt.bestLap')}: ${formatTime(rec.bestLap)}`, highlight: this.tt.newLap },
+      { text: `${t('tt.bestRace')}: ${formatTime(rec.bestRace)}`, highlight: this.tt.newRace },
+    ];
+    if (this.tt.newLap || this.tt.newRace)
+      notes.unshift({ text: t('tt.newRecord'), highlight: true });
+    return notes;
   }
 
   togglePause(): void {
@@ -459,6 +605,10 @@ export class RaceSession {
       r.view.dispose();
     }
     this.itemsView?.dispose();
+    if (this.ghostView) {
+      this.ghostView.removeFrom(this.rc.scene);
+      this.ghostView.dispose();
+    }
     this.trackView.dispose();
     this.lights.dispose(this.rc.scene);
     this.overlay.remove();

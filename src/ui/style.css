@@ -491,3 +491,30 @@ kbd {
   border-color: #ffd54f;
   box-shadow: 0 0 16px rgba(255, 213, 79, 0.6);
 }
+
+.result-notes {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  text-align: center;
+  line-height: 1.6;
+}
+.result-notes .highlight {
+  color: #ffd54f;
+  font-weight: 700;
+}
+.tt-records {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 16px;
+  justify-content: center;
+  margin: 8px 0 16px;
+}
+.tt-records dt {
+  opacity: 0.75;
+}
+.tt-records dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}

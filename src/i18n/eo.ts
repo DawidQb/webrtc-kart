@@ -60,4 +60,9 @@ export const eo: Messages = {
   'item.turbo': 'Turbo',
   'item.oil': 'Oleo-makulo',
   'item.puck': 'Celserĉa disko',
+  'tt.bestLap': 'Plej bona rondo',
+  'tt.bestRace': 'Plej bona vetkuro',
+  'tt.none': 'neniu',
+  'tt.record': 'Rekordo',
+  'tt.newRecord': 'Nova rekordo!',
 };

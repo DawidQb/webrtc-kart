@@ -18,12 +18,39 @@ const button = (root: HTMLElement, text: string) =>
   )!;
 
 describe('Menu', () => {
-  it('shows the main menu in Polish with "soon" modes disabled', () => {
+  it('shows the main menu in Polish with multiplayer still disabled', () => {
     const m = new Menu({ startRace: vi.fn() });
     expect(m.el.querySelector('h1')?.textContent).toBe('WebRTC Kart');
     expect(button(m.el, 'Wyścig z AI').disabled).toBe(false);
     expect(button(m.el, 'Gra wieloosobowa').disabled).toBe(true);
-    expect(button(m.el, 'Jazda na czas').disabled).toBe(true);
+    expect(button(m.el, 'Jazda na czas').disabled).toBe(false);
+    m.dispose();
+  });
+
+  it('Time Trial page shows per-track records and starts a time trial', () => {
+    localStorage.setItem(
+      'wk.records',
+      JSON.stringify({ coastal: { bestLap: 41.5, bestRace: 130.25, ghost: null } }),
+    );
+    const startRace = vi.fn();
+    const m = new Menu({ startRace });
+    button(m.el, 'Jazda na czas').click();
+    expect(m.el.querySelector('h2')?.textContent).toBe('Jazda na czas');
+    const dd = [...m.el.querySelectorAll('.tt-records dd')].map((e) => e.textContent);
+    expect(dd).toEqual(['0:41.500', '2:10.250']);
+    expect(m.el.querySelector('.segmented')).toBeNull(); // no difficulty in Time Trial
+    button(m.el, 'Start').click();
+    expect(startRace).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'timeTrial', track: 'coastal', powerUps: false }),
+    );
+    m.dispose();
+  });
+
+  it('Time Trial page says "none" without records', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    button(m.el, 'Jazda na czas').click();
+    const dd = [...m.el.querySelectorAll('.tt-records dd')].map((e) => e.textContent);
+    expect(dd).toEqual(['brak', 'brak']);
     m.dispose();
   });
 

@@ -74,8 +74,16 @@ export function updateProgress(
       }
       p.cp = cp;
     } else if (cp === (p.cp - 1 + n) % n) {
-      // Driving backwards: step back, and undo a line crossing.
-      if (p.cp === 0) p.lap -= 1;
+      // Driving backwards: step back, and undo a line crossing (including the lap time it
+      // recorded, or re-crossing would count a bogus short lap).
+      if (p.cp === 0) {
+        if (p.lap > 1) {
+          const undone = p.lapTimes.pop() ?? 0;
+          p.lapStart -= undone;
+          p.bestLap = p.lapTimes.length ? Math.min(...p.lapTimes) : null;
+        }
+        p.lap -= 1;
+      }
       p.cp = cp;
     }
   }

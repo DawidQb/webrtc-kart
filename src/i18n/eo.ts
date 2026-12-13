@@ -57,4 +57,7 @@ export const eo: Messages = {
   'controls.pause': 'Paŭzi',
   'controls.keyboard': 'Klavaro',
   'controls.gamepad': 'Ludregilo',
+  'item.turbo': 'Turbo',
+  'item.oil': 'Oleo-makulo',
+  'item.puck': 'Celserĉa disko',
 };

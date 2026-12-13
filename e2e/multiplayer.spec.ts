@@ -80,7 +80,9 @@ test('online race: both tabs race each other and see identical results', async (
       const s = (window as unknown as W).__session();
       return s && s.phase !== 'countdown' ? s.racers[i].kart : null;
     }, slot);
+  // Wait until both tabs are past the countdown (slow CI tabs may differ a little).
   await expect.poll(() => kartOf(guest, 0), { timeout: 30_000 }).not.toBeNull();
+  await expect.poll(() => kartOf(host, 1), { timeout: 30_000 }).not.toBeNull();
   const a = (await kartOf(guest, 0))!;
   const a2 = (await kartOf(host, 1))!;
   await host.waitForTimeout(6000);

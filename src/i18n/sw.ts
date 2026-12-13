@@ -97,4 +97,8 @@ export const sw: Messages = {
   'mp.waitReady': 'Inasubiri rafiki yako ajiandae…',
   'mp.waitStart': 'Inasubiri mwenyeji aanzishe…',
   'mp.hostPicks': 'Mwenyeji huchagua mipangilio.',
+  'mp.leaveTitle': 'Uondoke kwenye mbio?',
+  'mp.leaveHint': 'Mbio zinaendelea – hakuna kusitisha mtandaoni.',
+  'mp.keepRacing': 'Endelea kushindana',
+  'mp.leaveRace': 'Ondoka kwenye mbio',
 };

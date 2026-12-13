@@ -90,7 +90,7 @@ export class RaceAudio {
         if (r.isPlayer) SFX.pickup(this.a);
       } else if (e.type === 'use') {
         SFX.use(this.a, e.kind, this.gainFor(r, l));
-      } else {
+      } else if (e.type === 'hit') {
         SFX.spinOut(this.a, this.gainFor(r, l));
       }
     }

@@ -43,6 +43,25 @@ export function pauseOverlay(actions: { resume(): void; restart(): void; quit():
   return { el, dispose: picker.dispose };
 }
 
+/** Online "Esc": the race goes on behind this. */
+export function leaveOverlay(actions: { stay(): void; leave(): void }) {
+  const el = h(
+    'div',
+    { class: 'screen pause leave' },
+    h(
+      'div',
+      { class: 'panel' },
+      h('h2', {}, t('mp.leaveTitle')),
+      h('p', {}, t('mp.leaveHint')),
+      buttons([
+        { label: t('mp.keepRacing'), onClick: actions.stay, primary: true },
+        { label: t('mp.leaveRace'), onClick: actions.leave },
+      ]),
+    ),
+  );
+  return { el };
+}
+
 export interface ResultRow {
   name: string;
   color: string;
@@ -53,7 +72,8 @@ export interface ResultRow {
 
 export function resultsOverlay(
   rows: ResultRow[],
-  actions: { again(): void; menu(): void },
+  /** `again` is omitted online (no restart there). */
+  actions: { again?: () => void; menu(): void },
   /** Extra lines under the table (e.g. Time Trial records). */
   notes: { text: string; highlight?: boolean }[] = [],
 ) {
@@ -105,8 +125,10 @@ export function resultsOverlay(
           ]
         : []),
       buttons([
-        { label: t('results.again'), onClick: actions.again, primary: true },
-        { label: t('results.menu'), onClick: actions.menu },
+        ...(actions.again
+          ? [{ label: t('results.again'), onClick: actions.again, primary: true }]
+          : []),
+        { label: t('results.menu'), onClick: actions.menu, primary: !actions.again },
       ]),
     ),
   );

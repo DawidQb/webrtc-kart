@@ -6,7 +6,9 @@ import { buildTrackView, type TrackView } from '../tracks/track-mesh';
 import type { TrackId } from '../tracks/types';
 import { h } from '../ui/dom';
 import { Hud } from '../ui/hud';
-import { pauseOverlay, resultsOverlay, type ResultRow } from '../ui/overlays';
+import { leaveOverlay, pauseOverlay, resultsOverlay, type ResultRow } from '../ui/overlays';
+import type { NetKart } from '../net/protocol';
+import type { RaceEvent, RaceNet } from '../net/race-net';
 import { AiDriver, type AiContext } from './ai';
 import { ChaseCam } from './chase-cam';
 import { InputManager } from './input';
@@ -24,7 +26,13 @@ import {
   type KartState,
 } from './kart-physics';
 import { KartView } from './kart-view';
-import { ItemSystem, racerAhead, type ItemEvent, type ItemRacer } from './items';
+import {
+  ItemSystem,
+  racerAhead,
+  type ItemEvent,
+  type ItemRacer,
+  type RemoteItemEvent,
+} from './items';
 import { ItemsView } from './items-view';
 import {
   ghostPose,
@@ -46,6 +54,7 @@ import {
   formatTime,
   isWrongWay,
   LAPS,
+  raceDistance,
   standings,
   updateProgress,
   type Progress,
@@ -60,8 +69,13 @@ export interface RacerSetup {
   id: string;
   name: string;
   color: number;
-  /** 'player' = this device's keyboard/gamepad; 'ai' = computer driver. */
-  control: 'player' | 'ai';
+  /**
+   * 'player' = this device's keyboard/gamepad; 'ai' = computer driver; 'remote' = simulated
+   * by the other device in an online race (state arrives over the network).
+   */
+  control: 'player' | 'ai' | 'remote';
+  /** Counts as a human for the finish rules (default: control === 'player'). */
+  human?: boolean;
   /** Custom controller for 'ai' racers (defaults to an AiDriver at the session difficulty). */
   ai?: Controller;
 }
@@ -83,6 +97,12 @@ export interface SessionOptions {
   timeTrial?: boolean;
   /** Override the local player's controls (tests). Defaults to keyboard/gamepad. */
   readInput?: () => KartInput & { pause: boolean };
+  /**
+   * Online race. Racer i is slot i on both devices; the host simulates its player and the
+   * bots, the guest its player. Each device decides about its own karts (laps, items, hits);
+   * the host decides the final results.
+   */
+  net?: RaceNet;
 }
 
 interface Racer {
@@ -103,6 +123,10 @@ interface Racer {
 export type Phase = 'countdown' | 'racing' | 'results';
 
 const RESULTS_DELAY = 2;
+/** Online: once one human finishes, the other has this long before being marked DNF. */
+export const DNF_TIMEOUT = 30;
+/** Online: kart states are sent every this many simulation steps (60 Hz / 2 = 30 Hz). */
+const STATE_EVERY = 2;
 const GHOST_COLOR = 0x4dd0e1;
 
 /** One race: simulation, views, HUD and overlays. */
@@ -147,6 +171,11 @@ export class RaceSession {
   private readonly sound: RaceAudio | null;
   /** Simulation speed multiplier (dev/test aid). */
   simSpeed = 1;
+  private readonly net: RaceNet | null;
+  private firstHumanDoneAt: number | null = null;
+  private stepCount = 0;
+  /** Online: final results as decided by the host. */
+  private finalRows: ResultRow[] | null = null;
 
   constructor(
     root: HTMLElement,
@@ -154,6 +183,8 @@ export class RaceSession {
     private readonly opts: SessionOptions,
   ) {
     this.track = getTrack(opts.trackId);
+    this.net = opts.net ?? null;
+    this.net?.bind(() => this.clock);
     this.sound = opts.audio ? new RaceAudio(opts.audio) : null;
     this.laps = opts.laps ?? LAPS;
     this.trackView = buildTrackView(this.track, rc.scene);
@@ -220,6 +251,8 @@ export class RaceSession {
       this.track,
       !this.opts.timeTrial && (this.opts.powerUps ?? true),
       rnd,
+      // Online, each device numbers its slicks and pucks in its own range.
+      this.net?.role === 'guest' ? 1_000_000 : 0,
     );
     this.tt = this.opts.timeTrial
       ? {
@@ -237,6 +270,8 @@ export class RaceSession {
     this.clock = 0;
     this.raceTime = 0;
     this.allHumansDoneAt = null;
+    this.firstHumanDoneAt = null;
+    this.finalRows = null;
     this.paused = false;
     this.stepper.reset();
     this.closeScreen();
@@ -252,6 +287,7 @@ export class RaceSession {
     if (this.paused) return;
 
     this.clock += dt;
+    const remoteItems = this.net ? this.applyNetEvents() : [];
     if (this.phase === 'countdown' && this.clock >= COUNTDOWN) this.phase = 'racing';
     const racing = this.phase !== 'countdown';
     if (racing) this.raceTime = this.clock - COUNTDOWN;
@@ -260,8 +296,13 @@ export class RaceSession {
     const karts = this.racers.map((r) => r.kart);
     const hazards = this.items.slicks;
     const inputs = new Map<Racer, KartInput>();
-    for (const r of this.racers) {
+    this.racers.forEach((r, slot) => {
       r.prev = poseOf(r.kart);
+      if (r.setup.control === 'remote') {
+        this.applyRemoteKart(r, slot);
+        inputs.set(r, NO_INPUT);
+        return;
+      }
       let input: KartInput;
       if (!racing) input = NO_INPUT;
       else if (r.setup.control === 'player' && !r.progress.finished) input = inp;
@@ -273,7 +314,7 @@ export class RaceSession {
       inputs.set(r, input);
       r.throttle = input.throttle;
       r.events = stepKart(r.kart, input, this.track, dt);
-    }
+    });
 
     // Kart-to-kart bumps, resolved against a snapshot so order doesn't matter.
     const snap = this.racers.map((r) => ({
@@ -284,6 +325,8 @@ export class RaceSession {
       vz: r.kart.vz,
     }));
     for (let i = 0; i < this.racers.length; i++) {
+      // Each device pushes only its own karts (the other device pushes its own).
+      if (this.racers[i].setup.control === 'remote') continue;
       for (let j = 0; j < this.racers.length; j++) {
         if (i === j) continue;
         const o = snap[j];
@@ -291,11 +334,28 @@ export class RaceSession {
       }
     }
 
-    for (const r of this.racers) {
+    this.racers.forEach((r, slot) => {
+      if (r.setup.control === 'remote') {
+        // Lap and checkpoint come from the owner; the distance from where we see the kart.
+        r.progress.distance = raceDistance(r.progress, this.track, r.kart.s, this.laps);
+        return;
+      }
       // Runs during the countdown too, so grid positions are ranked before GO.
       const lapBefore = r.progress.lap;
+      const cpBefore = r.progress.cp;
       const evs = updateProgress(r.progress, this.track, r.kart.s, this.raceTime, this.laps);
-      if (!racing) continue;
+      if (this.net && (r.progress.lap !== lapBefore || r.progress.cp !== cpBefore)) {
+        this.net.send({ t: 'progress', slot, lap: r.progress.lap, cp: r.progress.cp });
+      }
+      if (this.net && evs.some((e) => e.type === 'finish')) {
+        this.net.send({
+          t: 'finish',
+          slot,
+          time: r.progress.finishTime!,
+          bestLap: r.progress.bestLap,
+        });
+      }
+      if (!racing) return;
       if (this.tt && r === this.player) this.timeTrialStep(r, lapBefore, evs);
       const p = this.track.project(r.kart.x, r.kart.y, r.kart.z, r.kart.hint);
       r.progress.wrongWay = isWrongWay(r.kart.yaw, p.tx, p.tz, speedOf(r.kart))
@@ -309,10 +369,12 @@ export class RaceSession {
           if (e.type === 'finish') this.hud.flash(t('hud.finished'), this.clock, 3);
         }
       }
-    }
+    });
 
     // Power-ups (after positions are known, so pucks target the right kart).
-    this.itemEvents = this.items.step(dt, this.raceTime, this.itemRacers(inputs));
+    const own = this.items.step(dt, this.raceTime, this.itemRacers(inputs));
+    if (this.net) this.sendItemEvents(own);
+    this.itemEvents = [...remoteItems, ...own];
     if (this.itemEvents.length)
       this.sound?.itemEvents(
         this.itemEvents,
@@ -320,11 +382,164 @@ export class RaceSession {
         this.listener,
       );
 
-    const humans = this.racers.filter((r) => r.setup.control === 'player');
-    if (this.phase === 'racing' && humans.length && humans.every((r) => r.progress.finished)) {
-      this.allHumansDoneAt ??= this.clock;
-      if (this.clock - this.allHumansDoneAt >= RESULTS_DELAY) this.showResults();
+    if (this.net && this.stepCount++ % STATE_EVERY === 0) {
+      this.net.sendState(
+        this.clock,
+        this.racers.flatMap((r, slot) => (r.setup.control === 'remote' ? [] : [toNet(r, slot)])),
+      );
     }
+
+    const humans = this.racers.filter(isHuman);
+    if (this.phase !== 'racing' || !humans.length) return;
+    // Online, only the host decides when the race is over.
+    if (this.net?.role === 'guest') return;
+    const done = humans.filter((r) => r.progress.finished);
+    if (done.length) this.firstHumanDoneAt ??= this.clock;
+    if (done.length === humans.length) {
+      this.allHumansDoneAt ??= this.clock;
+      if (this.clock - this.allHumansDoneAt >= RESULTS_DELAY) this.finishRace();
+    } else if (this.net && this.clock - (this.firstHumanDoneAt ?? Infinity) >= DNF_TIMEOUT) {
+      // The other human is marked DNF (no time); bots still racing are placed by position.
+      this.finishRace();
+    }
+  }
+
+  private finishRace(): void {
+    if (this.net) {
+      const order = this.standingSlots();
+      this.net.send({
+        t: 'results',
+        rows: order.map((slot) => {
+          const p = this.racers[slot].progress;
+          return { slot, time: p.finishTime, bestLap: p.bestLap };
+        }),
+      });
+    }
+    this.showResults();
+  }
+
+  /** Online: a remote kart takes the smoothed state its owner sent. */
+  private applyRemoteKart(r: Racer, slot: number): void {
+    const n = this.net!.sample(slot, this.clock);
+    r.events = [];
+    if (!n) return;
+    const k = r.kart;
+    Object.assign(k, {
+      x: n.x,
+      y: n.y,
+      z: n.z,
+      yaw: n.yaw,
+      vx: n.vx,
+      vy: n.vy,
+      vz: n.vz,
+      onGround: n.onGround,
+      drifting: n.drifting,
+      driftDir: n.driftDir || k.driftDir,
+      driftCharge: n.driftCharge,
+      boost: n.boost,
+      spin: n.spin,
+      steerVis: n.steer,
+    });
+    const p = this.track.project(k.x, k.y, k.z, k.hint);
+    k.hint = p.index;
+    k.s = p.s;
+    k.d = p.d;
+    r.throttle = speedOf(k) > 1 ? 1 : 0;
+  }
+
+  /** Online: apply what the other device reported. Returns item events for sounds. */
+  private applyNetEvents(): ItemEvent[] {
+    const items: ItemEvent[] = [];
+    const remote = (slot: number) => {
+      const r = this.racers[slot];
+      return r && r.setup.control === 'remote' ? r : null;
+    };
+    const id = (slot: number) => this.racers[slot]?.setup.id ?? '';
+    for (const e of this.net!.poll() as RaceEvent[]) {
+      if (e.t === 'progress') {
+        const r = remote(e.slot);
+        if (r && !r.progress.finished) {
+          r.progress.lap = e.lap;
+          r.progress.cp = e.cp;
+        }
+      } else if (e.t === 'finish') {
+        const r = remote(e.slot);
+        if (r) {
+          Object.assign(r.progress, {
+            finished: true,
+            finishTime: e.time,
+            bestLap: e.bestLap,
+            lap: this.laps + 1,
+            cp: 0,
+          });
+        }
+      } else if (e.t === 'results') {
+        if (this.net!.role === 'guest' && this.phase !== 'results') this.showOnlineResults(e.rows);
+      } else if (e.t === 'item-pickup' || e.t === 'item-use' || e.t === 'item-hit') {
+        // Only the device simulating a kart reports about it.
+        const subject = e.slot;
+        if (!remote(subject)) continue;
+        let re: RemoteItemEvent;
+        if (e.t === 'item-pickup')
+          re = { type: 'pickup', racer: id(subject), box: e.box, kind: e.kind };
+        else if (e.t === 'item-use')
+          re = {
+            type: 'use',
+            racer: id(subject),
+            kind: e.kind,
+            id: e.id,
+            x: e.x,
+            y: e.y,
+            z: e.z,
+            target: e.target === null ? null : id(e.target),
+          };
+        else re = { type: 'hit', racer: id(subject), by: e.by, owner: id(e.owner), id: e.id };
+        items.push(...this.items.applyRemote(re, this.raceTime));
+      }
+    }
+    return items;
+  }
+
+  /** Online: tell the other device about our karts' item pick-ups, uses and hits. */
+  private sendItemEvents(events: readonly ItemEvent[]): void {
+    const slotOf = (id: string) => this.racers.findIndex((r) => r.setup.id === id);
+    for (const e of events) {
+      const slot = slotOf(e.racer);
+      if (slot < 0 || this.racers[slot].setup.control === 'remote') continue;
+      if (e.type === 'pickup' || e.type === 'box') {
+        this.net!.send({
+          t: 'item-pickup',
+          slot,
+          box: e.box,
+          kind: e.type === 'pickup' ? e.kind : null,
+        });
+      } else if (e.type === 'use') {
+        const k = this.racers[slot].kart;
+        this.net!.send({
+          t: 'item-use',
+          slot,
+          kind: e.kind,
+          id: e.id ?? 0,
+          x: e.x ?? k.x,
+          y: e.y ?? k.y,
+          z: e.z ?? k.z,
+          target: e.target ? Math.max(0, slotOf(e.target)) : null,
+        });
+      } else if (e.id !== undefined) {
+        this.net!.send({ t: 'item-hit', slot, by: e.by, owner: slotOf(e.owner), id: e.id });
+      }
+    }
+  }
+
+  /** Racer slots in finishing order. */
+  private standingSlots(): number[] {
+    return standings(
+      this.racers.map((r, slot) => ({
+        id: String(slot),
+        distance: r.progress.distance,
+        finishTime: r.progress.finishTime,
+      })),
+    ).map((x) => Number(x.id));
   }
 
   /** Record the ghost, and save laps / races that beat the records. */
@@ -389,6 +604,7 @@ export class RaceSession {
         distance: r.progress.distance,
         use,
         finished: r.progress.finished,
+        local: r.setup.control !== 'remote',
       };
     });
   }
@@ -550,8 +766,9 @@ export class RaceSession {
     return h ? { kind: h.kind, rolling: Math.max(0, h.readyAt - this.raceTime) } : null;
   }
 
-  /** Final standings as result rows. */
+  /** Final standings as result rows (online: as decided by the host). */
   results(): ResultRow[] {
+    if (this.finalRows) return this.finalRows;
     return standings(
       this.racers.map((r) => ({
         id: r.setup.id,
@@ -569,17 +786,42 @@ export class RaceSession {
   }
 
   private showResults(): void {
+    if (this.net) this.finalRows = this.results();
     this.phase = 'results';
     this.openScreen({
       el: resultsOverlay(
         this.results(),
         {
-          again: () => this.reset(),
-          menu: () => this.opts.onQuit(),
+          again: this.net ? undefined : () => this.reset(),
+          menu: () => this.quit(),
         },
         this.recordNotes(),
       ),
     });
+  }
+
+  /** Guest: show the host's results. */
+  private showOnlineResults(rows: { slot: number; time: number | null; bestLap: number | null }[]) {
+    this.finalRows = rows
+      .filter((row) => this.racers[row.slot])
+      .map((row) => {
+        const r = this.racers[row.slot];
+        return {
+          name: r.setup.name,
+          color: `#${r.setup.color.toString(16).padStart(6, '0')}`,
+          time: row.time,
+          bestLap: row.bestLap,
+          isPlayer: r.setup.control === 'player',
+        };
+      });
+    this.phase = 'results';
+    this.openScreen({ el: resultsOverlay(this.finalRows, { menu: () => this.quit() }) });
+  }
+
+  /** Leave the race (online: tell the other player). */
+  private quit(): void {
+    this.net?.send({ t: 'leave' });
+    this.opts.onQuit();
   }
 
   private recordNotes(): { text: string; highlight?: boolean }[] {
@@ -595,6 +837,13 @@ export class RaceSession {
   }
 
   togglePause(): void {
+    if (this.net) {
+      // Online there's no pause: a "Leave race" overlay while the race goes on.
+      if (this.screen) this.closeScreen();
+      else
+        this.openScreen(leaveOverlay({ stay: () => this.closeScreen(), leave: () => this.quit() }));
+      return;
+    }
     if (this.paused) {
       this.paused = false;
       this.closeScreen();
@@ -638,6 +887,7 @@ export class RaceSession {
   }
 
   dispose(): void {
+    this.net?.dispose();
     this.sound?.dispose();
     this.closeScreen();
     this.input.dispose();
@@ -654,4 +904,30 @@ export class RaceSession {
     this.lights.dispose(this.rc.scene);
     this.overlay.remove();
   }
+}
+
+function isHuman(r: Racer): boolean {
+  return r.setup.human ?? r.setup.control === 'player';
+}
+
+/** A kart's state for the network. */
+export function toNet(r: { kart: KartState }, slot: number): NetKart {
+  const k = r.kart;
+  return {
+    slot,
+    x: k.x,
+    y: k.y,
+    z: k.z,
+    yaw: k.yaw,
+    vx: k.vx,
+    vy: k.vy,
+    vz: k.vz,
+    drifting: k.drifting,
+    driftDir: k.drifting ? (k.driftDir < 0 ? -1 : 1) : 0,
+    onGround: k.onGround,
+    boost: k.boost,
+    spin: k.spin,
+    driftCharge: k.driftCharge,
+    steer: Math.max(-1, Math.min(1, k.steerVis)),
+  };
 }

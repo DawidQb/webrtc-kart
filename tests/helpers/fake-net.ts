@@ -43,7 +43,18 @@ export function memoryBus() {
   return { factory, sent, inject, openCount: () => open };
 }
 
-class FakeChannel {
+/** Optional network conditions for FakeChannel (null = instant, lossless). */
+export interface NetConditions {
+  /** One-way delay per message (ms); called per message, so it can jitter. */
+  latency(): number;
+  /** Fraction of `state` messages lost (the unreliable channel). */
+  loss: number;
+  rnd(): number;
+}
+
+export class FakeChannel {
+  static conditions: NetConditions | null = null;
+  private lastAt = 0;
   readyState: RTCDataChannelState = 'connecting';
   binaryType = 'blob';
   onopen: (() => void) | null = null;
@@ -57,7 +68,18 @@ class FakeChannel {
   send(data: unknown) {
     if (this.readyState !== 'open') throw new Error('not open');
     const r = this.remote;
-    queueMicrotask(() => r?.onmessage?.({ data }));
+    const c = FakeChannel.conditions;
+    if (!c) {
+      queueMicrotask(() => r?.onmessage?.({ data }));
+      return;
+    }
+    const reliable = this.init.maxRetransmits === undefined;
+    if (!reliable && c.rnd() < c.loss) return;
+    let at = Date.now() + c.latency();
+    // The reliable channel is ordered; the state channel may reorder.
+    if (reliable) at = Math.max(at, this.lastAt);
+    this.lastAt = at;
+    setTimeout(() => r?.onmessage?.({ data }), at - Date.now());
   }
   close() {
     if (this.readyState === 'closed') return;

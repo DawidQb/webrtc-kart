@@ -167,8 +167,9 @@ describe('RaceAudio', () => {
     const l = { x: me.kart.x, y: me.kart.y + 3, z: me.kart.z };
     ra.itemEvents(
       [
-        { type: 'pickup', racer: 'bot', kind: 'oil' },
-        { type: 'pickup', racer: 'me', kind: 'puck' },
+        { type: 'pickup', racer: 'bot', kind: 'oil', box: 0 },
+        { type: 'pickup', racer: 'me', kind: 'puck', box: 1 },
+        { type: 'box', racer: 'me', box: 2 },
         { type: 'use', racer: 'bot', kind: 'oil' },
         { type: 'hit', racer: 'me', by: 'oil', owner: 'bot' },
       ],

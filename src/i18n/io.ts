@@ -96,4 +96,8 @@ export const io: Messages = {
   'mp.waitReady': 'Vartante ke vua amiko esez pronta…',
   'mp.waitStart': 'Vartante ke la hosto startigez…',
   'mp.hostPicks': 'La hosto selektas la ajusti.',
+  'mp.leaveTitle': 'Ka livar la konkurso?',
+  'mp.leaveHint': 'La konkurso duras – enrete ne esas pauzo.',
+  'mp.keepRacing': 'Durar konkursar',
+  'mp.leaveRace': 'Livar konkurso',
 };

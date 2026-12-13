@@ -83,6 +83,7 @@ describe('events', () => {
         settings: { track: 'moon', powerUps: true, difficulty: 'easy', laps: 3 },
       },
       { v, t: 'item-use', slot: 0, kind: 'banana', id: 1, x: 0, y: 0, z: 0, target: null },
+      { v, t: 'item-pickup', slot: 0, box: 1, kind: 'banana' },
       { v, t: 'boxes', respawnAt: new Array(1000).fill(0) },
       { v, t: 'results', rows: [{ slot: 0, time: 'fast', bestLap: null }] },
       'x'.repeat(70_000),

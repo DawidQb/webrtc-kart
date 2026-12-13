@@ -87,13 +87,21 @@ export function updateProgress(
       p.cp = cp;
     }
   }
-  // Continuous distance: laps since the line plus position in the lap. Near the line, `s`
-  // may disagree with the checkpoint state; trust the checkpoint for which side we're on.
+  p.distance = raceDistance(p, track, s, laps);
+  return events;
+}
+
+/**
+ * Continuous race distance: laps since the line plus position in the lap. Near the line, `s`
+ * may disagree with the checkpoint state; trust the checkpoint for which side we're on.
+ * (Online, a remote racer's lap/checkpoint come from its owner and `s` from its position.)
+ */
+export function raceDistance(p: Progress, track: Track, s: number, laps = LAPS): number {
+  const n = CHECKPOINT_COUNT;
   let inLap = s;
   if (p.cp === n - 1 && s < track.length / 2) inLap = s + track.length;
   if (p.cp === 0 && s > track.length / 2) inLap = s - track.length;
-  p.distance = (Math.min(p.lap, laps + 1) - 1) * track.length + inLap;
-  return events;
+  return (Math.min(p.lap, laps + 1) - 1) * track.length + inLap;
 }
 
 export interface Standing {

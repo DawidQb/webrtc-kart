@@ -95,6 +95,10 @@ export const pl = {
   'mp.waitReady': 'Czekam, aż znajomy będzie gotowy…',
   'mp.waitStart': 'Czekam, aż gospodarz wystartuje…',
   'mp.hostPicks': 'Ustawienia wybiera gospodarz.',
+  'mp.leaveTitle': 'Opuścić wyścig?',
+  'mp.leaveHint': 'Wyścig trwa dalej – w grze online nie ma pauzy.',
+  'mp.keepRacing': 'Ścigam się dalej',
+  'mp.leaveRace': 'Opuść wyścig',
 };
 
 export type MessageKey = keyof typeof pl;

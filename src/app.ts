@@ -19,20 +19,17 @@ import { Connection } from './net/connection';
 import { pickTransport, roomFromHash } from './net/signaling';
 import type { NetApi } from './ui/multiplayer';
 import type { PlayerInfo } from './net/link';
+import { LinkRaceNet, type RaceNet } from './net/race-net';
+import { mulberry32 } from './util/rng';
 import { MusicPlayer } from './audio/music';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
 
-/**
- * Player + `count` bots, bots taking colours different from the player's (and `avoid`).
- * `me` overrides the player's name/colour (multiplayer: the lobby may change the colour).
- */
-export function raceLineup(count: number, me?: PlayerInfo, avoid: number[] = []): RacerSetup[] {
+/** Player + `count` bots, bots taking colours different from the player's. */
+export function raceLineup(count: number): RacerSetup[] {
   const s = getSettings();
-  const player = me ?? { name: s.name || t('player.defaultName'), color: s.color };
-  const others = KART_COLORS.map((_, i) => i).filter(
-    (i) => i !== player.color && !avoid.includes(i),
-  );
+  const player = { name: s.name || t('player.defaultName'), color: s.color };
+  const others = KART_COLORS.map((_, i) => i).filter((i) => i !== player.color);
   return [
     {
       id: 'me',
@@ -45,6 +42,36 @@ export function raceLineup(count: number, me?: PlayerInfo, avoid: number[] = [])
       name: BOT_NAMES[i],
       color: KART_COLORS[others[i]],
       control: 'ai' as const,
+    })),
+  ];
+}
+
+/**
+ * Online lineup, identical on both devices: slot 0 host, 1 guest, 2–3 bots (simulated by the
+ * host). Bots take colours neither human uses.
+ */
+export function onlineLineup(
+  role: 'host' | 'guest',
+  me: PlayerInfo,
+  friend: PlayerInfo,
+): RacerSetup[] {
+  const [host, guest] = role === 'host' ? [me, friend] : [friend, me];
+  const free = KART_COLORS.map((_, i) => i).filter((i) => i !== host.color && i !== guest.color);
+  const human = (p: PlayerInfo, slot: number, mine: boolean): RacerSetup => ({
+    id: `s${slot}`,
+    name: p.name,
+    color: KART_COLORS[p.color],
+    control: mine ? 'player' : 'remote',
+    human: true,
+  });
+  return [
+    human(host, 0, role === 'host'),
+    human(guest, 1, role === 'guest'),
+    ...[0, 1].map((i): RacerSetup => ({
+      id: `s${i + 2}`,
+      name: BOT_NAMES[i],
+      color: KART_COLORS[free[i]],
+      control: role === 'host' ? 'ai' : 'remote',
     })),
   ];
 }
@@ -90,12 +117,14 @@ export function bootstrap(root: HTMLElement): void {
     },
     settings: () => {
       const s = getSettings();
-      return { track: s.track, powerUps: s.powerUps, difficulty: s.difficulty, laps: 3 };
+      // ?laps=N (tests) on the host shortens online races too.
+      return { track: s.track, powerUps: s.powerUps, difficulty: s.difficulty, laps: laps ?? 3 };
     },
     create: () => Connection.host(netOpts),
     join: (code) => Connection.join(code, netOpts),
-    // Until race sync (#18): both players race the same settings locally, with 2 bots.
-    onStart: (start, lobby) => {
+    onStart: (start, lobby, rtt) => {
+      // Both countdowns should begin together: the start message took ~rtt/2 to reach the guest.
+      const wait = lobby.role === 'host' ? start.delay : Math.max(0, start.delay - (rtt ?? 0) / 2);
       setTimeout(() => {
         startRace(
           {
@@ -104,9 +133,14 @@ export function bootstrap(root: HTMLElement): void {
             difficulty: start.settings.difficulty,
             powerUps: start.settings.powerUps,
           },
-          raceLineup(2, lobby.me, lobby.friend ? [lobby.friend.color] : []),
+          {
+            racers: onlineLineup(lobby.role, lobby.me, lobby.friend!),
+            net: new LinkRaceNet(lobby.link, lobby.role),
+            random: mulberry32(start.seed),
+            laps: start.settings.laps,
+          },
         );
-      }, 0);
+      }, wait);
     },
   };
 
@@ -126,7 +160,10 @@ export function bootstrap(root: HTMLElement): void {
     music.play('menu');
   };
 
-  const startRace = (choice: RaceChoice, lineup?: RacerSetup[]) => {
+  const startRace = (
+    choice: RaceChoice,
+    online?: { racers: RacerSetup[]; net: RaceNet; random: () => number; laps: number },
+  ) => {
     menu?.el.remove();
     backdrop?.dispose();
     backdrop = null;
@@ -138,11 +175,13 @@ export function bootstrap(root: HTMLElement): void {
       powerUps: choice.powerUps,
       timeTrial: choice.mode === 'timeTrial',
       audio,
-      laps,
+      laps: online?.laps ?? laps,
       readInput: autoplay
         ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })
         : undefined,
-      racers: lineup ?? raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
+      racers: online?.racers ?? raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
+      net: online?.net,
+      random: online?.random,
       onQuit: showMenu,
     });
     session.simSpeed = simSpeed;

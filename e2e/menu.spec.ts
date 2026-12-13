@@ -45,3 +45,20 @@ test('time trial: solo, no position, records saved and shown in the menu', async
   await expect(page.locator('.tt-records dd').first()).toHaveText(/^\d:\d\d\.\d{3}$/);
   expect(errors).toEqual([]);
 });
+
+test('menu music starts on the first interaction and switches to the track song', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  type W = { __audio: { log: string[] } };
+  const log = () => page.evaluate(() => (window as unknown as W).__audio.log.join(','));
+  await page.goto('./?debug=1');
+  await page.locator('h1.logo').click(); // first interaction unlocks audio
+  await expect.poll(log).toContain('music-menu');
+  await page.getByRole('button', { name: 'Wyścig z AI' }).click();
+  await page.locator('.track-card.neon').click();
+  await page.getByRole('button', { name: 'Start!' }).click();
+  await expect.poll(log).toContain('music-neon');
+  expect(errors).toEqual([]);
+});

@@ -14,6 +14,7 @@ import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { Menu, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
+import { MusicPlayer } from './audio/music';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
 
@@ -42,6 +43,8 @@ export function bootstrap(root: HTMLElement): void {
   const rc = createRenderContext(root);
   const audio = new AudioEngine();
   audio.unlockOnInteraction();
+  const music = new MusicPlayer(audio);
+  music.start();
   document.documentElement.lang = getLang();
   const params = new URLSearchParams(location.search);
 
@@ -76,6 +79,7 @@ export function bootstrap(root: HTMLElement): void {
     menu ??= new Menu({ startRace });
     menu.show('main');
     root.appendChild(menu.el);
+    music.play('menu');
   };
 
   const startRace = (choice: RaceChoice) => {
@@ -83,6 +87,7 @@ export function bootstrap(root: HTMLElement): void {
     backdrop?.dispose();
     backdrop = null;
     session?.dispose();
+    music.play(choice.track);
     session = new RaceSession(root, rc, {
       trackId: choice.track,
       difficulty: choice.difficulty,

@@ -72,6 +72,14 @@ describe('acceleration and braking', () => {
     expect(forwardSpeed(k)).toBeGreaterThanOrEqual(-KART.reverseMaxSpeed - 0.01);
   });
 
+  it('throttle while rolling backwards stops the kart and drives it forward', () => {
+    const k = kartAt(20);
+    run(k, { ...NO_INPUT, brake: 1 }, 3);
+    expect(forwardSpeed(k)).toBeLessThan(-3);
+    run(k, GAS, 1);
+    expect(forwardSpeed(k)).toBeGreaterThan(2);
+  });
+
   it('coasts down without input', () => {
     const k = kartAt(20);
     run(k, GAS, 2);

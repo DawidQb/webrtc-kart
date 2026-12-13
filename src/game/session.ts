@@ -7,7 +7,7 @@ import type { TrackId } from '../tracks/types';
 import { h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { pauseOverlay, resultsOverlay, type ResultRow } from '../ui/overlays';
-import { autopilot } from './autopilot';
+import { AiDriver, type AiContext } from './ai';
 import { ChaseCam } from './chase-cam';
 import { InputManager } from './input';
 import {
@@ -38,7 +38,7 @@ import {
 import type { RenderContext } from './renderer';
 import type { Difficulty } from '../settings';
 
-export type Controller = (k: KartState, track: Track, dt: number) => KartInput;
+export type Controller = (k: KartState, track: Track, dt: number, ctx: AiContext) => KartInput;
 
 export interface RacerSetup {
   id: string;
@@ -46,7 +46,7 @@ export interface RacerSetup {
   color: number;
   /** 'player' = this device's keyboard/gamepad; 'ai' = computer driver. */
   control: 'player' | 'ai';
-  /** Custom AI controller (defaults to the centre-line autopilot). */
+  /** Custom controller for 'ai' racers (defaults to an AiDriver at the session difficulty). */
   ai?: Controller;
 }
 
@@ -72,6 +72,8 @@ interface Racer {
   view: KartView;
   progress: Progress;
   events: KartEvent[];
+  /** Drives AI racers, and any racer after it finishes. */
+  driver: AiDriver;
 }
 
 export type Phase = 'countdown' | 'racing' | 'results';
@@ -127,9 +129,16 @@ export class RaceSession {
         prev: { x: 0, y: 0, z: 0, yaw: 0 },
         progress: createProgress(),
         events: [],
+        driver: this.makeDriver(setup, this.racers.length),
       });
     }
     this.reset();
+  }
+
+  private makeDriver(setup: RacerSetup, index: number): AiDriver {
+    // Finished humans are driven by a competent AI so their kart keeps moving.
+    const difficulty = setup.control === 'ai' ? (this.opts.difficulty ?? 'normal') : 'hard';
+    return new AiDriver(this.track, difficulty, index * 7919 + 17);
   }
 
   get player(): Racer | undefined {
@@ -151,6 +160,7 @@ export class RaceSession {
       r.prev = poseOf(r.kart);
       r.progress = createProgress();
       r.events = [];
+      r.driver = this.makeDriver(r.setup, ri);
     });
     this.phase = 'countdown';
     this.clock = 0;
@@ -175,13 +185,15 @@ export class RaceSession {
     const racing = this.phase !== 'countdown';
     if (racing) this.raceTime = this.clock - COUNTDOWN;
 
+    const ctx: AiContext = { karts: this.racers.map((r) => r.kart) };
     for (const r of this.racers) {
       r.prev = poseOf(r.kart);
       let input: KartInput;
       if (!racing) input = NO_INPUT;
-      else if (r.progress.finished) input = autopilot(r.kart, this.track);
+      else if (r.progress.finished) input = r.driver.drive(r.kart, dt, ctx);
       else if (r.setup.control === 'player') input = inp;
-      else input = (r.setup.ai ?? ((k, tr) => autopilot(k, tr)))(r.kart, this.track, dt);
+      else if (r.setup.ai) input = r.setup.ai(r.kart, this.track, dt, ctx);
+      else input = r.driver.drive(r.kart, dt, ctx);
       r.events = stepKart(r.kart, input, this.track, dt);
     }
 
@@ -247,6 +259,13 @@ export class RaceSession {
         );
         this.lights.focus(r.view.root.position);
       }
+    }
+    // Hide other karts that are practically inside the camera (e.g. tailgating us).
+    const cam = this.rc.camera.position;
+    for (const r of this.racers) {
+      if (r === this.player) continue;
+      const p = r.view.root.position;
+      r.view.setVisible(Math.hypot(p.x - cam.x, p.y + 0.6 - cam.y, p.z - cam.z) > 2.6);
     }
     this.trackView.update(this.visualTime);
     this.updateHud();

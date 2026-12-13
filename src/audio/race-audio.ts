@@ -1,0 +1,132 @@
+import type { ItemEvent } from '../game/items';
+import type { KartEvent, KartState } from '../game/kart-physics';
+import { forwardSpeed } from '../game/kart-physics';
+import type { ProgressEvent } from '../game/race';
+import type { AudioEngine } from './engine';
+import { SFX } from './sfx';
+import { distanceGain, KartVoice } from './voices';
+
+export interface AudioRacer {
+  id: string;
+  kart: KartState;
+  isPlayer: boolean;
+  throttle: number;
+}
+
+export interface Listener {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** Turns race state and events into sounds. Silent until the AudioEngine is unlocked. */
+export class RaceAudio {
+  private readonly voices = new Map<string, KartVoice>();
+  private lastCount = Infinity;
+  private wentGo = false;
+  private readonly lastWall = new Map<string, number>();
+
+  constructor(private readonly a: AudioEngine) {}
+
+  /** Countdown beeps (3, 2, 1) and GO. `remaining` = seconds until GO (<= 0 once racing). */
+  countdown(remaining: number): void {
+    if (remaining > 0) {
+      const n = Math.ceil(remaining);
+      if (n < this.lastCount && n <= 3) SFX.countdown(this.a);
+      this.lastCount = n;
+    } else if (!this.wentGo) {
+      this.wentGo = true;
+      SFX.go(this.a);
+    }
+  }
+
+  /** Restart (new countdown). */
+  reset(): void {
+    this.lastCount = Infinity;
+    this.wentGo = false;
+  }
+
+  private gainFor(r: AudioRacer, l: Listener): number {
+    if (r.isPlayer) return 1;
+    const k = r.kart;
+    return 0.8 * distanceGain(Math.hypot(k.x - l.x, k.y - l.y, k.z - l.z));
+  }
+
+  kartEvents(r: AudioRacer, events: readonly KartEvent[], l: Listener): void {
+    if (!events.length) return;
+    const g = this.gainFor(r, l);
+    for (const e of events) {
+      switch (e.type) {
+        case 'wall': {
+          // Scraping along a wall reports a hit every step: one thud per 0.25 s at most.
+          const now = this.a.ctx?.currentTime ?? 0;
+          if (e.impact > 2 && now - (this.lastWall.get(r.id) ?? -1) > 0.25) {
+            this.lastWall.set(r.id, now);
+            SFX.wall(this.a, e.impact, g);
+          }
+          break;
+        }
+        case 'land':
+          if (e.impact > 4) SFX.land(this.a, e.impact, g);
+          break;
+        case 'mini-turbo':
+          SFX.miniTurbo(this.a, e.tier, g);
+          break;
+        case 'drift-tier':
+          if (r.isPlayer) SFX.driftTier(this.a, e.tier, g);
+          break;
+        case 'boost-pad':
+          SFX.boost(this.a, g);
+          break;
+      }
+    }
+  }
+
+  itemEvents(events: readonly ItemEvent[], racers: readonly AudioRacer[], l: Listener): void {
+    for (const e of events) {
+      const r = racers.find((x) => x.id === e.racer);
+      if (!r) continue;
+      if (e.type === 'pickup') {
+        if (r.isPlayer) SFX.pickup(this.a);
+      } else if (e.type === 'use') {
+        SFX.use(this.a, e.kind, this.gainFor(r, l));
+      } else {
+        SFX.spinOut(this.a, this.gainFor(r, l));
+      }
+    }
+  }
+
+  /** Lap / finish jingles for the local player. */
+  playerProgress(events: readonly ProgressEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'finish') SFX.finish(this.a);
+      else if (e.type === 'lap') SFX.lap(this.a);
+    }
+  }
+
+  /** Per rendered frame: engines and screeches. */
+  frame(racers: readonly AudioRacer[], l: Listener, paused: boolean): void {
+    if (!this.a.ready) return;
+    for (const r of racers) {
+      let v = this.voices.get(r.id);
+      if (!v) {
+        v = new KartVoice(this.a, r.isPlayer ? 1 : 0.55);
+        this.voices.set(r.id, v);
+      }
+      const k = r.kart;
+      v.update({
+        speed: forwardSpeed(k),
+        throttle: r.throttle,
+        boosting: k.boost > 0,
+        drifting: k.drifting && k.onGround,
+        distance: r.isPlayer ? 0 : Math.hypot(k.x - l.x, k.y - l.y, k.z - l.z),
+        paused,
+      });
+    }
+  }
+
+  dispose(): void {
+    for (const v of this.voices.values()) v.dispose();
+    this.voices.clear();
+  }
+}

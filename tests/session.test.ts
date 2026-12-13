@@ -264,3 +264,37 @@ describe('RaceSession simSpeed', () => {
     expect(b.clock).toBeCloseTo(a.clock * 4, 5);
   });
 });
+
+describe('RaceSession audio', () => {
+  it('plays the countdown, GO and race sounds through the audio engine', async () => {
+    const { AudioEngine } = await import('../src/audio/engine');
+    const { fakeFactory } = await import('./helpers/fake-audio');
+    const { factory } = fakeFactory();
+    const audio = new AudioEngine(factory);
+    audio.log = [];
+    audio.unlock();
+    await Promise.resolve();
+    const session: RaceSession = new RaceSession(document.createElement('div'), fakeRender(), {
+      trackId: 'coastal',
+      difficulty: 'normal',
+      audio,
+      random: mulberry32(3),
+      racers: [
+        { id: 'me', name: 'Me', color: 0xff0000, control: 'player' },
+        { id: 'b1', name: 'Bolek', color: 0x00ff00, control: 'ai' },
+      ],
+      onQuit: () => {},
+      readInput: () => ({ ...autopilot(session.player!.kart, session.track), pause: false }),
+    });
+    for (let i = 0; i < 50 / SIM_DT; i++) {
+      session.step(SIM_DT);
+      if (i % 4 === 0) session.frame(0); // render (engine voices) without advancing
+    }
+    const log = audio.log!;
+    expect(log.slice(0, 4)).toEqual(['countdown', 'countdown', 'countdown', 'go']);
+    expect(log).toContain('pickup'); // the player drove through an item box
+    expect(log).toContain('lap');
+    expect(log.some((n) => n.startsWith('mini-turbo'))).toBe(true); // bot drifting
+    session.dispose();
+  });
+});

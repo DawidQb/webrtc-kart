@@ -30,3 +30,23 @@ test('a 1-lap race on Neon City (figure-8 with a bridge) reaches the results', a
   await expect(page.locator('table.results tbody tr')).toHaveCount(4);
   expect(errors).toEqual([]);
 });
+
+test('audio unlocks on the first key press and plays race sounds without errors', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?race=1&debug=1');
+  await page.keyboard.press('ArrowUp'); // first interaction: unlocks audio
+  type W = { __audio: { ctx: AudioContext | null; log: string[] } };
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as W).__audio.ctx?.state))
+    .toBe('running');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as W).__audio.log.includes('go')), {
+      timeout: 30_000,
+    })
+    .toBe(true);
+  // Engines are running: some oscillators exist and nothing threw.
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,161 @@
+import type { DriftTier } from '../game/kart-physics';
+import type { ItemKind } from '../game/items';
+import type { AudioEngine } from './engine';
+
+/** Plays a short synthesized sound into the SFX bus. `gain` scales it (distance etc.). */
+type Sfx = (a: AudioEngine, gain?: number) => void;
+
+interface Tone {
+  type?: OscillatorType;
+  freq: number;
+  /** Frequency at the end (exponential glide). */
+  to?: number;
+  start?: number;
+  dur: number;
+  vol?: number;
+  attack?: number;
+}
+
+function tone(a: AudioEngine, gain: number, o: Tone): void {
+  const c = a.ctx;
+  if (!c || !a.sfx || gain <= 0.001) return;
+  const t0 = c.currentTime + (o.start ?? 0);
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = o.type ?? 'square';
+  osc.frequency.setValueAtTime(o.freq, t0);
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + o.dur);
+  const peak = (o.vol ?? 0.2) * gain;
+  const attack = o.attack ?? 0.005;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(peak, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
+  osc.connect(g).connect(a.sfx);
+  osc.start(t0);
+  osc.stop(t0 + o.dur + 0.02);
+}
+
+interface Noise {
+  dur: number;
+  vol?: number;
+  filter?: BiquadFilterType;
+  freq: number;
+  to?: number;
+  q?: number;
+  start?: number;
+  attack?: number;
+}
+
+function noise(a: AudioEngine, gain: number, o: Noise): void {
+  const c = a.ctx;
+  const buf = a.noiseBuffer();
+  if (!c || !a.sfx || !buf || gain <= 0.001) return;
+  const t0 = c.currentTime + (o.start ?? 0);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const f = c.createBiquadFilter();
+  f.type = o.filter ?? 'bandpass';
+  f.frequency.setValueAtTime(o.freq, t0);
+  if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t0 + o.dur);
+  f.Q.value = o.q ?? 1;
+  const g = c.createGain();
+  const peak = (o.vol ?? 0.3) * gain;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(peak, t0 + (o.attack ?? 0.01));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + o.dur);
+  src.connect(f).connect(g).connect(a.sfx);
+  src.start(t0, Math.random() * 0.5);
+  src.stop(t0 + o.dur + 0.02);
+}
+
+export const SFX = {
+  countdown: ((a, g = 1) => {
+    a.note('countdown');
+    tone(a, g, { type: 'square', freq: 523, dur: 0.22, vol: 0.18 });
+  }) as Sfx,
+  go: ((a, g = 1) => {
+    a.note('go');
+    tone(a, g, { type: 'square', freq: 1046, dur: 0.6, vol: 0.18 });
+    tone(a, g, { type: 'triangle', freq: 523, dur: 0.6, vol: 0.15 });
+  }) as Sfx,
+  wall: (a: AudioEngine, impact: number, g = 1) => {
+    a.note('wall');
+    const v = Math.min(1, impact / 12);
+    tone(a, g, { type: 'sine', freq: 110, to: 45, dur: 0.25, vol: 0.4 * v + 0.1 });
+    noise(a, g, { filter: 'lowpass', freq: 900, dur: 0.12, vol: 0.3 * v + 0.05 });
+  },
+  land: (a: AudioEngine, impact: number, g = 1) => {
+    a.note('land');
+    tone(a, g, { type: 'sine', freq: 90, to: 50, dur: 0.18, vol: Math.min(0.35, impact / 25) });
+  },
+  miniTurbo: (a: AudioEngine, tier: DriftTier, g = 1) => {
+    a.note(`mini-turbo-${tier}`);
+    const top = tier >= 2 ? 1400 : 900;
+    tone(a, g, { type: 'sawtooth', freq: 300, to: top, dur: 0.35, vol: 0.12 });
+    noise(a, g, { filter: 'highpass', freq: 1500, to: 4000, dur: 0.4, vol: 0.12 });
+  },
+  driftTier: (a: AudioEngine, tier: DriftTier, g = 1) => {
+    a.note(`drift-tier-${tier}`);
+    tone(a, g, { type: 'triangle', freq: tier >= 2 ? 1318 : 988, dur: 0.12, vol: 0.12 });
+  },
+  boost: ((a, g = 1) => {
+    a.note('boost');
+    noise(a, g, { filter: 'bandpass', freq: 400, to: 2500, q: 0.8, dur: 0.7, vol: 0.35 });
+    tone(a, g, { type: 'sawtooth', freq: 80, to: 220, dur: 0.6, vol: 0.12 });
+  }) as Sfx,
+  pickup: ((a, g = 1) => {
+    a.note('pickup');
+    [659, 784, 988, 1318].forEach((f, k) =>
+      tone(a, g, { type: 'square', freq: f, start: k * 0.05, dur: 0.09, vol: 0.1 }),
+    );
+  }) as Sfx,
+  use: (a: AudioEngine, kind: ItemKind, g = 1) => {
+    a.note(`use-${kind}`);
+    if (kind === 'turbo') {
+      noise(a, g, { filter: 'bandpass', freq: 500, to: 3000, q: 0.8, dur: 0.8, vol: 0.35 });
+      tone(a, g, { type: 'sawtooth', freq: 100, to: 300, dur: 0.7, vol: 0.12 });
+    } else if (kind === 'oil') {
+      noise(a, g, { filter: 'lowpass', freq: 700, to: 200, dur: 0.35, vol: 0.4 });
+      tone(a, g, { type: 'sine', freq: 180, to: 70, dur: 0.3, vol: 0.2 });
+    } else {
+      tone(a, g, { type: 'square', freq: 1600, to: 300, dur: 0.3, vol: 0.12 });
+      tone(a, g, { type: 'sawtooth', freq: 800, to: 150, dur: 0.3, vol: 0.08 });
+    }
+  },
+  spinOut: ((a, g = 1) => {
+    a.note('spin-out');
+    for (let k = 0; k < 4; k++) {
+      tone(a, g, {
+        type: 'triangle',
+        freq: 700 - k * 110,
+        to: 500 - k * 110,
+        start: k * 0.11,
+        dur: 0.11,
+        vol: 0.14,
+      });
+    }
+    noise(a, g, { filter: 'bandpass', freq: 2500, q: 4, dur: 0.6, vol: 0.12 });
+  }) as Sfx,
+  lap: ((a, g = 1) => {
+    a.note('lap');
+    tone(a, g, { type: 'triangle', freq: 880, dur: 0.15, vol: 0.15 });
+    tone(a, g, { type: 'triangle', freq: 1175, start: 0.12, dur: 0.25, vol: 0.15 });
+  }) as Sfx,
+  finish: ((a, g = 1) => {
+    a.note('finish');
+    const notes = [523, 659, 784, 1046, 784, 1046];
+    notes.forEach((f, k) =>
+      tone(a, g, {
+        type: 'square',
+        freq: f,
+        start: k * 0.13,
+        dur: k === notes.length - 1 ? 0.6 : 0.14,
+        vol: 0.13,
+      }),
+    );
+    notes.forEach((f, k) =>
+      tone(a, g, { type: 'triangle', freq: f / 2, start: k * 0.13, dur: 0.14, vol: 0.1 }),
+    );
+  }) as Sfx,
+};

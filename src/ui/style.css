@@ -34,3 +34,34 @@ body {
 .overlay > * {
   pointer-events: auto;
 }
+
+.lang-picker {
+  display: flex;
+  gap: 0.5rem;
+}
+.lang-flag {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  line-height: 0;
+  opacity: 0.65;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.lang-flag:hover {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+.lang-flag.active {
+  opacity: 1;
+  border-color: #fff;
+}
+.lang-flag .flag {
+  width: 36px;
+  height: 24px;
+  border-radius: 2px;
+  display: block;
+}

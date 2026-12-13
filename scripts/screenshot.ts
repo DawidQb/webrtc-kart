@@ -1,7 +1,7 @@
 /**
  * Dev helper: screenshot a page in real Chrome (WebGL via SwiftShader).
  * Usage: node scripts/screenshot.ts <url> <out.png> [waitMs] [css] [keys]
- *   keys: comma-separated "key:ms" presses held for ms, e.g. "w:2000,a:500"
+ *   keys: comma-separated "key[+key...]:ms" chords held for ms, e.g. "KeyW:2000,KeyW+Space+KeyA:800"
  */
 import { chromium } from '@playwright/test';
 
@@ -17,10 +17,12 @@ await page.goto(url);
 if (css) await page.addStyleTag({ content: css });
 await page.waitForTimeout(Number(wait));
 for (const k of keys.split(',').filter(Boolean)) {
-  const [key, ms] = k.split(':');
-  await page.keyboard.down(key);
+  const [chord, ms] = k.split(':');
+  const ks = chord.split('+');
+  for (const key of ks) await page.keyboard.down(key);
   await page.waitForTimeout(Number(ms));
-  await page.keyboard.up(key);
+  if (k === keys.split(',').filter(Boolean).at(-1)) break; // keep the last chord held for the shot
+  for (const key of ks) await page.keyboard.up(key);
 }
 await page.screenshot({ path: out });
 await browser.close();

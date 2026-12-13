@@ -152,9 +152,12 @@ export function bootstrap(root: HTMLElement): void {
     (window as unknown as { __audio: AudioEngine }).__audio = audio;
     (window as unknown as { __session: () => RaceSession | null }).__session = () => session;
   }
+  // Test aid: ?nobackdrop=1 skips rendering the menu's 3D backdrop (cheap pages for
+  // multi-tab network tests on software WebGL).
+  const drawBackdrop = params.get('nobackdrop') !== '1';
   startLoop((elapsed) => {
     if (session) session.frame(elapsed);
-    else backdrop?.frame(elapsed);
+    else if (drawBackdrop) backdrop?.frame(elapsed);
   });
   root.dataset.ready = 'true';
 }

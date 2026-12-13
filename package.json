@@ -10,7 +10,10 @@
     "test:watch": "vitest",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "e2e": "playwright test"
+    "e2e": "SITE_PASSWORD=e2e-test-password npm run build:site && playwright test",
+    "build:unlock": "vite build --config vite.unlock.config.ts",
+    "build:site": "npm run build && npm run build:unlock && node scripts/encrypt-site.ts",
+    "preview:site": "node scripts/serve.ts dist-encrypted 4174"
   },
   "repository": {
     "type": "git",

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-encrypted/
+dist-unlock/
 .env.local
 .env.*.local
 test-results/

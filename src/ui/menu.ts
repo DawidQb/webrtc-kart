@@ -1,0 +1,312 @@
+import { onLangChange, t, type MessageKey } from '../i18n';
+import { KART_COLORS } from '../game/kart-view';
+import { TRACK_DEFS } from '../tracks';
+import type { TrackId } from '../tracks/types';
+import {
+  cleanName,
+  DIFFICULTIES,
+  getSettings,
+  NAME_MAX,
+  updateSettings,
+  type Difficulty,
+} from '../settings';
+import { h } from './dom';
+import { createLanguagePicker } from './language-picker';
+
+export type MenuPage = 'main' | 'setup' | 'settings';
+
+export interface RaceChoice {
+  track: TrackId;
+  difficulty: Difficulty;
+  powerUps: boolean;
+}
+
+export interface MenuCallbacks {
+  startRace(choice: RaceChoice): void;
+}
+
+const TRACKS: TrackId[] = ['coastal', 'neon'];
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+
+/** Main menu, race setup and settings, rendered into one overlay. Re-renders on language change. */
+export class Menu {
+  readonly el = h('div', { class: 'overlay menu' });
+  private page: MenuPage = 'main';
+  private cleanup: (() => void)[] = [];
+  private readonly offLang: () => void;
+
+  constructor(private readonly cb: MenuCallbacks) {
+    this.offLang = onLangChange(() => this.render());
+    this.render();
+  }
+
+  show(page: MenuPage): void {
+    this.page = page;
+    this.render();
+  }
+
+  private render(): void {
+    for (const c of this.cleanup) c();
+    this.cleanup = [];
+    this.el.innerHTML = '';
+    const page =
+      this.page === 'main'
+        ? this.mainPage()
+        : this.page === 'setup'
+          ? this.setupPage()
+          : this.settingsPage();
+    this.el.appendChild(page);
+    page.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+  }
+
+  private picker(): HTMLElement {
+    const p = createLanguagePicker();
+    this.cleanup.push(p.dispose);
+    return p.el;
+  }
+
+  private button(
+    label: string,
+    onClick: () => void,
+    opts: { primary?: boolean; soon?: boolean } = {},
+  ) {
+    const b = h('button', { type: 'button', class: `btn${opts.primary ? ' primary' : ''}` }, label);
+    if (opts.soon) {
+      b.disabled = true;
+      b.append(h('span', { class: 'badge' }, t('menu.soon')));
+    } else b.addEventListener('click', onClick);
+    if (opts.primary) b.dataset.autofocus = '';
+    return b;
+  }
+
+  private toggle(label: string, value: boolean, onChange: (v: boolean) => void): HTMLElement {
+    const b = h(
+      'button',
+      { type: 'button', class: 'toggle', role: 'switch', 'aria-checked': String(value) },
+      h('span', { class: 'toggle-label' }, label),
+      h('span', { class: 'toggle-state' }, t(value ? 'menu.on' : 'menu.off')),
+    );
+    b.addEventListener('click', () => onChange(!value));
+    return b;
+  }
+
+  private mainPage(): HTMLElement {
+    const s = getSettings();
+    const name = h('input', {
+      type: 'text',
+      class: 'name-input',
+      maxlength: String(NAME_MAX),
+      placeholder: t('player.defaultName'),
+      'aria-label': t('profile.name'),
+    });
+    name.value = s.name;
+    name.addEventListener('change', () => {
+      updateSettings({ name: cleanName(name.value) });
+      name.value = getSettings().name;
+    });
+    const colors = h(
+      'div',
+      { class: 'colors', role: 'radiogroup', 'aria-label': t('profile.color') },
+      ...KART_COLORS.map((c, i) => {
+        const b = h('button', {
+          type: 'button',
+          class: `color${i === s.color ? ' active' : ''}`,
+          role: 'radio',
+          'aria-checked': String(i === s.color),
+          'aria-label': `${t('profile.color')} ${i + 1}`,
+          style: `background:${hex(c)}`,
+        });
+        b.addEventListener('click', () => {
+          updateSettings({ color: i });
+          this.render();
+        });
+        return b;
+      }),
+    );
+    return h(
+      'div',
+      { class: 'menu-page main' },
+      h('h1', { class: 'logo' }, t('app.title')),
+      this.picker(),
+      h(
+        'div',
+        { class: 'panel menu-panel' },
+        h(
+          'div',
+          { class: 'menu-buttons' },
+          this.button(t('menu.raceAi'), () => this.show('setup'), { primary: true }),
+          this.button(t('menu.multiplayer'), () => {}, { soon: true }),
+          this.button(t('menu.timeTrial'), () => {}, { soon: true }),
+          this.button(t('menu.settings'), () => this.show('settings')),
+        ),
+        this.toggle(t('menu.powerUps'), s.powerUps, (v) => {
+          updateSettings({ powerUps: v });
+          this.render();
+        }),
+        h(
+          'div',
+          { class: 'profile' },
+          h('h3', {}, t('profile.title')),
+          h('label', {}, h('span', {}, t('profile.name')), name),
+          colors,
+        ),
+      ),
+    );
+  }
+
+  private setupPage(): HTMLElement {
+    const s = getSettings();
+    const tracks = h(
+      'div',
+      { class: 'track-cards' },
+      ...TRACKS.map((id) => {
+        const available = !!TRACK_DEFS[id];
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            class: `track-card ${id}${s.track === id && available ? ' active' : ''}`,
+            'aria-pressed': String(s.track === id && available),
+          },
+          h('span', { class: 'track-name' }, t(`track.${id}` as MessageKey)),
+        );
+        if (!available) {
+          b.disabled = true;
+          b.append(h('span', { class: 'badge' }, t('menu.soon')));
+        } else {
+          b.addEventListener('click', () => {
+            updateSettings({ track: id });
+            this.render();
+          });
+        }
+        return b;
+      }),
+    );
+    const diff = h(
+      'div',
+      { class: 'segmented', role: 'radiogroup', 'aria-label': t('setup.difficulty') },
+      ...DIFFICULTIES.map((d) => {
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            role: 'radio',
+            class: s.difficulty === d ? 'active' : '',
+            'aria-checked': String(s.difficulty === d),
+          },
+          t(`difficulty.${d}` as MessageKey),
+        );
+        b.addEventListener('click', () => {
+          updateSettings({ difficulty: d });
+          this.render();
+        });
+        return b;
+      }),
+    );
+    const track = TRACK_DEFS[s.track] ? s.track : 'coastal';
+    return h(
+      'div',
+      { class: 'menu-page setup' },
+      h(
+        'div',
+        { class: 'panel menu-panel wide' },
+        h('h2', {}, t('menu.raceAi')),
+        h('h3', {}, t('setup.track')),
+        tracks,
+        h('h3', {}, t('setup.difficulty')),
+        diff,
+        this.toggle(t('menu.powerUps'), s.powerUps, (v) => {
+          updateSettings({ powerUps: v });
+          this.render();
+        }),
+        h(
+          'div',
+          { class: 'row' },
+          this.button(t('common.back'), () => this.show('main')),
+          this.button(
+            t('setup.start'),
+            () => this.cb.startRace({ track, difficulty: s.difficulty, powerUps: s.powerUps }),
+            { primary: true },
+          ),
+        ),
+      ),
+    );
+  }
+
+  private settingsPage(): HTMLElement {
+    const s = getSettings();
+    const slider = (label: string, value: number, onInput: (v: number) => void) => {
+      const input = h('input', {
+        type: 'range',
+        min: '0',
+        max: '100',
+        step: '5',
+        'aria-label': label,
+      });
+      input.value = String(Math.round(value * 100));
+      input.addEventListener('input', () => onInput(Number(input.value) / 100));
+      return h('label', { class: 'slider' }, h('span', {}, label), input);
+    };
+    const rows: [MessageKey, string, string][] = [
+      ['controls.accelerate', 'W / ↑', 'A / RT'],
+      ['controls.brake', 'S / ↓', 'B / LT'],
+      ['controls.steer', 'A D / ← →', 'L-stick / D-pad'],
+      ['controls.drift', 'Space', 'RB'],
+      ['controls.item', 'Shift / E', 'X / LB'],
+      ['controls.pause', 'Esc', 'Start'],
+    ];
+    return h(
+      'div',
+      { class: 'menu-page settings' },
+      h(
+        'div',
+        { class: 'panel menu-panel wide' },
+        h('h2', {}, t('menu.settings')),
+        h('h3', {}, t('settings.language')),
+        this.picker(),
+        slider(t('settings.music'), s.musicVolume, (v) => updateSettings({ musicVolume: v })),
+        slider(t('settings.sfx'), s.sfxVolume, (v) => updateSettings({ sfxVolume: v })),
+        this.toggle(t('settings.mute'), s.muted, (v) => {
+          updateSettings({ muted: v });
+          this.render();
+        }),
+        h('h3', {}, t('settings.controls')),
+        h(
+          'table',
+          { class: 'controls' },
+          h(
+            'thead',
+            {},
+            h(
+              'tr',
+              {},
+              h('th', {}, ''),
+              h('th', {}, t('controls.keyboard')),
+              h('th', {}, t('controls.gamepad')),
+            ),
+          ),
+          h(
+            'tbody',
+            {},
+            ...rows.map(([k, kb, pad]) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, t(k)),
+                h('td', {}, h('kbd', {}, kb)),
+                h('td', {}, h('kbd', {}, pad)),
+              ),
+            ),
+          ),
+        ),
+        this.button(t('common.back'), () => this.show('main'), { primary: true }),
+      ),
+    );
+  }
+
+  dispose(): void {
+    for (const c of this.cleanup) c();
+    this.offLang();
+    this.el.remove();
+  }
+}

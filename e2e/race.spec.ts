@@ -4,7 +4,7 @@ test('a 1-lap race on autopilot reaches the results screen', async ({ page }) =>
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?laps=1&autoplay=1');
+  await page.goto('./?race=1&laps=1&autoplay=1');
   await expect(page.locator('.hud-lap')).toHaveText('Okrążenie 1/1');
   await expect(page.locator('.results-screen')).toBeVisible({ timeout: 100_000 });
   await expect(page.locator('table.results tbody tr')).toHaveCount(4);
@@ -13,7 +13,7 @@ test('a 1-lap race on autopilot reaches the results screen', async ({ page }) =>
 });
 
 test('Esc pauses and the pause menu can resume', async ({ page }) => {
-  await page.goto('./');
+  await page.goto('./?race=1');
   await expect(page.locator('.hud')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.screen.pause')).toBeVisible();

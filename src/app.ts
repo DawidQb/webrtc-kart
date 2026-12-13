@@ -5,69 +5,120 @@ import { FreeCam } from './game/free-cam';
 import { Lighting } from './game/lights';
 import { autopilot } from './game/autopilot';
 import { KART_COLORS } from './game/kart-view';
-import { RaceSession } from './game/session';
+import { MenuBackdrop } from './game/menu-backdrop';
+import { RaceSession, type RacerSetup } from './game/session';
 import { getTrack } from './tracks';
 import { buildTrackView } from './tracks/track-mesh';
 import { getLang, t } from './i18n';
+import { getSettings, onSettingsChange } from './settings';
+import { Menu, type RaceChoice } from './ui/menu';
+
+export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
+
+/** Player + `count` bots, bots taking colours different from the player's. */
+export function raceLineup(count: number): RacerSetup[] {
+  const s = getSettings();
+  const others = KART_COLORS.map((_, i) => i).filter((i) => i !== s.color);
+  return [
+    {
+      id: 'me',
+      name: s.name || t('player.defaultName'),
+      color: KART_COLORS[s.color],
+      control: 'player',
+    },
+    ...Array.from({ length: count }, (_, i) => ({
+      id: `bot${i + 1}`,
+      name: BOT_NAMES[i],
+      color: KART_COLORS[others[i]],
+      control: 'ai' as const,
+    })),
+  ];
+}
 
 /** App entry: mounts everything into `root` (no reliance on page markup). */
 export function bootstrap(root: HTMLElement): void {
   const rc = createRenderContext(root);
   document.documentElement.lang = getLang();
+  const params = new URLSearchParams(location.search);
 
-  // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer instead of a race.
-  const camParam = new URLSearchParams(location.search).get('cam');
+  // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
+  const camParam = params.get('cam');
   if (camParam) {
-    const track = getTrack('coastal');
-    const view = buildTrackView(track, rc.scene);
-    const lights = new Lighting(rc.scene);
-    const cam = new FreeCam(rc.camera, rc.renderer.domElement);
-    const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
-    cam.lookFrom(new THREE.Vector3(x, y, z), yaw, pitch);
-    let time = 0;
-    startLoop((dt) => {
-      time += dt;
-      cam.update(dt);
-      view.update(time);
-      lights.focus(rc.camera.position);
-      rc.renderer.render(rc.scene, rc.camera);
-    });
+    freeViewer(rc, camParam);
     root.dataset.ready = 'true';
     return;
   }
 
-  // Dev/test aids: ?laps=N shortens the race, ?autoplay=1 lets the autopilot drive the player.
-  const params = new URLSearchParams(location.search);
+  // Dev/test aids: ?laps=N shortens races, ?autoplay=1 lets the autopilot drive the player,
+  // ?race=1 skips the menu.
   const laps = Number(params.get('laps')) || undefined;
   const autoplay = params.get('autoplay') === '1';
 
   let session: RaceSession | null = null;
-  const startRace = () => {
+  let menu: Menu | null = null;
+  let backdrop: MenuBackdrop | null = null;
+
+  const showMenu = () => {
     session?.dispose();
-    // Until the menu (#8) and real AI (#9) exist: a race against 3 simple autopilot karts.
-    const bot =
-      (offset: number) =>
-      (k: Parameters<typeof autopilot>[0], tr: Parameters<typeof autopilot>[1]) =>
-        autopilot(k, tr, 14, offset);
+    session = null;
+    backdrop?.dispose();
+    const s = getSettings();
+    backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color]);
+    menu ??= new Menu({ startRace });
+    menu.show('main');
+    root.appendChild(menu.el);
+  };
+
+  const startRace = (choice: RaceChoice) => {
+    menu?.el.remove();
+    backdrop?.dispose();
+    backdrop = null;
+    session?.dispose();
     session = new RaceSession(root, rc, {
-      trackId: 'coastal',
+      trackId: choice.track,
+      difficulty: choice.difficulty,
+      powerUps: choice.powerUps,
       laps,
       readInput: autoplay
-        ? () => ({
-            ...autopilot(session!.player!.kart, session!.track),
-            pause: false,
-          })
+        ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })
         : undefined,
-      racers: [
-        { id: 'me', name: t('player.defaultName'), color: KART_COLORS[0], control: 'player' },
-        { id: 'b1', name: 'Bolek', color: KART_COLORS[1], control: 'ai', ai: bot(-3) },
-        { id: 'b2', name: 'Zenek', color: KART_COLORS[2], control: 'ai', ai: bot(0) },
-        { id: 'b3', name: 'Grażyna', color: KART_COLORS[3], control: 'ai', ai: bot(3) },
-      ],
-      onQuit: () => startRace(),
+      racers: raceLineup(3),
+      onQuit: showMenu,
     });
   };
-  startRace();
-  startLoop((elapsed) => session?.frame(elapsed));
+
+  let lastColor = getSettings().color;
+  onSettingsChange((s) => {
+    if (s.color !== lastColor) backdrop?.setColor(KART_COLORS[s.color]);
+    lastColor = s.color;
+  });
+
+  if (params.get('race') === '1') {
+    const s = getSettings();
+    startRace({ track: s.track, difficulty: s.difficulty, powerUps: s.powerUps });
+  } else {
+    showMenu();
+  }
+  startLoop((elapsed) => {
+    if (session) session.frame(elapsed);
+    else backdrop?.frame(elapsed);
+  });
   root.dataset.ready = 'true';
+}
+
+function freeViewer(rc: ReturnType<typeof createRenderContext>, camParam: string): void {
+  const track = getTrack('coastal');
+  const view = buildTrackView(track, rc.scene);
+  const lights = new Lighting(rc.scene);
+  const cam = new FreeCam(rc.camera, rc.renderer.domElement);
+  const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
+  cam.lookFrom(new THREE.Vector3(x, y, z), yaw, pitch);
+  let time = 0;
+  startLoop((dt) => {
+    time += dt;
+    cam.update(dt);
+    view.update(time);
+    lights.focus(rc.camera.position);
+    rc.renderer.render(rc.scene, rc.camera);
+  });
 }

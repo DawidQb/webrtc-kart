@@ -478,3 +478,16 @@ kbd {
   background: #2a3563;
   border: 1px solid #45559a;
 }
+
+.hud-item svg {
+  width: 52px;
+  height: 52px;
+}
+.hud-item.rolling svg {
+  opacity: 0.75;
+  transform: scale(0.9);
+}
+.hud-item[data-empty='false']:not(.rolling) {
+  border-color: #ffd54f;
+  box-shadow: 0 0 16px rgba(255, 213, 79, 0.6);
+}

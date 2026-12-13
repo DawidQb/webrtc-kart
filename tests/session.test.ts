@@ -120,3 +120,42 @@ describe('RaceSession grid ranking', () => {
     expect(Math.max(...d)).toBeLessThan(0);
   });
 });
+
+describe('RaceSession power-ups', () => {
+  function run(powerUps: boolean, seconds: number) {
+    const root = document.createElement('div');
+    const session: RaceSession = new RaceSession(root, fakeRender(), {
+      trackId: 'coastal',
+      powerUps,
+      random: mulberry32(5),
+      racers: [
+        { id: 'me', name: 'Me', color: 0xff0000, control: 'player' },
+        { id: 'b1', name: 'Bolek', color: 0x00ff00, control: 'ai' },
+        { id: 'b2', name: 'Zenek', color: 0x0000ff, control: 'ai' },
+        { id: 'b3', name: 'Grażyna', color: 0xffff00, control: 'ai' },
+      ],
+      onQuit: () => {},
+      readInput: () => ({ ...autopilot(session.player!.kart, session.track), pause: false }),
+    });
+    const events: string[] = [];
+    for (let i = 0; i < seconds / SIM_DT; i++) {
+      session.step(SIM_DT);
+      for (const e of session.itemEvents) events.push(`${e.type}:${'racer' in e ? e.racer : ''}`);
+    }
+    return { session, events, root };
+  }
+
+  it('bots pick up and use items during a race', () => {
+    const { events } = run(true, 70);
+    expect(events.filter((e) => e.startsWith('pickup:b')).length).toBeGreaterThan(2);
+    expect(events.filter((e) => e.startsWith('use:b')).length).toBeGreaterThan(1);
+  });
+
+  it('with power-ups off there are no boxes, no events and no item slot', () => {
+    const { session, events, root } = run(false, 20);
+    expect(session.items.boxes).toHaveLength(0);
+    expect(events).toEqual([]);
+    session.frame(0);
+    expect(root.querySelector<HTMLElement>('.hud-item')!.style.display).toBe('none');
+  });
+});

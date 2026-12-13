@@ -57,4 +57,7 @@ export const io: Messages = {
   'controls.pause': 'Pauzar',
   'controls.keyboard': 'Klavaro',
   'controls.gamepad': 'Ludo-kontrolilo',
+  'item.turbo': 'Turbo',
+  'item.oil': 'Olea makulo',
+  'item.puck': 'Serchanta disko',
 };

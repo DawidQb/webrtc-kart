@@ -24,6 +24,8 @@ import {
   type KartState,
 } from './kart-physics';
 import { KartView } from './kart-view';
+import { ItemSystem, racerAhead, type ItemEvent, type ItemRacer } from './items';
+import { ItemsView } from './items-view';
 import { Lighting } from './lights';
 import { FixedStepper } from './loop';
 import {
@@ -74,6 +76,8 @@ interface Racer {
   events: KartEvent[];
   /** Drives AI racers, and any racer after it finishes. */
   driver: AiDriver;
+  /** Item button state last step (to detect presses). */
+  itemHeld: boolean;
 }
 
 export type Phase = 'countdown' | 'racing' | 'results';
@@ -104,6 +108,10 @@ export class RaceSession {
   private allHumansDoneAt: number | null = null;
   private camHint = -1;
   private visualTime = 0;
+  items!: ItemSystem;
+  private itemsView: ItemsView | null = null;
+  /** Item events from the last step (for sound/effects and tests). */
+  itemEvents: ItemEvent[] = [];
 
   constructor(
     root: HTMLElement,
@@ -130,6 +138,7 @@ export class RaceSession {
         progress: createProgress(),
         events: [],
         driver: this.makeDriver(setup, this.racers.length),
+        itemHeld: false,
       });
     }
     this.reset();
@@ -161,7 +170,12 @@ export class RaceSession {
       r.progress = createProgress();
       r.events = [];
       r.driver = this.makeDriver(r.setup, ri);
+      r.itemHeld = false;
     });
+    this.itemsView?.dispose();
+    this.items = new ItemSystem(this.track, this.opts.powerUps ?? true, rnd);
+    this.itemsView = new ItemsView(this.rc.scene, this.items);
+    this.itemEvents = [];
     this.phase = 'countdown';
     this.clock = 0;
     this.raceTime = 0;
@@ -185,15 +199,20 @@ export class RaceSession {
     const racing = this.phase !== 'countdown';
     if (racing) this.raceTime = this.clock - COUNTDOWN;
 
-    const ctx: AiContext = { karts: this.racers.map((r) => r.kart) };
+    const karts = this.racers.map((r) => r.kart);
+    const hazards = this.items.slicks;
+    const inputs = new Map<Racer, KartInput>();
     for (const r of this.racers) {
       r.prev = poseOf(r.kart);
       let input: KartInput;
       if (!racing) input = NO_INPUT;
-      else if (r.progress.finished) input = r.driver.drive(r.kart, dt, ctx);
-      else if (r.setup.control === 'player') input = inp;
-      else if (r.setup.ai) input = r.setup.ai(r.kart, this.track, dt, ctx);
-      else input = r.driver.drive(r.kart, dt, ctx);
+      else if (r.setup.control === 'player' && !r.progress.finished) input = inp;
+      else {
+        const ctx = this.aiContext(r, karts, hazards);
+        if (r.setup.ai && !r.progress.finished) input = r.setup.ai(r.kart, this.track, dt, ctx);
+        else input = r.driver.drive(r.kart, dt, ctx);
+      }
+      inputs.set(r, input);
       r.events = stepKart(r.kart, input, this.track, dt);
     }
 
@@ -228,11 +247,58 @@ export class RaceSession {
       }
     }
 
+    // Power-ups (after positions are known, so pucks target the right kart).
+    this.itemEvents = this.items.step(dt, this.raceTime, this.itemRacers(inputs));
+
     const humans = this.racers.filter((r) => r.setup.control === 'player');
     if (this.phase === 'racing' && humans.length && humans.every((r) => r.progress.finished)) {
       this.allHumansDoneAt ??= this.clock;
       if (this.clock - this.allHumansDoneAt >= RESULTS_DELAY) this.showResults();
     }
+  }
+
+  private itemRacers(inputs: Map<Racer, KartInput>): ItemRacer[] {
+    return this.racers.map((r) => {
+      const pressed = inputs.get(r)?.item ?? false;
+      const use = pressed && !r.itemHeld;
+      r.itemHeld = pressed;
+      return {
+        id: r.setup.id,
+        kart: r.kart,
+        distance: r.progress.distance,
+        use,
+        finished: r.progress.finished,
+      };
+    });
+  }
+
+  private aiContext(
+    r: Racer,
+    karts: KartState[],
+    hazards: readonly { x: number; z: number }[],
+  ): AiContext {
+    const h = this.items.holding(r.setup.id);
+    const me = this.racers.map((o) => ({
+      id: o.setup.id,
+      kart: o.kart,
+      distance: o.progress.distance,
+      use: false,
+      finished: o.progress.finished,
+    }));
+    const self = me.find((m) => m.id === r.setup.id)!;
+    const ahead = racerAhead(self, me);
+    let behind: number | null = null;
+    for (const o of me) {
+      const gap = self.distance - o.distance;
+      if (o !== self && gap > 0 && (behind === null || gap < behind)) behind = gap;
+    }
+    return {
+      karts,
+      hazards,
+      item: h ? { kind: h.kind, ready: this.raceTime >= h.readyAt } : null,
+      gapAhead: ahead ? ahead.distance - self.distance : null,
+      gapBehind: behind,
+    };
   }
 
   /** Called once per animation frame. */
@@ -267,6 +333,7 @@ export class RaceSession {
       const p = r.view.root.position;
       r.view.setVisible(Math.hypot(p.x - cam.x, p.y + 0.6 - cam.y, p.z - cam.z) > 2.6);
     }
+    this.itemsView?.update(this.raceTime, this.visualTime);
     this.trackView.update(this.visualTime);
     this.updateHud();
     this.rc.renderer.render(this.rc.scene, this.rc.camera);
@@ -295,6 +362,7 @@ export class RaceSession {
         currentLap: this.raceTime - pr.lapStart,
         bestLap: pr.bestLap,
         wrongWay: pr.wrongWay > 1,
+        item: this.items.enabled ? this.hudItem(pl.setup.id) : undefined,
         finished: pr.finished,
         dots: this.racers.map((r) => ({
           x: r.kart.x,
@@ -305,6 +373,11 @@ export class RaceSession {
       },
       this.clock,
     );
+  }
+
+  private hudItem(id: string) {
+    const h = this.items.holding(id);
+    return h ? { kind: h.kind, rolling: Math.max(0, h.readyAt - this.raceTime) } : null;
   }
 
   /** Final standings as result rows. */
@@ -385,6 +458,7 @@ export class RaceSession {
       r.view.removeFrom(this.rc.scene);
       r.view.dispose();
     }
+    this.itemsView?.dispose();
     this.trackView.dispose();
     this.lights.dispose(this.rc.scene);
     this.overlay.remove();

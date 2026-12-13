@@ -56,6 +56,9 @@ export const pl = {
   'controls.pause': 'Pauza',
   'controls.keyboard': 'Klawiatura',
   'controls.gamepad': 'Pad',
+  'item.turbo': 'Turbo',
+  'item.oil': 'Plama oleju',
+  'item.puck': 'Krążek namierzający',
 };
 
 export type MessageKey = keyof typeof pl;

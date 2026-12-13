@@ -1,3 +1,4 @@
+import type { ItemKind } from './items';
 import type { Difficulty } from '../settings';
 import type { Track } from '../tracks/track';
 import { mulberry32 } from '../util/rng';
@@ -133,9 +134,16 @@ export function racingLineFor(track: Track): RacingLine {
   return l;
 }
 
-/** Other karts the AI should be aware of. */
+/** What the AI knows about the race around it. */
 export interface AiContext {
   karts: readonly KartState[];
+  /** Held power-up (null if none); `ready` once the roulette has stopped. */
+  item?: { kind: ItemKind; ready: boolean } | null;
+  /** Race-distance gaps to the nearest racer ahead / behind (metres), if any. */
+  gapAhead?: number | null;
+  gapBehind?: number | null;
+  /** Things to steer around, e.g. oil slicks. */
+  hazards?: readonly { x: number; z: number }[];
 }
 
 /**
@@ -155,6 +163,9 @@ export class AiDriver {
   private reverseFor = 0;
   private avoid = 0;
   private avoidD = 0;
+  /** Seconds the current item has been ready. */
+  private itemHeld = 0;
+  private itemPressed = false;
 
   constructor(
     private readonly track: Track,
@@ -244,7 +255,41 @@ export class AiDriver {
       }
     }
 
-    return { throttle, brake, steer, drift, item: false };
+    return { throttle, brake, steer, drift, item: this.useItem(k, ctx, dt) };
+  }
+
+  /** Decide whether to fire the held power-up this step (returns a one-step press). */
+  private useItem(k: KartState, ctx: AiContext, dt: number): boolean {
+    if (this.itemPressed) {
+      this.itemPressed = false;
+      return false;
+    }
+    if (!ctx.item?.ready) {
+      this.itemHeld = 0;
+      return false;
+    }
+    this.itemHeld += dt;
+    if (this.itemHeld < this.skill.reaction) return false;
+    let use = false;
+    switch (ctx.item.kind) {
+      case 'turbo': {
+        // On a straight-ish stretch ahead.
+        const i0 = this.line.index(k.s);
+        let maxK = 0;
+        for (let a = 0; a < 40; a += 4)
+          maxK = Math.max(maxK, Math.abs(this.line.curvature[(i0 + a) % this.track.n]));
+        use = k.boost <= 0 && maxK < 1 / 80;
+        break;
+      }
+      case 'oil':
+        use = (ctx.gapBehind != null && ctx.gapBehind < 25) || this.itemHeld > 8;
+        break;
+      case 'puck':
+        use = (ctx.gapAhead != null && ctx.gapAhead < 120) || this.itemHeld > 10;
+        break;
+    }
+    if (use) this.itemPressed = true;
+    return use;
   }
 
   /**
@@ -271,6 +316,26 @@ export class AiDriver {
         const left = o.d + 3.2;
         const right = o.d - 3.2;
         this.avoidD = left <= lim && (o.d <= 0 || right < -lim) ? left : right;
+      }
+    }
+    for (const h of ctx.hazards ?? []) {
+      const dx = h.x - k.x;
+      const dz = h.z - k.z;
+      const ahead = dx * fx + dz * fz;
+      const side = dx * fz - dz * fx;
+      if (
+        ahead > 0 &&
+        ahead < range &&
+        Math.abs(side) < 2.4 &&
+        forwardSpeed(k) > 2 &&
+        ahead < best
+      ) {
+        best = ahead;
+        const hd = this.track.project(h.x, k.y, h.z, k.hint).d;
+        const lim = this.track.halfWidth - 1.3;
+        const left = hd + 3;
+        const right = hd - 3;
+        this.avoidD = left <= lim && (hd <= 0 || right < -lim) ? left : right;
       }
     }
     const want = best < Infinity ? 1 : 0;

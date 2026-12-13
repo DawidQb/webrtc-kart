@@ -57,4 +57,7 @@ export const sw: Messages = {
   'controls.pause': 'Simamisha',
   'controls.keyboard': 'Kibodi',
   'controls.gamepad': 'Kidhibiti cha mchezo',
+  'item.turbo': 'Turbo',
+  'item.oil': 'Doa la mafuta',
+  'item.puck': 'Kisahani kinachofuata',
 };

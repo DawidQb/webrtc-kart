@@ -57,4 +57,7 @@ export const en: Messages = {
   'controls.pause': 'Pause',
   'controls.keyboard': 'Keyboard',
   'controls.gamepad': 'Gamepad',
+  'item.turbo': 'Turbo',
+  'item.oil': 'Oil slick',
+  'item.puck': 'Homing puck',
 };

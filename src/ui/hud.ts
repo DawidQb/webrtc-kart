@@ -4,6 +4,10 @@ import { formatTime, LAPS } from '../game/race';
 import { h } from './dom';
 import { Minimap, type MinimapDot } from './minimap';
 import type { Track } from '../tracks/track';
+import type { ItemKind } from '../game/items';
+import { ITEMS, ITEM_KINDS } from '../game/items';
+import { ITEM_ICONS } from './item-icons';
+import type { MessageKey } from '../i18n';
 
 export interface HudState {
   position: number;
@@ -17,6 +21,8 @@ export interface HudState {
   wrongWay: boolean;
   finished: boolean;
   dots: readonly MinimapDot[];
+  /** Held item, or null; `rolling` = seconds of roulette left. Undefined hides the slot. */
+  item?: { kind: ItemKind; rolling: number } | null;
 }
 
 /** In-race heads-up display (DOM overlay). */
@@ -32,6 +38,7 @@ export class Hud {
   private readonly minimap: Minimap;
   private bannerUntil = 0;
   private countdownShown = '';
+  private itemShown = '';
 
   constructor(track: Track) {
     this.minimap = new Minimap(track);
@@ -45,6 +52,25 @@ export class Hud {
       this.banner,
       h('div', { class: 'hud-br' }, this.minimap.el),
     );
+  }
+
+  private updateItem(s: HudState): void {
+    this.item.style.display = s.item === undefined ? 'none' : '';
+    let kind: ItemKind | null = s.item?.kind ?? null;
+    let rolling = false;
+    if (s.item && s.item.rolling > 0) {
+      // Roulette: cycle through icons while the item is being drawn.
+      const step = Math.floor((ITEMS.rollTime - s.item.rolling) * 14);
+      kind = ITEM_KINDS[step % ITEM_KINDS.length];
+      rolling = true;
+    }
+    const key = `${kind}:${rolling}`;
+    if (key === this.itemShown) return;
+    this.itemShown = key;
+    this.item.dataset.empty = String(!kind);
+    this.item.classList.toggle('rolling', rolling);
+    this.item.innerHTML = kind ? ITEM_ICONS[kind] : '';
+    this.item.title = kind && !rolling ? t(`item.${kind}` as MessageKey) : '';
   }
 
   /** Big centre text for the countdown ("3", "2", "1", "GO!"). */
@@ -90,6 +116,7 @@ export class Hud {
       this.banner.classList.remove('warn');
       if (now > this.bannerUntil) this.banner.classList.remove('show');
     }
+    this.updateItem(s);
     this.minimap.draw(s.dots);
   }
 }

@@ -260,3 +260,221 @@ table.results tr.me td {
   margin-right: 0.5rem;
   vertical-align: -1px;
 }
+
+/* Menu */
+.menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  background: linear-gradient(
+    90deg,
+    rgba(5, 10, 25, 0.75),
+    rgba(5, 10, 25, 0.15) 60%,
+    rgba(5, 10, 25, 0)
+  );
+}
+.menu-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+.menu-page.main {
+  align-self: center;
+  margin-right: auto;
+  margin-left: 6vw;
+}
+.logo {
+  margin: 0;
+  font-size: 3.4rem;
+  letter-spacing: 0.02em;
+  font-style: italic;
+  text-shadow:
+    0 4px 0 #ff5533,
+    0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.menu-panel {
+  min-width: 340px;
+  gap: 1rem;
+}
+.menu-panel.wide {
+  min-width: 460px;
+}
+.menu-panel h3 {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+  opacity: 0.75;
+  align-self: flex-start;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.badge {
+  margin-left: 0.6rem;
+  font-size: 0.7rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: #ffd54f;
+  color: #222;
+  vertical-align: 2px;
+}
+.toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: #141b38;
+  border: 1px solid #3a4a80;
+  border-radius: 10px;
+  padding: 0.6rem 0.9rem;
+  cursor: pointer;
+}
+.toggle-state {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #444c6e;
+  font-size: 0.9rem;
+}
+.toggle[aria-checked='true'] .toggle-state {
+  background: #43a047;
+}
+.profile {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.profile label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.name-input {
+  flex: 1;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #3a4a80;
+  background: #0d1330;
+  color: #fff;
+}
+.colors {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.color {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  cursor: pointer;
+}
+.color.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #ff5533;
+}
+.track-cards {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+}
+.track-card {
+  flex: 1;
+  height: 110px;
+  border-radius: 12px;
+  border: 3px solid transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: #fff;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0.7rem;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+.track-card.coastal {
+  background: linear-gradient(160deg, #8fd3ff 0%, #8fd3ff 40%, #f3dfa2 41%, #1e88e5 75%);
+}
+.track-card.neon {
+  background: linear-gradient(160deg, #1a1040, #3a0f5e 55%, #00e5ff 56%, #ff2fd0);
+}
+.track-card.active {
+  border-color: #ff5533;
+}
+.track-card:disabled {
+  filter: grayscale(0.6);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.segmented {
+  display: flex;
+  width: 100%;
+  border: 1px solid #3a4a80;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.segmented button {
+  flex: 1;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.55rem;
+  border: none;
+  background: #141b38;
+  color: #fff;
+  cursor: pointer;
+}
+.segmented button.active {
+  background: #ff5533;
+}
+.row {
+  display: flex;
+  gap: 0.75rem;
+  width: 100%;
+}
+.row .btn {
+  flex: 1;
+}
+.slider {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+.slider input {
+  width: 55%;
+  accent-color: #ff5533;
+}
+table.controls {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+table.controls td,
+table.controls th {
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+}
+table.controls th {
+  opacity: 0.7;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+kbd {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  background: #2a3563;
+  border: 1px solid #45559a;
+}

@@ -36,6 +36,7 @@ import {
   type Progress,
 } from './race';
 import type { RenderContext } from './renderer';
+import type { Difficulty } from '../settings';
 
 export type Controller = (k: KartState, track: Track, dt: number) => KartInput;
 
@@ -51,6 +52,10 @@ export interface RacerSetup {
 
 export interface SessionOptions {
   trackId: TrackId;
+  /** AI skill (used by the AI drivers). */
+  difficulty?: Difficulty;
+  /** Item boxes on/off (used by the power-up system). */
+  powerUps?: boolean;
   laps?: number;
   racers: RacerSetup[];
   onQuit(): void;

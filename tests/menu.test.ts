@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { reloadLang, setLang } from '../src/i18n';
+import { getSettings, reloadSettings } from '../src/settings';
+import { Menu } from '../src/ui/menu';
+import { BOT_NAMES, raceLineup } from '../src/app';
+import { KART_COLORS } from '../src/game/kart-view';
+
+beforeEach(() => {
+  localStorage.clear();
+  reloadSettings();
+  reloadLang();
+});
+
+const button = (root: HTMLElement, text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+    b.textContent?.startsWith(text),
+  )!;
+
+describe('Menu', () => {
+  it('shows the main menu in Polish with "soon" modes disabled', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    expect(m.el.querySelector('h1')?.textContent).toBe('WebRTC Kart');
+    expect(button(m.el, 'Wyścig z AI').disabled).toBe(false);
+    expect(button(m.el, 'Gra wieloosobowa').disabled).toBe(true);
+    expect(button(m.el, 'Jazda na czas').disabled).toBe(true);
+    m.dispose();
+  });
+
+  it('re-renders when the language changes', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    setLang('sw');
+    expect(button(m.el, 'Mbio dhidi ya AI')).toBeTruthy();
+    m.dispose();
+  });
+
+  it('edits the profile name and colour', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    const input = m.el.querySelector<HTMLInputElement>('.name-input')!;
+    input.value = '   Super Kierowca 3000  ';
+    input.dispatchEvent(new Event('change'));
+    expect(getSettings().name).toBe('Super Kierow');
+    m.el.querySelectorAll<HTMLButtonElement>('.color')[5].click();
+    expect(getSettings().color).toBe(5);
+    expect(m.el.querySelectorAll('.color')[5].classList.contains('active')).toBe(true);
+    m.dispose();
+  });
+
+  it('toggles power-ups from the main screen', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    const toggle = m.el.querySelector<HTMLButtonElement>('.toggle')!;
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    toggle.click();
+    expect(getSettings().powerUps).toBe(false);
+    expect(m.el.querySelector('.toggle')!.getAttribute('aria-checked')).toBe('false');
+    m.dispose();
+  });
+
+  it('race setup: picks difficulty, keeps unavailable tracks disabled, starts the race', () => {
+    const startRace = vi.fn();
+    const m = new Menu({ startRace });
+    button(m.el, 'Wyścig z AI').click();
+    const cards = m.el.querySelectorAll<HTMLButtonElement>('.track-card');
+    expect(cards[0].disabled).toBe(false);
+    expect(cards[1].disabled).toBe(true); // Neon City arrives in #12
+    button(m.el, 'Trudny').click();
+    button(m.el, 'Start!').click();
+    expect(startRace).toHaveBeenCalledWith({
+      track: 'coastal',
+      difficulty: 'hard',
+      powerUps: true,
+    });
+    m.dispose();
+  });
+
+  it('settings: volume sliders and mute persist; back returns to main', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    button(m.el, 'Ustawienia').click();
+    const sliders = m.el.querySelectorAll<HTMLInputElement>('input[type=range]');
+    sliders[0].value = '25';
+    sliders[0].dispatchEvent(new Event('input'));
+    expect(getSettings().musicVolume).toBe(0.25);
+    m.el.querySelector<HTMLButtonElement>('.toggle')!.click();
+    expect(getSettings().muted).toBe(true);
+    expect(m.el.querySelectorAll('table.controls tbody tr')).toHaveLength(6);
+    button(m.el, 'Wstecz').click();
+    expect(m.el.querySelector('h1')).not.toBeNull();
+    m.dispose();
+  });
+});
+
+describe('raceLineup', () => {
+  it('player first with profile name, bots never share the player colour', () => {
+    localStorage.setItem('wk.settings', JSON.stringify({ name: 'Ola', color: 1 }));
+    reloadSettings();
+    const l = raceLineup(3);
+    expect(l[0]).toMatchObject({ name: 'Ola', color: KART_COLORS[1], control: 'player' });
+    expect(l.slice(1).map((r) => r.name)).toEqual(BOT_NAMES.slice(0, 3));
+    expect(new Set(l.map((r) => r.color)).size).toBe(4);
+  });
+
+  it('uses the localized default name when none is set', () => {
+    expect(raceLineup(0)[0].name).toBe('Gracz');
+  });
+});

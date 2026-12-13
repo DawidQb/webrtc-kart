@@ -1,6 +1,12 @@
 import { t, type MessageKey } from '../i18n';
+import { KART_COLORS } from '../game/kart-view';
 import type { Connection } from '../net/connection';
 import { GameLink, type PlayerInfo } from '../net/link';
+import { Lobby, type LobbyStart } from '../net/lobby';
+import type { RaceSettings } from '../net/protocol';
+import { DIFFICULTIES, updateSettings } from '../settings';
+import { TRACK_DEFS } from '../tracks';
+import type { TrackId } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
 
@@ -11,7 +17,16 @@ export interface NetApi {
   local: boolean;
   /** This player's name and colour (sent in `hello`). */
   me(): PlayerInfo;
+  /** Initial race settings when hosting. */
+  settings(): RaceSettings;
+  /** The host started the race (called on both sides). */
+  onStart(start: LobbyStart, lobby: Lobby): void;
 }
+
+const TRACKS: TrackId[] = ['coastal', 'neon'];
+const hex = (c: number) => `#${KART_COLORS[c].toString(16).padStart(6, '0')}`;
+
+type ButtonFn = (label: string, onClick: () => void, primary?: boolean) => HTMLElement;
 
 const PING_EVERY = 1000;
 
@@ -22,6 +37,7 @@ const PING_EVERY = 1000;
 export class MultiplayerPanel {
   conn: Connection | null = null;
   link: GameLink | null = null;
+  lobby: Lobby | null = null;
   private rtt: number | null = null;
   private copied = false;
   private codeError = false;
@@ -49,6 +65,10 @@ export class MultiplayerPanel {
     this.copied = false;
     const link = new GameLink(c, this.net.me);
     this.link = link;
+    const lobby = new Lobby(link, c.role, this.net.me(), this.net.settings());
+    this.lobby = lobby;
+    lobby.onChange(() => this.rerender());
+    lobby.onStart((start) => this.net.onStart(start, lobby));
     link.on('ping', (e) => link.send({ t: 'pong', at: e.at }));
     link.on('pong', (e) => {
       this.rtt = Math.round(performance.now() - e.at);
@@ -75,16 +95,19 @@ export class MultiplayerPanel {
     this.stopPing();
     this.offStatus?.();
     this.offStatus = null;
+    this.lobby?.dispose();
+    this.lobby = null;
     this.conn?.close();
     this.conn = null;
     this.link = null;
     if (rerender) this.rerender();
   }
 
-  render(
-    button: (label: string, onClick: () => void, primary?: boolean) => HTMLElement,
-  ): HTMLElement {
+  render(button: ButtonFn): HTMLElement {
     const c = this.conn;
+    if (c && c.status === 'connected' && this.link?.ready && this.lobby) {
+      return this.lobbyView(this.lobby, button);
+    }
     const body: (HTMLElement | string)[] = [h('h2', {}, t('menu.multiplayer'))];
     if (this.net.local) body.push(h('p', { class: 'mp-note' }, t('mp.localMode')));
 
@@ -155,9 +178,133 @@ export class MultiplayerPanel {
     );
   }
 
-  private startView(
-    button: (label: string, onClick: () => void, primary?: boolean) => HTMLElement,
-  ) {
+  private lobbyView(lobby: Lobby, button: ButtonFn): HTMLElement {
+    const host = lobby.role === 'host';
+    const friend = lobby.friend!;
+    const player = (p: PlayerInfo, isMe: boolean, isHost: boolean) => {
+      const readyText = isHost ? '' : lobby.guestReady ? t('mp.ready') : t('mp.notReady');
+      return h(
+        'li',
+        { class: `lobby-player${isMe ? ' me' : ''}` },
+        h('span', { class: 'swatch', style: `background:${hex(p.color)}` }),
+        h('span', { class: 'name' }, p.name, isMe ? ` ${t('mp.you')}` : ''),
+        isHost ? h('span', { class: 'badge host' }, t('mp.host')) : '',
+        readyText
+          ? h('span', { class: `ready ${lobby.guestReady ? 'yes' : 'no'}` }, readyText)
+          : '',
+      );
+    };
+    const players = h(
+      'ul',
+      { class: 'lobby-players' },
+      host ? player(lobby.me, true, true) : player(friend, false, true),
+      host ? player(friend, false, false) : player(lobby.me, true, false),
+    );
+
+    const st = lobby.settings;
+    const tracks = h(
+      'div',
+      { class: 'track-cards' },
+      ...TRACKS.map((id) => {
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            class: `track-card ${id}${st.track === id ? ' active' : ''}`,
+            'aria-pressed': String(st.track === id),
+          },
+          h('span', { class: 'track-name' }, t(`track.${id}` as MessageKey)),
+        ) as HTMLButtonElement;
+        b.disabled = !host || !TRACK_DEFS[id];
+        b.addEventListener('click', () => {
+          lobby.setSettings({ track: id });
+          updateSettings({ track: id });
+        });
+        return b;
+      }),
+    );
+    const diff = h(
+      'div',
+      { class: 'segmented', role: 'radiogroup', 'aria-label': t('setup.difficulty') },
+      ...DIFFICULTIES.map((d) => {
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            role: 'radio',
+            class: st.difficulty === d ? 'active' : '',
+            'aria-checked': String(st.difficulty === d),
+          },
+          t(`difficulty.${d}` as MessageKey),
+        ) as HTMLButtonElement;
+        b.disabled = !host;
+        b.addEventListener('click', () => {
+          lobby.setSettings({ difficulty: d });
+          updateSettings({ difficulty: d });
+        });
+        return b;
+      }),
+    );
+    const power = h(
+      'button',
+      {
+        type: 'button',
+        class: 'toggle',
+        role: 'switch',
+        'aria-checked': String(st.powerUps),
+      },
+      h('span', { class: 'toggle-label' }, t('menu.powerUps')),
+      h('span', { class: 'toggle-state' }, t(st.powerUps ? 'menu.on' : 'menu.off')),
+    ) as HTMLButtonElement;
+    power.disabled = !host;
+    power.addEventListener('click', () => {
+      lobby.setSettings({ powerUps: !st.powerUps });
+      updateSettings({ powerUps: !st.powerUps });
+    });
+
+    const actions: HTMLElement[] = [];
+    let hint = '';
+    if (host) {
+      const start = button(t('setup.start'), () => lobby.start(), true) as HTMLButtonElement;
+      start.disabled = !lobby.canStart;
+      actions.push(start);
+      if (!lobby.guestReady) hint = t('mp.waitReady');
+    } else {
+      actions.push(
+        button(
+          lobby.guestReady ? t('mp.notYet') : t('mp.imReady'),
+          () => lobby.setReady(!lobby.guestReady),
+          true,
+        ),
+      );
+      hint = lobby.guestReady ? t('mp.waitStart') : t('mp.hostPicks');
+    }
+    return h(
+      'div',
+      { class: 'menu-page multiplayer lobby' },
+      h(
+        'div',
+        { class: 'panel menu-panel wide' },
+        h('h2', {}, t('mp.lobby')),
+        players,
+        h('h3', {}, t('setup.track')),
+        tracks,
+        h('h3', {}, t('setup.difficulty')),
+        diff,
+        power,
+        hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : '',
+        this.rtt !== null ? h('p', { class: 'mp-ping' }, t('mp.ping', { ms: this.rtt })) : '',
+        h(
+          'div',
+          { class: 'row' },
+          button(t('mp.leave'), () => this.leave()),
+          ...actions,
+        ),
+      ),
+    );
+  }
+
+  private startView(button: ButtonFn) {
     const input = h('input', {
       class: 'code-input',
       maxlength: '6',

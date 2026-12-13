@@ -87,4 +87,14 @@ export const en: Messages = {
   'mp.connectedWith': 'Connected with {name}',
   'mp.err.version':
     'Your friend has a different version of the game. Both of you, please reload the page.',
+  'mp.lobby': 'Lobby',
+  'mp.you': '(you)',
+  'mp.host': 'Host',
+  'mp.ready': 'Ready',
+  'mp.notReady': 'Not ready',
+  'mp.imReady': "I'm ready!",
+  'mp.notYet': 'Not yet',
+  'mp.waitReady': 'Waiting for your friend to get ready…',
+  'mp.waitStart': 'Waiting for the host to start…',
+  'mp.hostPicks': 'The host chooses the settings.',
 };

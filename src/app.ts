@@ -18,19 +18,26 @@ import { readConfig } from './config';
 import { Connection } from './net/connection';
 import { pickTransport, roomFromHash } from './net/signaling';
 import type { NetApi } from './ui/multiplayer';
+import type { PlayerInfo } from './net/link';
 import { MusicPlayer } from './audio/music';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
 
-/** Player + `count` bots, bots taking colours different from the player's. */
-export function raceLineup(count: number): RacerSetup[] {
+/**
+ * Player + `count` bots, bots taking colours different from the player's (and `avoid`).
+ * `me` overrides the player's name/colour (multiplayer: the lobby may change the colour).
+ */
+export function raceLineup(count: number, me?: PlayerInfo, avoid: number[] = []): RacerSetup[] {
   const s = getSettings();
-  const others = KART_COLORS.map((_, i) => i).filter((i) => i !== s.color);
+  const player = me ?? { name: s.name || t('player.defaultName'), color: s.color };
+  const others = KART_COLORS.map((_, i) => i).filter(
+    (i) => i !== player.color && !avoid.includes(i),
+  );
   return [
     {
       id: 'me',
-      name: s.name || t('player.defaultName'),
-      color: KART_COLORS[s.color],
+      name: player.name,
+      color: KART_COLORS[player.color],
       control: 'player',
     },
     ...Array.from({ length: count }, (_, i) => ({
@@ -81,8 +88,26 @@ export function bootstrap(root: HTMLElement): void {
       const s = getSettings();
       return { name: s.name || t('player.defaultName'), color: s.color };
     },
+    settings: () => {
+      const s = getSettings();
+      return { track: s.track, powerUps: s.powerUps, difficulty: s.difficulty, laps: 3 };
+    },
     create: () => Connection.host(netOpts),
     join: (code) => Connection.join(code, netOpts),
+    // Until race sync (#18): both players race the same settings locally, with 2 bots.
+    onStart: (start, lobby) => {
+      setTimeout(() => {
+        startRace(
+          {
+            mode: 'race',
+            track: start.settings.track,
+            difficulty: start.settings.difficulty,
+            powerUps: start.settings.powerUps,
+          },
+          raceLineup(2, lobby.me, lobby.friend ? [lobby.friend.color] : []),
+        );
+      }, 0);
+    },
   };
 
   let session: RaceSession | null = null;
@@ -101,7 +126,7 @@ export function bootstrap(root: HTMLElement): void {
     music.play('menu');
   };
 
-  const startRace = (choice: RaceChoice) => {
+  const startRace = (choice: RaceChoice, lineup?: RacerSetup[]) => {
     menu?.el.remove();
     backdrop?.dispose();
     backdrop = null;
@@ -117,7 +142,7 @@ export function bootstrap(root: HTMLElement): void {
       readInput: autoplay
         ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })
         : undefined,
-      racers: raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
+      racers: lineup ?? raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
       onQuit: showMenu,
     });
     session.simSpeed = simSpeed;

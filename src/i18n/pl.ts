@@ -85,6 +85,16 @@ export const pl = {
   'mp.err.lost': 'Połączenie zostało przerwane.',
   'mp.connectedWith': 'Połączono z: {name}',
   'mp.err.version': 'Znajomy ma inną wersję gry. Odświeżcie oboje stronę.',
+  'mp.lobby': 'Poczekalnia',
+  'mp.you': '(ty)',
+  'mp.host': 'Gospodarz',
+  'mp.ready': 'Gotowy',
+  'mp.notReady': 'Niegotowy',
+  'mp.imReady': 'Jestem gotowy!',
+  'mp.notYet': 'Jednak nie',
+  'mp.waitReady': 'Czekam, aż znajomy będzie gotowy…',
+  'mp.waitStart': 'Czekam, aż gospodarz wystartuje…',
+  'mp.hostPicks': 'Ustawienia wybiera gospodarz.',
 };
 
 export type MessageKey = keyof typeof pl;

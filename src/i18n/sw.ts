@@ -87,4 +87,14 @@ export const sw: Messages = {
   'mp.connectedWith': 'Umeunganishwa na {name}',
   'mp.err.version':
     'Rafiki yako ana toleo tofauti la mchezo. Tafadhali nyote wawili pakieni ukurasa upya.',
+  'mp.lobby': 'Ukumbi',
+  'mp.you': '(wewe)',
+  'mp.host': 'Mwenyeji',
+  'mp.ready': 'Tayari',
+  'mp.notReady': 'Hayuko tayari',
+  'mp.imReady': 'Niko tayari!',
+  'mp.notYet': 'Bado',
+  'mp.waitReady': 'Inasubiri rafiki yako ajiandae…',
+  'mp.waitStart': 'Inasubiri mwenyeji aanzishe…',
+  'mp.hostPicks': 'Mwenyeji huchagua mipangilio.',
 };

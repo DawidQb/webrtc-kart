@@ -99,6 +99,10 @@ export function bootstrap(root: HTMLElement): void {
   } else {
     showMenu();
   }
+  // Dev aid: ?debug=1 exposes the running session for inspection.
+  if (params.get('debug') === '1') {
+    (window as unknown as { __session: () => RaceSession | null }).__session = () => session;
+  }
   startLoop((elapsed) => {
     if (session) session.frame(elapsed);
     else backdrop?.frame(elapsed);

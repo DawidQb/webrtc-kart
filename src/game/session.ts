@@ -138,6 +138,8 @@ export class RaceSession {
   } | null = null;
   private ghostView: KartView | null = null;
   private ghostState: KartState | null = null;
+  /** Simulation speed multiplier (dev/test aid). */
+  simSpeed = 1;
 
   constructor(
     root: HTMLElement,
@@ -387,8 +389,10 @@ export class RaceSession {
 
   /** Called once per animation frame. */
   frame(elapsed: number): void {
-    const alpha = this.stepper.advance(elapsed);
-    if (!this.paused) this.visualTime += elapsed;
+    // simSpeed > 1 (tests only) simulates several frames' worth per rendered frame.
+    let alpha = 0;
+    for (let i = 0; i < this.simSpeed; i++) alpha = this.stepper.advance(elapsed);
+    if (!this.paused) this.visualTime += elapsed * this.simSpeed;
     for (const r of this.racers) {
       const pose = {
         x: r.prev.x + (r.kart.x - r.prev.x) * alpha,

@@ -243,3 +243,24 @@ describe('RaceSession time trial', () => {
     expect(rec).toEqual({ bestLap: 1, bestRace: 2, ghost: { poses: [0, 0, 0, 0], lapTime: 1 } });
   });
 });
+
+describe('RaceSession simSpeed', () => {
+  it('runs N times more simulation per frame', () => {
+    const make = () =>
+      new RaceSession(document.createElement('div'), fakeRender(), {
+        trackId: 'coastal',
+        random: mulberry32(1),
+        racers: [{ id: 'me', name: 'Me', color: 0xff0000, control: 'player' }],
+        onQuit: () => {},
+        readInput: () => ({ ...NO_INPUT, pause: false }),
+      });
+    const a = make();
+    const b = make();
+    b.simSpeed = 4;
+    for (let i = 0; i < 10; i++) {
+      a.frame(0.05);
+      b.frame(0.05);
+    }
+    expect(b.clock).toBeCloseTo(a.clock * 4, 5);
+  });
+});

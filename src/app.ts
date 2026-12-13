@@ -53,6 +53,8 @@ export function bootstrap(root: HTMLElement): void {
   // ?race=1 (or ?race=tt for Time Trial) skips the menu.
   const laps = Number(params.get('laps')) || undefined;
   const autoplay = params.get('autoplay') === '1';
+  // ?simspeed=N (tests): N times more simulation per rendered frame, for slow CI machines.
+  const simSpeed = Math.max(1, Math.min(8, Math.floor(Number(params.get('simspeed')) || 1)));
 
   let session: RaceSession | null = null;
   let menu: Menu | null = null;
@@ -86,6 +88,7 @@ export function bootstrap(root: HTMLElement): void {
       racers: raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
       onQuit: showMenu,
     });
+    session.simSpeed = simSpeed;
   };
 
   let lastColor = getSettings().color;

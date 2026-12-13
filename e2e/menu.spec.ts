@@ -30,7 +30,7 @@ test('time trial: solo, no position, records saved and shown in the menu', async
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?laps=1&autoplay=1');
+  await page.goto('./?laps=1&autoplay=1&simspeed=4');
   await page.getByRole('button', { name: 'Jazda na czas' }).click();
   await expect(page.locator('.tt-records dd').first()).toHaveText('brak');
   await page.getByRole('button', { name: 'Start!' }).click();

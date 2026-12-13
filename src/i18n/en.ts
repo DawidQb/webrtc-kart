@@ -74,7 +74,6 @@ export const en: Messages = {
   'mp.waitingFriend': 'Waiting for your friend…',
   'mp.searching': 'Looking for the room…',
   'mp.connecting': 'Connecting…',
-  'mp.connected': 'Connected!',
   'mp.ping': 'Ping: {ms} ms',
   'mp.leave': 'Disconnect',
   'mp.retry': 'Try again',
@@ -85,4 +84,7 @@ export const en: Messages = {
   'mp.err.failed': "Couldn't connect. Please try again.",
   'mp.err.signaling': 'The connection server is unavailable.',
   'mp.err.lost': 'The connection was lost.',
+  'mp.connectedWith': 'Connected with {name}',
+  'mp.err.version':
+    'Your friend has a different version of the game. Both of you, please reload the page.',
 };

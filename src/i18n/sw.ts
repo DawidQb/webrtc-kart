@@ -74,7 +74,6 @@ export const sw: Messages = {
   'mp.waitingFriend': 'Inamsubiri rafiki yako…',
   'mp.searching': 'Inatafuta chumba…',
   'mp.connecting': 'Inaunganisha…',
-  'mp.connected': 'Imeunganishwa!',
   'mp.ping': 'Ping: {ms} ms',
   'mp.leave': 'Tenganisha',
   'mp.retry': 'Jaribu tena',
@@ -85,4 +84,7 @@ export const sw: Messages = {
   'mp.err.failed': 'Imeshindwa kuunganisha. Tafadhali jaribu tena.',
   'mp.err.signaling': 'Seva ya kuunganisha haipatikani.',
   'mp.err.lost': 'Muunganisho umekatika.',
+  'mp.connectedWith': 'Umeunganishwa na {name}',
+  'mp.err.version':
+    'Rafiki yako ana toleo tofauti la mchezo. Tafadhali nyote wawili pakieni ukurasa upya.',
 };

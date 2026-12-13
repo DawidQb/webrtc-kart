@@ -1,5 +1,6 @@
 import { t, type MessageKey } from '../i18n';
 import type { Connection } from '../net/connection';
+import { GameLink, type PlayerInfo } from '../net/link';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
 
@@ -8,6 +9,8 @@ export interface NetApi {
   join(code: string): Connection;
   /** Same-browser signaling (dev mode). */
   local: boolean;
+  /** This player's name and colour (sent in `hello`). */
+  me(): PlayerInfo;
 }
 
 const PING_EVERY = 1000;
@@ -18,6 +21,7 @@ const PING_EVERY = 1000;
  */
 export class MultiplayerPanel {
   conn: Connection | null = null;
+  link: GameLink | null = null;
   private rtt: number | null = null;
   private copied = false;
   private codeError = false;
@@ -43,17 +47,16 @@ export class MultiplayerPanel {
     this.conn = c;
     this.rtt = null;
     this.copied = false;
-    c.onEvent((m) => {
-      const msg = m as { t?: string; at?: number };
-      if (msg.t === 'ping') c.sendEvent({ t: 'pong', at: msg.at });
-      else if (msg.t === 'pong' && typeof msg.at === 'number') {
-        this.rtt = Math.round(performance.now() - msg.at);
-        this.rerender();
-      }
+    const link = new GameLink(c, this.net.me);
+    this.link = link;
+    link.on('ping', (e) => link.send({ t: 'pong', at: e.at }));
+    link.on('pong', (e) => {
+      this.rtt = Math.round(performance.now() - e.at);
+      this.rerender();
     });
-    this.offStatus = c.onStatus(() => {
-      if (c.status === 'connected' && !this.ping) {
-        const send = () => c.sendEvent({ t: 'ping', at: performance.now() });
+    this.offStatus = link.onChange(() => {
+      if (link.ready && !this.ping) {
+        const send = () => link.send({ t: 'ping', at: performance.now() });
         send();
         this.ping = setInterval(send, PING_EVERY);
       }
@@ -74,6 +77,7 @@ export class MultiplayerPanel {
     this.offStatus = null;
     this.conn?.close();
     this.conn = null;
+    this.link = null;
     if (rerender) this.rerender();
   }
 
@@ -87,7 +91,11 @@ export class MultiplayerPanel {
     if (!c) {
       body.push(...this.startView(button));
     } else if (c.status === 'closed') {
-      const key: MessageKey = c.error ? (`mp.err.${errKey(c.error)}` as MessageKey) : 'mp.err.lost';
+      const key: MessageKey = this.link?.versionMismatch
+        ? 'mp.err.version'
+        : c.error
+          ? (`mp.err.${errKey(c.error)}` as MessageKey)
+          : 'mp.err.lost';
       body.push(
         h('p', { class: 'mp-status error', role: 'alert' }, t(key)),
         h(
@@ -115,16 +123,21 @@ export class MultiplayerPanel {
           copy,
         );
       }
+      const remote = this.link?.ready ? this.link.remote : null;
       const status =
-        c.status === 'connected'
-          ? t('mp.connected')
-          : c.status === 'connecting'
+        c.status === 'connected' && remote
+          ? t('mp.connectedWith', { name: remote.name })
+          : c.status === 'connected'
             ? t('mp.connecting')
-            : c.role === 'host'
-              ? t('mp.waitingFriend')
-              : t('mp.searching');
-      body.push(h('p', { class: `mp-status ${c.status}`, role: 'status' }, status));
-      if (c.status === 'connected' && this.rtt !== null) {
+            : c.status === 'connecting'
+              ? t('mp.connecting')
+              : c.role === 'host'
+                ? t('mp.waitingFriend')
+                : t('mp.searching');
+      body.push(
+        h('p', { class: `mp-status ${remote ? 'connected' : c.status}`, role: 'status' }, status),
+      );
+      if (remote && this.rtt !== null) {
         body.push(h('p', { class: 'mp-ping' }, t('mp.ping', { ms: this.rtt })));
       }
       body.push(

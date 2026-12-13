@@ -73,7 +73,6 @@ export const pl = {
   'mp.waitingFriend': 'Czekam na znajomego…',
   'mp.searching': 'Szukam pokoju…',
   'mp.connecting': 'Łączenie…',
-  'mp.connected': 'Połączono!',
   'mp.ping': 'Ping: {ms} ms',
   'mp.leave': 'Rozłącz',
   'mp.retry': 'Spróbuj ponownie',
@@ -84,6 +83,8 @@ export const pl = {
   'mp.err.failed': 'Nie udało się połączyć. Spróbuj ponownie.',
   'mp.err.signaling': 'Serwer połączeń jest niedostępny.',
   'mp.err.lost': 'Połączenie zostało przerwane.',
+  'mp.connectedWith': 'Połączono z: {name}',
+  'mp.err.version': 'Znajomy ma inną wersję gry. Odświeżcie oboje stronę.',
 };
 
 export type MessageKey = keyof typeof pl;

@@ -53,8 +53,9 @@ export function bootstrap(root: HTMLElement): void {
   const params = new URLSearchParams(location.search);
 
   // Dev aid: ?track=coastal|neon overrides the track for ?cam and ?race.
-  const t = params.get('track');
-  const trackParam: TrackId | null = t === 'coastal' || t === 'neon' ? t : null;
+  const trackArg = params.get('track');
+  const trackParam: TrackId | null =
+    trackArg === 'coastal' || trackArg === 'neon' ? trackArg : null;
   // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
   const camParam = params.get('cam');
   if (camParam) {
@@ -76,6 +77,10 @@ export function bootstrap(root: HTMLElement): void {
   const netOpts = { transport: factory, iceServers: config.iceServers };
   const net: NetApi = {
     local,
+    me: () => {
+      const s = getSettings();
+      return { name: s.name || t('player.defaultName'), color: s.color };
+    },
     create: () => Connection.host(netOpts),
     join: (code) => Connection.join(code, netOpts),
   };

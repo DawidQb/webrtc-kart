@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-encrypted/
+.env.local
+.env.*.local
+test-results/
+playwright-report/
+.DS_Store

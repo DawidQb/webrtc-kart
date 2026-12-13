@@ -1,0 +1,7 @@
+dist
+dist-encrypted
+node_modules
+package-lock.json
+test-results
+playwright-report
+PRD.md

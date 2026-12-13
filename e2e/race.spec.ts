@@ -20,3 +20,13 @@ test('Esc pauses and the pause menu can resume', async ({ page }) => {
   await page.getByRole('button', { name: 'Wznów' }).click();
   await expect(page.locator('.screen.pause')).toHaveCount(0);
 });
+
+test('a 1-lap race on Neon City (figure-8 with a bridge) reaches the results', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?race=1&track=neon&laps=1&autoplay=1&simspeed=4');
+  await expect(page.locator('.results-screen')).toBeVisible({ timeout: 100_000 });
+  await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});

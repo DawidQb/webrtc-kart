@@ -89,12 +89,23 @@ export const KART = {
   spinDecel: 14,
 } as const;
 
+/** Max height difference for two things to count as being on the same level of road. */
+export const LEVEL_GAP = 2.5;
+
+export function sameLevel(ya: number, yb: number): boolean {
+  return Math.abs(ya - yb) < LEVEL_GAP;
+}
+
 export function driftTier(charge: number): DriftTier {
   return charge >= KART.tier2 ? 2 : charge >= KART.tier1 ? 1 : 0;
 }
 
-export function createKart(track: Track, x: number, z: number, yaw: number): KartState {
-  const p = track.project(x, 0, z);
+/**
+ * A kart at rest at (x, z). Pass the road height `y` where the track crosses itself
+ * (e.g. Track.pointAt's y), so the kart lands on the right level.
+ */
+export function createKart(track: Track, x: number, z: number, yaw: number, y = 0): KartState {
+  const p = track.project(x, y, z);
   return {
     x,
     y: track.groundHeight(p),
@@ -300,7 +311,16 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
  * Push `k` out of another kart (at ox, oz moving ovx, ovz). Only `k` is changed, so each
  * client can resolve bumps for the karts it owns.
  */
-export function bumpKart(k: KartState, ox: number, oz: number, ovx: number, ovz: number): boolean {
+export function bumpKart(
+  k: KartState,
+  ox: number,
+  oz: number,
+  ovx: number,
+  ovz: number,
+  oy = k.y,
+): boolean {
+  // Karts on different levels (bridge vs underpass) never touch.
+  if (!sameLevel(k.y, oy)) return false;
   const dx = k.x - ox;
   const dz = k.z - oz;
   const dist = Math.hypot(dx, dz);

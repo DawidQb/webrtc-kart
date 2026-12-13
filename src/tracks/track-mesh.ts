@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
@@ -9,9 +10,9 @@ export interface TrackView {
   dispose(): void;
 }
 
-type Edge = (i: number) => [number, number, number];
+export type Edge = (i: number) => [number, number, number];
 
-function color(hex: number): THREE.Color {
+export function color(hex: number): THREE.Color {
   return new THREE.Color(hex);
 }
 
@@ -19,7 +20,7 @@ function color(hex: number): THREE.Color {
  * Builds a closed strip between two edges sampled along the track (every `step` samples).
  * `colorAt` gives a per-segment colour (flat), for stripes.
  */
-function ribbon(
+export function ribbon(
   t: Track,
   a: Edge,
   b: Edge,
@@ -58,11 +59,11 @@ function ribbon(
 }
 
 /** Point at sample i, lateral offset d, height offset h. */
-function edgeAt(t: Track, d: number, h = 0): Edge {
+export function edgeAt(t: Track, d: number, h = 0): Edge {
   return (i) => [t.px[i] + t.tz[i] * d, t.py[i] + h, t.pz[i] - t.tx[i] * d];
 }
 
-const flat = (opts: THREE.MeshStandardMaterialParameters = {}) =>
+export const flat = (opts: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...opts });
 
 export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
@@ -103,20 +104,24 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     );
   }
 
-  // Embankments from the barrier down to the ground (visible where the road is raised).
   const groundY = -0.3;
-  const groundColor = color(th.ground);
-  for (const side of [1, -1]) {
-    const outer: Edge = (i) => {
-      const spread = wall + 1.5 + Math.max(0, t.py[i] - groundY) * 2.2;
-      const [x, , z] = edgeAt(t, side * spread)(i);
-      return [x, groundY, z];
-    };
-    const geo =
-      side > 0
-        ? ribbon(t, outer, edgeAt(t, wall, 0.01), () => groundColor)
-        : ribbon(t, edgeAt(t, -wall, 0.01), outer, () => groundColor);
-    add(new THREE.Mesh(geo, flat()));
+  if (!t.hasBridge) {
+    // Embankments from the barrier down to the ground (visible where the road is raised).
+    const groundColor = color(th.ground);
+    for (const side of [1, -1]) {
+      const outer: Edge = (i) => {
+        const spread = wall + 1.5 + Math.max(0, t.py[i] - groundY) * 2.2;
+        const [x, , z] = edgeAt(t, side * spread)(i);
+        return [x, groundY, z];
+      };
+      const geo =
+        side > 0
+          ? ribbon(t, outer, edgeAt(t, wall, 0.01), () => groundColor)
+          : ribbon(t, edgeAt(t, -wall, 0.01), outer, () => groundColor);
+      add(new THREE.Mesh(geo, flat()));
+    }
+  } else {
+    buildViaduct(t, add, groundY);
   }
 
   // Curbs on corners: alternating stripes every 2 samples.
@@ -269,7 +274,30 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     group.add(pad);
   }
 
-  const scenery = buildCoastalScenery(t, group, disposables);
+  if (th.night) {
+    // Glowing road edges and barrier top rails.
+    const edgeMat = new THREE.MeshBasicMaterial({ color: th.curbA });
+    const railMat = new THREE.MeshBasicMaterial({ color: th.barrierA, side: THREE.DoubleSide });
+    disposables.push(edgeMat, railMat);
+    const white = () => color(0xffffff);
+    for (const side of [1, -1]) {
+      const edge = new THREE.Mesh(
+        ribbon(t, edgeAt(t, side * (hw + 0.1), 0.06), edgeAt(t, side * (hw - 0.3), 0.06), white),
+        edgeMat,
+      );
+      const rail = new THREE.Mesh(
+        ribbon(t, edgeAt(t, side * wall, 1.18), edgeAt(t, side * wall, 0.98), white),
+        railMat,
+      );
+      group.add(edge, rail);
+      disposables.push(edge.geometry, rail.geometry);
+    }
+  }
+
+  const scenery =
+    t.def.id === 'neon'
+      ? buildNeonScenery(t, group, disposables)
+      : buildCoastalScenery(t, group, disposables);
 
   scene.add(group);
   return {
@@ -285,7 +313,11 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
 }
 
 /** Contiguous [from, to) index runs where `pred` holds, padded by `pad` samples. */
-function runsWhere(n: number, pred: (i: number) => boolean, pad: number): [number, number][] {
+export function runsWhere(
+  n: number,
+  pred: (i: number) => boolean,
+  pad: number,
+): [number, number][] {
   const runs: [number, number][] = [];
   let start = -1;
   for (let i = 0; i <= n; i++) {
@@ -468,4 +500,65 @@ function mergeGeometries(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.computeVertexNormals();
   return out;
+}
+
+/**
+ * Raised road on a bridge track: vertical side walls down to the ground, except where the
+ * road passes over another part of the track (there only a deck, so the underpass stays
+ * open), a deck underside and pillars clear of the road below.
+ */
+function buildViaduct(t: Track, add: (m: THREE.Mesh) => THREE.Mesh, groundY: number): void {
+  const wall = t.wallOffset;
+  const deck = 1.6;
+  const raised = (i: number) => t.py[i] > 0.15;
+  const skirt = color(t.def.theme.barrierB);
+  const mat = () => flat({ side: THREE.DoubleSide });
+  for (const side of [1, -1]) {
+    const top = edgeAt(t, side * wall, -0.4);
+    const bottom: Edge = (i) => {
+      const [x, , z] = top(i);
+      return [x, t.overOtherRoad(i, x, z) ? t.py[i] - deck : groundY, z];
+    };
+    for (const [from, to] of runsWhere(t.n, raised, 1)) {
+      add(
+        new THREE.Mesh(
+          ribbon(t, top, bottom, () => skirt, 1, from, to, false),
+          mat(),
+        ),
+      );
+    }
+  }
+  // Deck underside where the road is over the other road.
+  const over = (i: number) => t.py[i] > 4 && t.overOtherRoad(i, t.px[i], t.pz[i], wall);
+  for (const [from, to] of runsWhere(t.n, over, 2)) {
+    add(
+      new THREE.Mesh(
+        ribbon(t, edgeAt(t, wall, -deck), edgeAt(t, -wall, -deck), () => skirt, 1, from, to, false),
+        mat(),
+      ),
+    );
+  }
+  // Pillars every 9 m under the raised road, never inside the corridor below.
+  const pillarGeo = new THREE.BoxGeometry(1.4, 1, 1.4);
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x3a3f5c, flatShading: true });
+  const pillars: THREE.Matrix4[] = [];
+  for (let i = 0; i < t.n; i += 9) {
+    if (t.py[i] < 2) continue;
+    for (const side of [1, -1]) {
+      const [x, y, z] = edgeAt(t, side * (wall - 0.8), -deck)(i);
+      if (t.overOtherRoad(i, x, z, 1.5)) continue;
+      const h = y - groundY;
+      pillars.push(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(x, groundY + h / 2, z),
+          new THREE.Quaternion(),
+          new THREE.Vector3(1, h, 1),
+        ),
+      );
+    }
+  }
+  const im = new THREE.InstancedMesh(pillarGeo, pillarMat, pillars.length);
+  pillars.forEach((m, k) => im.setMatrixAt(k, m));
+  im.castShadow = true;
+  add(im);
 }

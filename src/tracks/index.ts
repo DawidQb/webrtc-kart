@@ -1,8 +1,9 @@
 import { coastal } from './coastal';
+import { neon } from './neon';
 import { Track } from './track';
 import type { TrackDef, TrackId } from './types';
 
-export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = { coastal };
+export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = { coastal, neon };
 
 const cache = new Map<TrackId, Track>();
 

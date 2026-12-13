@@ -9,6 +9,7 @@ import { MenuBackdrop } from './game/menu-backdrop';
 import { RaceSession, type RacerSetup } from './game/session';
 import { getTrack } from './tracks';
 import { buildTrackView } from './tracks/track-mesh';
+import type { TrackId } from './tracks/types';
 import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { Menu, type RaceChoice } from './ui/menu';
@@ -41,10 +42,13 @@ export function bootstrap(root: HTMLElement): void {
   document.documentElement.lang = getLang();
   const params = new URLSearchParams(location.search);
 
+  // Dev aid: ?track=coastal|neon overrides the track for ?cam and ?race.
+  const t = params.get('track');
+  const trackParam: TrackId | null = t === 'coastal' || t === 'neon' ? t : null;
   // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
   const camParam = params.get('cam');
   if (camParam) {
-    freeViewer(rc, camParam);
+    freeViewer(rc, camParam, trackParam);
     root.dataset.ready = 'true';
     return;
   }
@@ -102,7 +106,7 @@ export function bootstrap(root: HTMLElement): void {
     const s = getSettings();
     startRace({
       mode: raceParam === 'tt' ? 'timeTrial' : 'race',
-      track: s.track,
+      track: trackParam ?? s.track,
       difficulty: s.difficulty,
       powerUps: s.powerUps,
     });
@@ -120,10 +124,14 @@ export function bootstrap(root: HTMLElement): void {
   root.dataset.ready = 'true';
 }
 
-function freeViewer(rc: ReturnType<typeof createRenderContext>, camParam: string): void {
-  const track = getTrack('coastal');
+function freeViewer(
+  rc: ReturnType<typeof createRenderContext>,
+  camParam: string,
+  trackId: TrackId | null,
+): void {
+  const track = getTrack(trackId ?? 'coastal');
   const view = buildTrackView(track, rc.scene);
-  const lights = new Lighting(rc.scene);
+  const lights = new Lighting(rc.scene, track.def.theme.night);
   const cam = new FreeCam(rc.camera, rc.renderer.domElement);
   const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
   cam.lookFrom(new THREE.Vector3(x, y, z), yaw, pitch);

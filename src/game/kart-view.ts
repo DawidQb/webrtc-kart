@@ -152,6 +152,10 @@ export class KartView {
     scene.remove(this.root, this.sparks);
   }
 
+  setVisible(v: boolean): void {
+    this.root.visible = v;
+  }
+
   /** Place the kart at an interpolated pose and animate details. */
   update(
     pose: { x: number; y: number; z: number; yaw: number },

@@ -60,9 +60,9 @@ export type KartEvent =
 /** Tuning. Speeds in m/s, times in s. */
 export const KART = {
   radius: 0.95,
-  maxSpeed: 26,
+  maxSpeed: 24,
   offroadMaxSpeed: 12,
-  boostMaxSpeed: 34,
+  boostMaxSpeed: 32,
   reverseMaxSpeed: 8,
   accel: 13,
   boostAccel: 30,
@@ -184,6 +184,9 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
       vF += KART.boostAccel * dt;
     } else if (ctl.throttle > 0 && vF >= -0.5) {
       vF += ctl.throttle * KART.accel * Math.max(0, 1 - vF / top) * dt * 1.6;
+    } else if (ctl.throttle > 0) {
+      // Rolling backwards with the throttle pressed: brake toward a stop first.
+      vF = Math.min(0, vF + ctl.throttle * KART.brakeDecel * dt);
     }
     if (ctl.brake > 0) {
       if (vF > 0.5) vF = Math.max(0, vF - ctl.brake * KART.brakeDecel * dt);

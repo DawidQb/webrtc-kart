@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { autopilot } from '../src/game/autopilot';
 import { NO_INPUT } from '../src/game/kart-physics';
 import { SIM_DT } from '../src/game/loop';
@@ -157,5 +157,89 @@ describe('RaceSession power-ups', () => {
     expect(events).toEqual([]);
     session.frame(0);
     expect(root.querySelector<HTMLElement>('.hud-item')!.style.display).toBe('none');
+  });
+});
+
+describe('RaceSession time trial', () => {
+  beforeEach(() => localStorage.clear());
+
+  function timeTrial(laps: number) {
+    const root = document.createElement('div');
+    const rc = fakeRender();
+    const session: RaceSession = new RaceSession(root, rc, {
+      trackId: 'coastal',
+      timeTrial: true,
+      powerUps: true, // ignored in Time Trial
+      laps,
+      random: mulberry32(1),
+      racers: [{ id: 'me', name: 'Me', color: 0xff0000, control: 'player' }],
+      onQuit: () => {},
+      readInput: () => ({ ...autopilot(session.player!.kart, session.track), pause: false }),
+    });
+    return { session, root, rc };
+  }
+
+  function runUntilResults(session: RaceSession, maxSeconds = 400) {
+    for (let i = 0; i < maxSeconds / SIM_DT && session.phase !== 'results'; i++) {
+      session.step(SIM_DT);
+    }
+  }
+
+  it('is solo with no item boxes, no position, and saves lap/race records with a ghost', () => {
+    const { session, root } = timeTrial(2);
+    expect(session.racers).toHaveLength(1);
+    expect(session.items.boxes).toHaveLength(0);
+    session.frame(0);
+    expect(root.querySelector('.hud-pos')?.textContent).toBe('');
+    runUntilResults(session);
+    expect(session.phase).toBe('results');
+    const rec = JSON.parse(localStorage.getItem('wk.records')!).coastal;
+    const p = session.player!.progress;
+    expect(rec.bestLap).toBeCloseTo(p.bestLap!, 5);
+    expect(rec.bestRace).toBeCloseTo(p.finishTime!, 5);
+    // Ghost covers the whole lap.
+    expect(rec.ghost.poses.length / 4).toBeGreaterThanOrEqual(Math.floor(rec.bestLap * 20));
+    expect(root.querySelector('.result-notes')?.textContent).toContain('Nowy rekord!');
+  });
+
+  it('replays the saved ghost during the next attempt, in sync with the lap timer', () => {
+    const first = timeTrial(1);
+    runUntilResults(first.session);
+    first.session.dispose();
+
+    const { session, rc } = timeTrial(1);
+    const ghostRoot = () => rc.scene.children.filter((o) => o.visible && o.type === 'Group').length;
+    // During the countdown the ghost is hidden.
+    session.step(SIM_DT);
+    session.frame(0);
+    const before = ghostRoot();
+    // Drive into lap 1 and check the ghost tracks a recorded pose.
+    for (let i = 0; i < 9 / SIM_DT; i++) session.step(SIM_DT);
+    session.frame(0);
+    expect(ghostRoot()).toBe(before + 1);
+    const p = session.player!.progress;
+    expect(p.lap).toBe(1);
+    const rec = JSON.parse(localStorage.getItem('wk.records')!).coastal;
+    // The same autopilot drives the same line: the ghost is right next to us.
+    const k = session.player!.kart;
+    const ghost = rc.scene.children.find(
+      (o) =>
+        o.visible && o.type === 'Group' && Math.hypot(o.position.x - k.x, o.position.z - k.z) < 3,
+    );
+    expect(ghost).toBeTruthy();
+    expect(rec.ghost).toBeTruthy();
+  });
+
+  it('a slower lap keeps the old record and ghost', () => {
+    localStorage.setItem(
+      'wk.records',
+      JSON.stringify({
+        coastal: { bestLap: 1, bestRace: 2, ghost: { poses: [0, 0, 0, 0], lapTime: 1 } },
+      }),
+    );
+    const { session } = timeTrial(1);
+    runUntilResults(session);
+    const rec = JSON.parse(localStorage.getItem('wk.records')!).coastal;
+    expect(rec).toEqual({ bestLap: 1, bestRace: 2, ghost: { poses: [0, 0, 0, 0], lapTime: 1 } });
   });
 });

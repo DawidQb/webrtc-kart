@@ -51,7 +51,12 @@ export interface ResultRow {
   isPlayer: boolean;
 }
 
-export function resultsOverlay(rows: ResultRow[], actions: { again(): void; menu(): void }) {
+export function resultsOverlay(
+  rows: ResultRow[],
+  actions: { again(): void; menu(): void },
+  /** Extra lines under the table (e.g. Time Trial records). */
+  notes: { text: string; highlight?: boolean }[] = [],
+) {
   const table = h(
     'table',
     { class: 'results' },
@@ -90,6 +95,15 @@ export function resultsOverlay(rows: ResultRow[], actions: { again(): void; menu
       { class: 'panel' },
       h('h2', {}, t('results.title')),
       table,
+      ...(notes.length
+        ? [
+            h(
+              'ul',
+              { class: 'result-notes' },
+              ...notes.map((n) => h('li', n.highlight ? { class: 'highlight' } : {}, n.text)),
+            ),
+          ]
+        : []),
       buttons([
         { label: t('results.again'), onClick: actions.again, primary: true },
         { label: t('results.menu'), onClick: actions.menu },

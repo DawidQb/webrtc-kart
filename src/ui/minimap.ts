@@ -5,6 +5,8 @@ export interface MinimapDot {
   z: number;
   color: string;
   isPlayer: boolean;
+  /** Drawn see-through (Time Trial ghost). */
+  ghost?: boolean;
 }
 
 /** Canvas minimap: track outline + racer dots. */
@@ -74,6 +76,7 @@ export class Minimap {
     c.fillRect(sx - 2, sy - 5, 4, 10);
     for (const d of [...dots].sort((a, b) => Number(a.isPlayer) - Number(b.isPlayer))) {
       const [x, y] = this.map(d.x, d.z);
+      c.globalAlpha = d.ghost ? 0.55 : 1;
       c.beginPath();
       c.arc(x, y, d.isPlayer ? 6 : 4.5, 0, Math.PI * 2);
       c.fillStyle = d.color;
@@ -82,5 +85,6 @@ export class Minimap {
       c.strokeStyle = d.isPlayer ? '#fff' : 'rgba(0,0,0,0.6)';
       c.stroke();
     }
+    c.globalAlpha = 1;
   }
 }

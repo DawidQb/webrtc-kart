@@ -60,4 +60,9 @@ export const io: Messages = {
   'item.turbo': 'Turbo',
   'item.oil': 'Olea makulo',
   'item.puck': 'Serchanta disko',
+  'tt.bestLap': 'Maxim bona rondo',
+  'tt.bestRace': 'Maxim bona konkurso',
+  'tt.none': 'nula',
+  'tt.record': 'Rekordo',
+  'tt.newRecord': 'Nova rekordo!',
 };

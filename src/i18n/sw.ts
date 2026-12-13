@@ -60,4 +60,9 @@ export const sw: Messages = {
   'item.turbo': 'Turbo',
   'item.oil': 'Doa la mafuta',
   'item.puck': 'Kisahani kinachofuata',
+  'tt.bestLap': 'Mzunguko bora',
+  'tt.bestRace': 'Mbio bora',
+  'tt.none': 'hakuna',
+  'tt.record': 'Rekodi',
+  'tt.newRecord': 'Rekodi mpya!',
 };

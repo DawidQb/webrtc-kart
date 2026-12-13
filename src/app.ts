@@ -50,7 +50,7 @@ export function bootstrap(root: HTMLElement): void {
   }
 
   // Dev/test aids: ?laps=N shortens races, ?autoplay=1 lets the autopilot drive the player,
-  // ?race=1 skips the menu.
+  // ?race=1 (or ?race=tt for Time Trial) skips the menu.
   const laps = Number(params.get('laps')) || undefined;
   const autoplay = params.get('autoplay') === '1';
 
@@ -78,11 +78,12 @@ export function bootstrap(root: HTMLElement): void {
       trackId: choice.track,
       difficulty: choice.difficulty,
       powerUps: choice.powerUps,
+      timeTrial: choice.mode === 'timeTrial',
       laps,
       readInput: autoplay
         ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })
         : undefined,
-      racers: raceLineup(3),
+      racers: raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
       onQuit: showMenu,
     });
   };
@@ -93,9 +94,15 @@ export function bootstrap(root: HTMLElement): void {
     lastColor = s.color;
   });
 
-  if (params.get('race') === '1') {
+  const raceParam = params.get('race');
+  if (raceParam === '1' || raceParam === 'tt') {
     const s = getSettings();
-    startRace({ track: s.track, difficulty: s.difficulty, powerUps: s.powerUps });
+    startRace({
+      mode: raceParam === 'tt' ? 'timeTrial' : 'race',
+      track: s.track,
+      difficulty: s.difficulty,
+      powerUps: s.powerUps,
+    });
   } else {
     showMenu();
   }

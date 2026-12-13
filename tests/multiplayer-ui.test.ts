@@ -20,6 +20,7 @@ describe('Multiplayer page', () => {
       startRace: vi.fn(),
       net: {
         local,
+        me: () => ({ name: local ? 'Lokal' : 'Zosia', color: 2 }),
         create: () => Connection.host(opts),
         join: (code) => Connection.join(code, { ...opts, joinTimeout: 3000 }),
       },
@@ -63,7 +64,8 @@ describe('Multiplayer page', () => {
     expect(guest.el.querySelector('.mp-status')!.textContent).toBe('Szukam pokoju…');
     await vi.advanceTimersByTimeAsync(200);
     expect(host.el.querySelector('.mp-status.connected')).toBeTruthy();
-    expect(guest.el.querySelector('.mp-status.connected')!.textContent).toBe('Połączono!');
+    // Each side greets with its name (protocol hello).
+    expect(guest.el.querySelector('.mp-status.connected')!.textContent).toBe('Połączono z: Zosia');
     // The test message (ping) round-trips.
     await vi.advanceTimersByTimeAsync(10);
     expect(guest.el.querySelector('.mp-ping')!.textContent).toMatch(/^Ping: \d+ ms$/);
@@ -115,5 +117,37 @@ describe('Multiplayer page', () => {
     m.show('main');
     expect(conn.status).toBe('closed');
     expect(bus.openCount()).toBe(0);
+  });
+});
+
+describe('Multiplayer page: version mismatch', () => {
+  it('explains that both players must reload', async () => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    reloadSettings();
+    reloadLang();
+    const bus = memoryBus();
+    const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
+    const net = {
+      local: false,
+      me: () => ({ name: 'A', color: 0 }),
+      create: () => Connection.host(opts),
+      join: (code: string) => Connection.join(code, opts),
+    };
+    const m = new Menu({ startRace: vi.fn(), net });
+    button(m.el, 'Gra wieloosobowa').click();
+    button(m.el, 'Utwórz wyścig').click();
+    await vi.advanceTimersByTimeAsync(700);
+    const code = m.el.querySelector('.mp-code')!.textContent!;
+    // A "future" client joins and greets with another protocol version.
+    const other = Connection.join(code, opts);
+    await vi.advanceTimersByTimeAsync(200);
+    other.sendEvent({ v: 99, t: 'hello', protocol: 99, name: 'B', color: 1 });
+    await vi.advanceTimersByTimeAsync(5);
+    expect(m.el.querySelector('.mp-status.error')!.textContent).toBe(
+      'Znajomy ma inną wersję gry. Odświeżcie oboje stronę.',
+    );
+    m.dispose();
+    vi.useRealTimers();
   });
 });

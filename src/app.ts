@@ -53,8 +53,9 @@ export function bootstrap(root: HTMLElement): void {
   const params = new URLSearchParams(location.search);
 
   // Dev aid: ?track=coastal|neon overrides the track for ?cam and ?race.
-  const t = params.get('track');
-  const trackParam: TrackId | null = t === 'coastal' || t === 'neon' ? t : null;
+  const trackArg = params.get('track');
+  const trackParam: TrackId | null =
+    trackArg === 'coastal' || trackArg === 'neon' ? trackArg : null;
   // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
   const camParam = params.get('cam');
   if (camParam) {
@@ -76,6 +77,10 @@ export function bootstrap(root: HTMLElement): void {
   const netOpts = { transport: factory, iceServers: config.iceServers };
   const net: NetApi = {
     local,
+    me: () => {
+      const s = getSettings();
+      return { name: s.name || t('player.defaultName'), color: s.color };
+    },
     create: () => Connection.host(netOpts),
     join: (code) => Connection.join(code, netOpts),
   };
@@ -147,9 +152,12 @@ export function bootstrap(root: HTMLElement): void {
     (window as unknown as { __audio: AudioEngine }).__audio = audio;
     (window as unknown as { __session: () => RaceSession | null }).__session = () => session;
   }
+  // Test aid: ?nobackdrop=1 skips rendering the menu's 3D backdrop (cheap pages for
+  // multi-tab network tests on software WebGL).
+  const drawBackdrop = params.get('nobackdrop') !== '1';
   startLoop((elapsed) => {
     if (session) session.frame(elapsed);
-    else backdrop?.frame(elapsed);
+    else if (drawBackdrop) backdrop?.frame(elapsed);
   });
   root.dataset.ready = 'true';
 }

@@ -1,0 +1,129 @@
+import type { Connection } from './connection';
+import {
+  decodeEvent,
+  decodeState,
+  encodeEvent,
+  encodeState,
+  PROTOCOL_VERSION,
+  seqNewer,
+  type EventType,
+  type GameEvent,
+  type StatePacket,
+} from './protocol';
+
+export interface PlayerInfo {
+  name: string;
+  color: number;
+}
+
+type Handler<T extends EventType> = (e: Extract<GameEvent, { t: T }>) => void;
+
+/**
+ * The game's view of a connection: typed, validated events and kart states. On connect both
+ * sides say `hello`; a peer on another protocol version is refused (`versionMismatch`).
+ */
+export class GameLink {
+  remote: PlayerInfo | null = null;
+  versionMismatch = false;
+  /** Messages dropped as invalid (bad or hostile peer). */
+  invalid = 0;
+  private lastSeq: number | null = null;
+  private seq = 0;
+  private readonly handlers = new Map<EventType, ((e: GameEvent) => void)[]>();
+  private readonly stateHandlers: ((p: StatePacket) => void)[] = [];
+  private readonly changeHandlers: (() => void)[] = [];
+
+  constructor(
+    readonly conn: Connection,
+    private readonly me: () => PlayerInfo,
+  ) {
+    conn.onEvent((raw) => this.handleEvent(raw));
+    conn.onState((raw) => this.handleState(raw));
+    const greet = () => {
+      if (conn.status === 'connected') {
+        this.send({ t: 'hello', protocol: PROTOCOL_VERSION, ...this.me() });
+      }
+    };
+    conn.onStatus(() => {
+      greet();
+      this.changed();
+    });
+    greet();
+  }
+
+  /** Connected, and the peer said hello on our protocol version. */
+  get ready(): boolean {
+    return this.conn.status === 'connected' && !!this.remote && !this.versionMismatch;
+  }
+
+  send(e: GameEvent): boolean {
+    return this.conn.sendEvent(JSON.parse(encodeEvent(e)));
+  }
+
+  sendState(p: Omit<StatePacket, 'seq'>): boolean {
+    this.seq = (this.seq + 1) & 0xffff;
+    return this.conn.sendState(encodeState({ ...p, seq: this.seq }));
+  }
+
+  on<T extends EventType>(t: T, cb: Handler<T>): () => void {
+    const list = this.handlers.get(t) ?? [];
+    list.push(cb as (e: GameEvent) => void);
+    this.handlers.set(t, list);
+    return () => list.splice(list.indexOf(cb as (e: GameEvent) => void), 1);
+  }
+
+  onState(cb: (p: StatePacket) => void): void {
+    this.stateHandlers.push(cb);
+  }
+
+  /** Any change worth re-rendering for (status, hello, version). */
+  onChange(cb: () => void): () => void {
+    this.changeHandlers.push(cb);
+    return () => this.changeHandlers.splice(this.changeHandlers.indexOf(cb), 1);
+  }
+
+  private changed(): void {
+    for (const cb of [...this.changeHandlers]) cb();
+  }
+
+  private refuse(): void {
+    if (this.versionMismatch) return;
+    this.versionMismatch = true;
+    this.changed();
+    this.conn.close();
+  }
+
+  private handleEvent(raw: unknown): void {
+    if (this.versionMismatch) return;
+    const d = decodeEvent(raw);
+    if (!d.ok) {
+      if (d.reason === 'version') this.refuse();
+      else this.invalid++;
+      return;
+    }
+    const e = d.msg;
+    if (e.t === 'hello') {
+      if (e.protocol !== PROTOCOL_VERSION) return this.refuse();
+      this.remote = { name: e.name, color: e.color };
+      this.changed();
+    } else if (e.t === 'player') {
+      this.remote = { name: e.name, color: e.color };
+      this.changed();
+    }
+    for (const cb of this.handlers.get(e.t) ?? []) cb(e);
+  }
+
+  private handleState(raw: unknown): void {
+    if (this.versionMismatch || !(raw instanceof ArrayBuffer)) return;
+    const d = decodeState(raw);
+    if (!d.ok) {
+      if (d.reason === 'version') this.refuse();
+      else this.invalid++;
+      return;
+    }
+    // Unordered channel: ignore packets older than the newest one seen.
+    if (this.lastSeq !== null && !seqNewer(d.msg.seq, this.lastSeq)) return;
+    this.lastSeq = d.msg.seq;
+    for (const cb of this.stateHandlers) cb(d.msg);
+  }
+}

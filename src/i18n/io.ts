@@ -74,7 +74,6 @@ export const io: Messages = {
   'mp.waitingFriend': 'Vartante vua amiko…',
   'mp.searching': 'Serchante la chambro…',
   'mp.connecting': 'Konektante…',
-  'mp.connected': 'Konektita!',
   'mp.ping': 'Ping: {ms} ms',
   'mp.leave': 'Deskonektar',
   'mp.retry': 'Riprobar',
@@ -85,4 +84,6 @@ export const io: Messages = {
   'mp.err.failed': 'Ne povis konektar. Voluntez riprobar.',
   'mp.err.signaling': 'La konekto-servilo ne esas disponebla.',
   'mp.err.lost': 'La konekto perdesis.',
+  'mp.connectedWith': 'Konektita kun {name}',
+  'mp.err.version': 'Vua amiko havas altra versiono di la ludo. Voluntez ambi rikargar la pagino.',
 };

@@ -74,7 +74,6 @@ export const eo: Messages = {
   'mp.waitingFriend': 'Atendante vian amikon…',
   'mp.searching': 'Serĉante la ĉambron…',
   'mp.connecting': 'Konektante…',
-  'mp.connected': 'Konektita!',
   'mp.ping': 'Ping: {ms} ms',
   'mp.leave': 'Malkonekti',
   'mp.retry': 'Reprovi',
@@ -85,4 +84,6 @@ export const eo: Messages = {
   'mp.err.failed': 'Ne eblis konekti. Bonvolu reprovi.',
   'mp.err.signaling': 'La konekta servilo ne disponeblas.',
   'mp.err.lost': 'La konekto perdiĝis.',
+  'mp.connectedWith': 'Konektita kun {name}',
+  'mp.err.version': 'Via amiko havas alian version de la ludo. Bonvolu ambaŭ reŝargi la paĝon.',
 };

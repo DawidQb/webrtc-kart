@@ -7,8 +7,11 @@ export class Lighting {
   private readonly offset = new THREE.Vector3(60, 100, 40);
 
   constructor(scene: THREE.Scene, night = false) {
-    this.hemi = new THREE.HemisphereLight(night ? 0x334477 : 0xddeeff, 0x445533, night ? 0.5 : 1.3);
-    this.sun = new THREE.DirectionalLight(night ? 0x8899ff : 0xfff3e0, night ? 0.5 : 2.2);
+    // At night: a cool moon plus a warm-pink "city glow" from below, bright enough to read karts.
+    this.hemi = night
+      ? new THREE.HemisphereLight(0x7a88d6, 0x6a3a7a, 1.5)
+      : new THREE.HemisphereLight(0xddeeff, 0x445533, 1.3);
+    this.sun = new THREE.DirectionalLight(night ? 0xaab8ff : 0xfff3e0, night ? 1.3 : 2.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const c = this.sun.shadow.camera;

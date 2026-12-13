@@ -179,7 +179,11 @@ export class ItemSystem {
       const target = racers.find((r) => r.id === p.target);
       const step = ITEMS.puckSpeed * dt;
       let hit: ItemRacer | null = null;
-      if (target && Math.hypot(target.kart.x - p.x, target.kart.z - p.z) < 14) {
+      if (
+        target &&
+        Math.hypot(target.kart.x - p.x, target.kart.z - p.z) < 14 &&
+        Math.abs(target.kart.y + 0.5 - p.y) < 2.5
+      ) {
         const tk = target.kart;
         const dx = tk.x - p.x;
         const dz = tk.z - p.z;
@@ -188,7 +192,7 @@ export class ItemSystem {
         p.x += (dx / dist) * mv;
         p.z += (dz / dist) * mv;
         p.y = tk.y + 0.5;
-        const pr = this.track.project(p.x, p.y, p.z);
+        const pr = this.track.project(p.x, p.y - 0.5, p.z, this.track.index(p.s));
         p.s = pr.s;
         p.d = pr.d;
       } else {
@@ -205,7 +209,10 @@ export class ItemSystem {
       // Anyone in its way gets hit (not the thrower).
       for (const r of racers) {
         if (r.id === p.owner) continue;
-        if (Math.hypot(r.kart.x - p.x, r.kart.z - p.z) < ITEMS.puckHitRadius) {
+        if (
+          Math.hypot(r.kart.x - p.x, r.kart.z - p.z) < ITEMS.puckHitRadius &&
+          Math.abs(r.kart.y + 0.5 - p.y) < 2.5
+        ) {
           hit = r;
           break;
         }

@@ -7,6 +7,7 @@ import {
   driftTier,
   forwardSpeed,
   KART,
+  sameLevel,
   type KartInput,
   type KartState,
 } from './kart-physics';
@@ -302,7 +303,7 @@ export class AiDriver {
     const range = 10 + Math.max(0, forwardSpeed(k)) * 1.3;
     let best = Infinity;
     for (const o of ctx.karts) {
-      if (o === k) continue;
+      if (o === k || !sameLevel(o.y, k.y)) continue;
       const dx = o.x - k.x;
       const dz = o.z - k.z;
       const ahead = dx * fx + dz * fz;
@@ -347,6 +348,6 @@ export class AiDriver {
 /** Put a kart back on the road at its current lap position, facing forward. */
 export function respawn(k: KartState, track: Track): void {
   const p = track.pointAt(k.s, 0);
-  const fresh = createKart(track, p.x, p.z, p.yaw);
+  const fresh = createKart(track, p.x, p.z, p.yaw, p.y);
   Object.assign(k, fresh);
 }

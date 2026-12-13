@@ -14,6 +14,7 @@ export class Minimap {
   readonly el: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D | null;
   private readonly outline: Path2D | null = null;
+  private readonly bridge: Path2D | null = null;
   private readonly scale: number;
   private readonly ox: number;
   private readonly oz: number;
@@ -51,6 +52,19 @@ export class Minimap {
       }
       p.closePath();
       this.outline = p;
+      // Bridges: the raised parts, redrawn on top so the minimap shows which road goes over.
+      const bridge = new Path2D();
+      let drawing = false;
+      for (let i = 0; i <= track.n; i += 2) {
+        const k = i % track.n;
+        const [x, y] = this.map(track.px[k], track.pz[k]);
+        if (track.py[k] > 3) {
+          if (!drawing) bridge.moveTo(x, y);
+          else bridge.lineTo(x, y);
+          drawing = true;
+        } else drawing = false;
+      }
+      this.bridge = track.hasBridge ? bridge : null;
     }
   }
 
@@ -69,6 +83,15 @@ export class Minimap {
     c.strokeStyle = 'rgba(255,255,255,0.9)';
     c.lineWidth = 5;
     c.stroke(this.outline);
+    if (this.bridge) {
+      c.lineCap = 'butt';
+      c.strokeStyle = 'rgba(0,0,0,0.7)';
+      c.lineWidth = 10;
+      c.stroke(this.bridge);
+      c.strokeStyle = '#fff';
+      c.lineWidth = 5;
+      c.stroke(this.bridge);
+    }
     // Start line.
     const s = this.track.pointAt(0, 0);
     const [sx, sy] = this.map(s.x, s.z);

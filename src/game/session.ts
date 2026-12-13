@@ -199,7 +199,7 @@ export class RaceSession {
     order.forEach((ri, slot) => {
       const r = this.racers[ri];
       const p = this.track.gridSlot(slot);
-      r.kart = createKart(this.track, p.x, p.z, p.yaw);
+      r.kart = createKart(this.track, p.x, p.z, p.yaw, p.y);
       r.prev = poseOf(r.kart);
       r.progress = createProgress();
       r.events = [];
@@ -266,6 +266,7 @@ export class RaceSession {
     // Kart-to-kart bumps, resolved against a snapshot so order doesn't matter.
     const snap = this.racers.map((r) => ({
       x: r.kart.x,
+      y: r.kart.y,
       z: r.kart.z,
       vx: r.kart.vx,
       vz: r.kart.vz,
@@ -274,7 +275,7 @@ export class RaceSession {
       for (let j = 0; j < this.racers.length; j++) {
         if (i === j) continue;
         const o = snap[j];
-        bumpKart(this.racers[i].kart, o.x, o.z, o.vx, o.vz);
+        bumpKart(this.racers[i].kart, o.x, o.z, o.vx, o.vz, o.y);
       }
     }
 

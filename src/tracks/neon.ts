@@ -1,0 +1,71 @@
+import type { TrackDef } from './types';
+
+/**
+ * Neon City: night-time figure-8 through a city.
+ * Start → twisty right loop → up onto the overpass bridge → square city-block loop with a
+ * chicane → back under the bridge to the line.
+ */
+export const neon: TrackDef = {
+  id: 'neon',
+  points: [
+    [45, 0, -45],
+    [66, 0, -70],
+    [95, 0, -83],
+    [123, 0, -69],
+    [142, 0, -43],
+    [156, 0, -15],
+    [162, 0, 17],
+    [154, 0, 48],
+    [131, 0, 69],
+    [100, 0, 70],
+    [68, 1, 66],
+    [38, 4, 54],
+    [24, 6.6, 31],
+    [5, 7, 6],
+    [-15, 7, -20],
+    [-36, 5.4, -44],
+    [-61, 2.3, -62],
+    [-92, 0.1, -72],
+    [-128, 0, -74],
+    [-152, 0, -62],
+    [-162, 0, -38],
+    [-162, 0, 30],
+    [-150, 0, 58],
+    [-126, 0, 70],
+    [-108, 0, 70],
+    [-92, 0, 61],
+    [-74, 0, 61],
+    [-58, 0, 62],
+    [-38, 0, 46],
+    [-16, 0, 21],
+    [4, 0, -5],
+    [23, 0, -30],
+  ],
+  halfWidth: 6.5,
+  shoulder: 3.5,
+  ramps: [],
+  boostPads: [
+    { at: 0.36, offset: 0 },
+    { at: 0.84, offset: 2 },
+  ],
+  itemRows: [
+    { at: 0.17, count: 4 },
+    { at: 0.6, count: 4 },
+  ],
+  theme: {
+    sky: 0x0a0e26,
+    fog: 0x0a0e26,
+    fogNear: 60,
+    fogFar: 380,
+    ground: 0x141726,
+    road: 0x33374a,
+    roadLine: 0xe0f7fa,
+    offroad: 0x1d2133,
+    curbA: 0xff2bd6,
+    curbB: 0x1a1a2e,
+    barrierA: 0x00e5ff,
+    barrierB: 0x2b2f45,
+    night: true,
+  },
+  seed: 2077,
+};

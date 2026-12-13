@@ -98,6 +98,37 @@ export class Track {
     return (((i % this.n) + this.n) % this.n) * (this.length / this.n);
   }
 
+  /**
+   * Is (x, z) within `margin` metres (horizontally) of the corridor of a lower part of the
+   * road, at least 4 m below sample `i`? Used to keep the space under a bridge open.
+   */
+  overOtherRoad(i: number, x: number, z: number, margin = 1): boolean {
+    const reach = (this.wallOffset + margin) ** 2;
+    const si = this.sAt(i);
+    for (let j = 0; j < this.n; j++) {
+      if (this.py[i] - this.py[j] < 4) continue;
+      if (Math.abs(this.deltaS(si, this.sAt(j))) < 4 * this.wallOffset) continue;
+      const dx = this.px[j] - x;
+      const dz = this.pz[j] - z;
+      if (dx * dx + dz * dz < reach) return true;
+    }
+    return false;
+  }
+
+  /** Does any part of the track pass over another (a bridge)? */
+  get hasBridge(): boolean {
+    this.bridgeCache ??= Array.from({ length: this.n }, (_, i) => i).some(
+      (i) => this.py[i] > 4 && this.overOtherRoad(i, this.px[i], this.pz[i]),
+    );
+    return this.bridgeCache;
+  }
+  private bridgeCache: boolean | undefined;
+
+  /** Sample index at lap distance s (a good `hint` for project()). */
+  index(s: number): number {
+    return Math.floor(this.wrapS(s) / (this.length / this.n)) % this.n;
+  }
+
   /** Wrap any distance into [0, length). */
   wrapS(s: number): number {
     return ((s % this.length) + this.length) % this.length;

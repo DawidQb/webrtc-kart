@@ -83,20 +83,34 @@ describe('Menu', () => {
     m.dispose();
   });
 
-  it('race setup: picks difficulty, keeps unavailable tracks disabled, starts the race', () => {
+  it('race setup: picks a track and difficulty, then starts the race', () => {
     const startRace = vi.fn();
     const m = new Menu({ startRace });
     button(m.el, 'Wyścig z AI').click();
-    const cards = m.el.querySelectorAll<HTMLButtonElement>('.track-card');
-    expect(cards[0].disabled).toBe(false);
-    expect(cards[1].disabled).toBe(true); // Neon City arrives in #12
+    const cards = () => m.el.querySelectorAll<HTMLButtonElement>('.track-card');
+    expect([...cards()].map((c) => c.disabled)).toEqual([false, false]);
+    expect(m.el.querySelector('.track-card .badge')).toBeNull();
+    cards()[1].click();
+    expect(cards()[1].getAttribute('aria-pressed')).toBe('true');
     button(m.el, 'Trudny').click();
     button(m.el, 'Start!').click();
     expect(startRace).toHaveBeenCalledWith({
-      track: 'coastal',
+      track: 'neon',
       difficulty: 'hard',
       powerUps: true,
     });
+    m.dispose();
+  });
+
+  it('time trial can be run on Neon City too', () => {
+    const startRace = vi.fn();
+    const m = new Menu({ startRace });
+    button(m.el, 'Jazda na czas').click();
+    m.el.querySelectorAll<HTMLButtonElement>('.track-card')[1].click();
+    button(m.el, 'Start!').click();
+    expect(startRace).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'timeTrial', track: 'neon' }),
+    );
     m.dispose();
   });
 

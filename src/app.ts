@@ -13,6 +13,7 @@ import type { TrackId } from './tracks/types';
 import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { Menu, type RaceChoice } from './ui/menu';
+import { AudioEngine } from './audio/engine';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
 
@@ -39,6 +40,8 @@ export function raceLineup(count: number): RacerSetup[] {
 /** App entry: mounts everything into `root` (no reliance on page markup). */
 export function bootstrap(root: HTMLElement): void {
   const rc = createRenderContext(root);
+  const audio = new AudioEngine();
+  audio.unlockOnInteraction();
   document.documentElement.lang = getLang();
   const params = new URLSearchParams(location.search);
 
@@ -85,6 +88,7 @@ export function bootstrap(root: HTMLElement): void {
       difficulty: choice.difficulty,
       powerUps: choice.powerUps,
       timeTrial: choice.mode === 'timeTrial',
+      audio,
       laps,
       readInput: autoplay
         ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })
@@ -115,6 +119,8 @@ export function bootstrap(root: HTMLElement): void {
   }
   // Dev aid: ?debug=1 exposes the running session for inspection.
   if (params.get('debug') === '1') {
+    audio.log = [];
+    (window as unknown as { __audio: AudioEngine }).__audio = audio;
     (window as unknown as { __session: () => RaceSession | null }).__session = () => session;
   }
   startLoop((elapsed) => {

@@ -36,6 +36,8 @@ import {
   type Ghost,
 } from './time-trial';
 import { SIM_DT } from './loop';
+import type { AudioEngine } from '../audio/engine';
+import { RaceAudio, type AudioRacer, type Listener } from '../audio/race-audio';
 import { Lighting } from './lights';
 import { FixedStepper } from './loop';
 import {
@@ -75,6 +77,8 @@ export interface SessionOptions {
   onQuit(): void;
   /** Random source for the grid order (tests can make it deterministic). */
   random?: () => number;
+  /** Sound output (silent if omitted). */
+  audio?: AudioEngine;
   /** Time Trial: solo against a ghost of the best lap; records saved per track. */
   timeTrial?: boolean;
   /** Override the local player's controls (tests). Defaults to keyboard/gamepad. */
@@ -92,6 +96,8 @@ interface Racer {
   driver: AiDriver;
   /** Item button state last step (to detect presses). */
   itemHeld: boolean;
+  /** Throttle input last step (engine sound). */
+  throttle: number;
 }
 
 export type Phase = 'countdown' | 'racing' | 'results';
@@ -138,6 +144,7 @@ export class RaceSession {
   } | null = null;
   private ghostView: KartView | null = null;
   private ghostState: KartState | null = null;
+  private readonly sound: RaceAudio | null;
   /** Simulation speed multiplier (dev/test aid). */
   simSpeed = 1;
 
@@ -147,6 +154,7 @@ export class RaceSession {
     private readonly opts: SessionOptions,
   ) {
     this.track = getTrack(opts.trackId);
+    this.sound = opts.audio ? new RaceAudio(opts.audio) : null;
     this.laps = opts.laps ?? LAPS;
     this.trackView = buildTrackView(this.track, rc.scene);
     this.lights = new Lighting(rc.scene, this.track.def.theme.night);
@@ -173,6 +181,7 @@ export class RaceSession {
         events: [],
         driver: this.makeDriver(setup, this.racers.length),
         itemHeld: false,
+        throttle: 0,
       });
     }
     this.reset();
@@ -224,6 +233,7 @@ export class RaceSession {
     this.itemsView = new ItemsView(this.rc.scene, this.items);
     this.itemEvents = [];
     this.phase = 'countdown';
+    this.sound?.reset();
     this.clock = 0;
     this.raceTime = 0;
     this.allHumansDoneAt = null;
@@ -245,6 +255,7 @@ export class RaceSession {
     if (this.phase === 'countdown' && this.clock >= COUNTDOWN) this.phase = 'racing';
     const racing = this.phase !== 'countdown';
     if (racing) this.raceTime = this.clock - COUNTDOWN;
+    this.sound?.countdown(COUNTDOWN - this.clock);
 
     const karts = this.racers.map((r) => r.kart);
     const hazards = this.items.slicks;
@@ -260,6 +271,7 @@ export class RaceSession {
         else input = r.driver.drive(r.kart, dt, ctx);
       }
       inputs.set(r, input);
+      r.throttle = input.throttle;
       r.events = stepKart(r.kart, input, this.track, dt);
     }
 
@@ -289,7 +301,9 @@ export class RaceSession {
       r.progress.wrongWay = isWrongWay(r.kart.yaw, p.tx, p.tz, speedOf(r.kart))
         ? r.progress.wrongWay + dt
         : 0;
+      this.sound?.kartEvents(this.audioRacer(r), r.events, this.listener);
       if (r.setup.control === 'player') {
+        this.sound?.playerProgress(evs);
         for (const e of evs) {
           if (e.type === 'final-lap') this.hud.flash(t('hud.finalLap'), this.clock);
           if (e.type === 'finish') this.hud.flash(t('hud.finished'), this.clock, 3);
@@ -299,6 +313,12 @@ export class RaceSession {
 
     // Power-ups (after positions are known, so pucks target the right kart).
     this.itemEvents = this.items.step(dt, this.raceTime, this.itemRacers(inputs));
+    if (this.itemEvents.length)
+      this.sound?.itemEvents(
+        this.itemEvents,
+        this.racers.map((r) => this.audioRacer(r)),
+        this.listener,
+      );
 
     const humans = this.racers.filter((r) => r.setup.control === 'player');
     if (this.phase === 'racing' && humans.length && humans.every((r) => r.progress.finished)) {
@@ -342,6 +362,20 @@ export class RaceSession {
       const k = r.kart;
       tt.recorder.sample(this.raceTime - p.lapStart, k.x, k.y, k.z, k.yaw);
     }
+  }
+
+  private audioRacer(r: Racer): AudioRacer {
+    return {
+      id: r.setup.id,
+      kart: r.kart,
+      isPlayer: r.setup.control === 'player',
+      throttle: r.throttle,
+    };
+  }
+
+  /** Where sounds are heard from: the camera. */
+  private get listener(): Listener {
+    return this.rc.camera.position;
   }
 
   private itemRacers(inputs: Map<Racer, KartInput>): ItemRacer[] {
@@ -423,6 +457,11 @@ export class RaceSession {
       r.view.setVisible(Math.hypot(p.x - cam.x, p.y + 0.6 - cam.y, p.z - cam.z) > 2.6);
     }
     this.updateGhost(alpha);
+    this.sound?.frame(
+      this.racers.map((r) => this.audioRacer(r)),
+      this.listener,
+      this.paused,
+    );
     this.itemsView?.update(this.raceTime, this.visualTime);
     this.trackView.update(this.visualTime);
     this.updateHud();
@@ -599,6 +638,7 @@ export class RaceSession {
   }
 
   dispose(): void {
+    this.sound?.dispose();
     this.closeScreen();
     this.input.dispose();
     for (const r of this.racers) {

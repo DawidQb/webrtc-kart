@@ -572,3 +572,63 @@ kbd {
   background: rgba(0, 0, 0, 0.3);
   color: inherit;
 }
+
+.lobby-players {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 4px;
+  display: grid;
+  gap: 6px;
+}
+.lobby-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.lobby-player.me {
+  outline: 2px solid rgba(255, 255, 255, 0.35);
+}
+.lobby-player .swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+}
+.lobby-player .name {
+  font-weight: 700;
+  flex: 1;
+  text-align: left;
+}
+.lobby-player .badge.host {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: #ffd54f;
+  color: #222;
+}
+.lobby-player .ready {
+  font-size: 13px;
+  font-weight: 700;
+}
+.lobby-player .ready.yes {
+  color: #69f0ae;
+}
+.lobby-player .ready.no {
+  opacity: 0.7;
+}
+.mp-hint {
+  opacity: 0.85;
+  margin: 10px 0 0;
+}
+.lobby .track-card.active:disabled,
+.lobby .segmented .active:disabled {
+  opacity: 1;
+  filter: none;
+  cursor: default;
+}
+.lobby button:disabled:not(.active):not([aria-checked='true']) {
+  opacity: 0.55;
+}

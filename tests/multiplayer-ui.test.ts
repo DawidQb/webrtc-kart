@@ -14,17 +14,22 @@ const button = (root: HTMLElement, text: string) =>
 describe('Multiplayer page', () => {
   let bus: ReturnType<typeof memoryBus>;
   const menus: Menu[] = [];
-  const make = (local = false) => {
+  const starts = new Map<Menu, ReturnType<typeof vi.fn>>();
+  const make = (local = false, me = { name: local ? 'Lokal' : 'Zosia', color: 2 }) => {
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
+    const onStart = vi.fn();
     const m = new Menu({
       startRace: vi.fn(),
       net: {
         local,
-        me: () => ({ name: local ? 'Lokal' : 'Zosia', color: 2 }),
+        me: () => me,
+        settings: () => ({ track: 'coastal', powerUps: true, difficulty: 'normal', laps: 3 }),
         create: () => Connection.host(opts),
         join: (code) => Connection.join(code, { ...opts, joinTimeout: 3000 }),
+        onStart,
       },
     });
+    starts.set(m, onStart);
     menus.push(m);
     button(m.el, 'Gra wieloosobowa').click();
     return m;
@@ -63,9 +68,9 @@ describe('Multiplayer page', () => {
     button(guest.el, 'Dołącz').click();
     expect(guest.el.querySelector('.mp-status')!.textContent).toBe('Szukam pokoju…');
     await vi.advanceTimersByTimeAsync(200);
-    expect(host.el.querySelector('.mp-status.connected')).toBeTruthy();
-    // Each side greets with its name (protocol hello).
-    expect(guest.el.querySelector('.mp-status.connected')!.textContent).toBe('Połączono z: Zosia');
+    // Connected: both see the lobby with both players.
+    expect(host.el.querySelector('h2')!.textContent).toBe('Poczekalnia');
+    expect(guest.el.querySelector('h2')!.textContent).toBe('Poczekalnia');
     // The test message (ping) round-trips.
     await vi.advanceTimersByTimeAsync(10);
     expect(guest.el.querySelector('.mp-ping')!.textContent).toMatch(/^Ping: \d+ ms$/);
@@ -75,6 +80,95 @@ describe('Multiplayer page', () => {
     expect(guest.el.querySelector('.mp-status.error')!.textContent).toBe(
       'Połączenie zostało przerwane.',
     );
+  });
+
+  async function lobbyPair(
+    hostMe = { name: 'Ala', color: 2 },
+    guestMe = { name: 'Olek', color: 5 },
+  ) {
+    const host = make(false, hostMe);
+    button(host.el, 'Utwórz wyścig').click();
+    await vi.advanceTimersByTimeAsync(700);
+    const code = host.el.querySelector('.mp-code')!.textContent!;
+    const guest = make(false, guestMe);
+    guest.el.querySelector<HTMLInputElement>('.code-input')!.value = code;
+    button(guest.el, 'Dołącz').click();
+    await vi.advanceTimersByTimeAsync(200);
+    return { host, guest };
+  }
+  const players = (m: Menu) =>
+    [...m.el.querySelectorAll('.lobby-player')].map((li) => ({
+      name: li.querySelector('.name')!.textContent,
+      color: (li.querySelector('.swatch') as HTMLElement).style.background,
+      ready: li.querySelector('.ready')?.textContent ?? null,
+    }));
+  const active = (m: Menu) =>
+    [...m.el.querySelectorAll('.lobby .active, .lobby [aria-checked="true"]')].map(
+      (b) => b.textContent,
+    );
+
+  it('lobby: both see each other, the same settings, and the guest mirrors changes live', async () => {
+    const { host, guest } = await lobbyPair();
+    expect(players(host).map((p) => p.name)).toEqual(['Ala (ty)', 'Olek']);
+    expect(players(guest).map((p) => p.name)).toEqual(['Ala', 'Olek (ty)']);
+    expect(players(host).map((p) => p.color)).toEqual(players(guest).map((p) => p.color));
+    expect(active(guest)).toEqual(active(host));
+
+    // Only the host can change settings.
+    expect(button(guest.el, 'Neonowe Miasto').disabled).toBe(true);
+    button(host.el, 'Neonowe Miasto').click();
+    button(host.el, 'Trudny').click();
+    button(host.el, 'Bonusy').click();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(active(host)).toEqual(['Neonowe Miasto', 'Trudny']);
+    expect(active(guest)).toEqual(active(host));
+    expect(guest.el.querySelector('.toggle')!.textContent).toBe('BonusyWył.');
+  });
+
+  it('lobby: ready state gates the start; a settings change un-readies; start reaches both', async () => {
+    const { host, guest } = await lobbyPair();
+    const start = button(host.el, 'Start');
+    expect(start.disabled).toBe(true);
+    expect(host.el.querySelector('.mp-hint')!.textContent).toBe(
+      'Czekam, aż znajomy będzie gotowy…',
+    );
+    button(guest.el, 'Jestem gotowy!').click();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(players(host)[1].ready).toBe('Gotowy');
+    expect(button(host.el, 'Start').disabled).toBe(false);
+
+    // Host changes the track: the guest must confirm again.
+    button(host.el, 'Neonowe Miasto').click();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(button(host.el, 'Start').disabled).toBe(true);
+    expect(players(guest)[1].ready).toBe('Niegotowy');
+
+    button(guest.el, 'Jestem gotowy!').click();
+    await vi.advanceTimersByTimeAsync(5);
+    button(host.el, 'Start').click();
+    await vi.advanceTimersByTimeAsync(5);
+    const [hs] = starts.get(host)!.mock.calls[0];
+    const [gs] = starts.get(guest)!.mock.calls[0];
+    expect(gs).toEqual(hs);
+    expect(hs.settings).toEqual({ track: 'neon', powerUps: true, difficulty: 'normal', laps: 3 });
+  });
+
+  it('lobby: on a colour clash the guest gets another colour, seen by both', async () => {
+    const { host, guest } = await lobbyPair({ name: 'Ala', color: 3 }, { name: 'Olek', color: 3 });
+    await vi.advanceTimersByTimeAsync(5);
+    const h = players(host).map((p) => p.color);
+    expect(h[0]).not.toBe(h[1]);
+    expect(players(guest).map((p) => p.color)).toEqual(h);
+    expect(guest.mp!.lobby!.me.color).toBe(4);
+  });
+
+  it('lobby: each player keeps their own language', async () => {
+    const { host } = await lobbyPair();
+    setLang('sw');
+    // jsdom shares one language; what matters is that only data crosses the wire.
+    expect(host.el.querySelector('h2')!.textContent).toBe('Ukumbi');
+    expect(button(host.el, 'Anza')).toBeTruthy();
+    setLang('pl');
   });
 
   it('validates the typed code', () => {
@@ -131,6 +225,13 @@ describe('Multiplayer page: version mismatch', () => {
     const net = {
       local: false,
       me: () => ({ name: 'A', color: 0 }),
+      settings: () => ({
+        track: 'coastal' as const,
+        powerUps: true,
+        difficulty: 'normal' as const,
+        laps: 3,
+      }),
+      onStart: vi.fn(),
       create: () => Connection.host(opts),
       join: (code: string) => Connection.join(code, opts),
     };

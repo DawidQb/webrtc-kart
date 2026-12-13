@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { createRenderContext } from './game/renderer';
 import { FixedStepper, startLoop } from './game/loop';
+import { FreeCam } from './game/free-cam';
+import { Lighting } from './game/lights';
+import { getTrack } from './tracks';
+import { buildTrackView } from './tracks/track-mesh';
 import { createLanguagePicker } from './ui/language-picker';
 import { getLang } from './i18n';
 
@@ -8,28 +12,34 @@ import { getLang } from './i18n';
 export function bootstrap(root: HTMLElement): void {
   const ctx = createRenderContext(root);
   const { scene, camera, renderer } = ctx;
-  scene.background = new THREE.Color(0x87ceeb);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x447744, 1.2));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
-  sun.position.set(10, 20, 10);
-  scene.add(sun);
 
-  const cube = new THREE.Mesh(
-    new THREE.BoxGeometry(2, 2, 2),
-    new THREE.MeshStandardMaterial({ color: 0xff5533, flatShading: true }),
-  );
-  scene.add(cube);
-  camera.position.set(0, 3, 6);
-  camera.lookAt(0, 0, 0);
+  const track = getTrack('coastal');
+  const view = buildTrackView(track, scene);
+  const lights = new Lighting(scene, track.def.theme.night);
 
+  // Debug free-fly camera until karts exist (#6).
+  const cam = new FreeCam(camera, renderer.domElement);
+  const start = track.pointAt(-25, 0);
+  cam.lookFrom(new THREE.Vector3(start.x, start.y + 6, start.z), start.yaw, -0.15);
+  // Dev aid: ?cam=x,y,z,yaw,pitch
+  const camParam = new URLSearchParams(location.search).get('cam');
+  if (camParam) {
+    const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
+    cam.lookFrom(new THREE.Vector3(x, y, z), yaw, pitch);
+  }
+
+  let time = 0;
   const stepper = new FixedStepper((dt) => {
-    cube.rotation.y += dt;
-    cube.rotation.x += dt * 0.5;
+    time += dt;
+    cam.update(dt);
   });
   startLoop((elapsed) => {
     stepper.advance(elapsed);
+    view.update(time);
+    lights.focus(camera.position);
     renderer.render(scene, camera);
   });
+
   // Temporary home for the language picker until the main menu exists (#8).
   document.documentElement.lang = getLang();
   const overlay = document.createElement('div');

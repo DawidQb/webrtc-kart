@@ -1,0 +1,202 @@
+# WebRTC Kart — Product Requirements Document
+
+Status: agreed design, v1 · Date: 2026-12-13
+
+## 1. Summary
+
+**WebRTC Kart** is a browser-based arcade kart racer: an original game in the kart-racing genre (no characters, art, music, tracks or names from existing games). You play solo against AI karts or online 1v1 with a friend, with 2 AI karts in the race. Multiplayer is peer-to-peer over WebRTC. Supabase (free tier) is used **only** for signaling. The site is hosted on GitHub Pages behind a password, and the deployed game is encrypted so it cannot be opened without that password.
+
+## 2. Goals / Non-goals
+
+**Goals**
+- Fun, simple 3D arcade racing on desktop browsers.
+- Solo play (AI race, Time Trial) and online 2-player play via room code / link.
+- 2 tracks, power-ups (with an option to turn them off), generated sound and music.
+- 5 UI languages, Polish by default.
+- Zero hosting cost: GitHub Pages + Supabase free tier.
+
+**Non-goals (v1)**
+- Mobile / touch controls.
+- Local split-screen.
+- More than 2 human players.
+- Reconnecting into a race in progress.
+- Anti-cheat, accounts, leaderboards, server-side storage.
+- Catch-up mechanics (no position-weighted items, no AI rubber-banding).
+- Extra camera views (no look-behind).
+
+## 3. Tech stack
+
+| Area | Choice |
+|---|---|
+| Language / build | TypeScript + Vite |
+| Rendering | Three.js, low-poly, flat shading, all geometry procedural (no model files) |
+| Physics | Hand-written arcade kart physics (no physics engine) |
+| UI | Plain DOM overlays (no framework) |
+| Networking | Native `RTCPeerConnection` + DataChannels |
+| Signaling | `@supabase/supabase-js` Realtime **Broadcast** channels only |
+| Audio | WebAudio: synthesized SFX + built-in step sequencer for music |
+| Tests | Vitest |
+| Hosting | GitHub Pages via GitHub Actions |
+
+## 4. Access protection
+
+- Free GitHub Pages requires a **public repo**, so the source code is public. The password protects the **hosted game** (including the Supabase config inside it), not the source.
+- **The password is never committed in any form.** It is stored only as the GitHub Actions secret `SITE_PASSWORD`.
+- Build pipeline: `vite build`, then the whole bundle is packed and encrypted with **AES-GCM**, using a key derived from the password with **PBKDF2-SHA256, ~600k iterations, random salt**. Only the ciphertext + a small unlock page are deployed.
+- Unlock page (outside the encrypted bundle): very simple. It shows the title "WebRTC Kart", a password field and an unlock button ("Odblokuj" by default, or in the language previously chosen in this browser). A wrong password shakes the form and shows a short error.
+- After a successful unlock, the derived key is stored in `localStorage`, so the user does not retype the password in this browser. Decryption happens in the browser, and the decrypted game is loaded from memory (blob URLs / injected modules).
+
+## 5. Game modes
+
+Main menu: **Race vs AI**, **Multiplayer**, **Time Trial**, **Settings**, language flags, and a toggle **"Power-ups: on/off"** that applies to Race vs AI (in multiplayer the host sets it).
+
+### 5.1 Race vs AI (solo)
+- You + **3 AI karts**, 3 laps, track of your choice, AI difficulty Easy / Normal / Hard (default Normal), power-ups on/off.
+
+### 5.2 Multiplayer (online 1v1)
+- 2 humans + **2 AI karts** (simulated by the host).
+- The host clicks "Create race" and gets a short room code (e.g. `KX7P`) and a copyable link `…/#room=KX7P`. The guest opens the link (after unlocking) or types the code.
+- The host chooses the track, power-ups on/off and AI difficulty. The guest sees the settings live.
+- The results screen has **Rematch**: the host may change the track/settings first, and both players must press Rematch to start.
+
+### 5.3 Time Trial
+- Solo, no bots, no items. Best lap and best race time are saved per track in `localStorage`.
+- A **ghost**: a translucent kart replaying your best lap on that track (position/rotation samples saved locally).
+
+## 6. Race rules
+
+- **3 laps**, a 3-2-1-GO countdown, and checkpoints to validate laps (no shortcut skipping).
+- **Starting grid**: random order each race, 2-wide staggered rows behind the line.
+- **Finish**: after crossing the line, your kart switches to autopilot (AI driving) and your place is shown. Results appear when **all humans** have finished. Bots still racing are placed by their current race position.
+- MP timeout: 30 s after the first human finishes, the remaining human is marked DNF.
+- Results screen: places, names, total times, best lap.
+- **Esc**: in solo and Time Trial it pauses (Resume / Restart / Quit to menu). In MP there is no pause, only a "Leave race" overlay while the race continues.
+
+## 7. Karts & handling
+
+- All karts have **identical stats** and differ only by color and name.
+- Player: a name (max 12 chars) and one of ~8 colors, both remembered in `localStorage`. In MP, if both players pick the same color, the guest's color is changed automatically.
+- Bot names (the same in all languages): Bolek, Zenek, Grażyna, Mietek.
+- Arcade handling:
+  - Accelerate, brake/reverse, steer.
+  - **Drift** (hold while turning) builds a 2-tier mini-turbo (blue, then orange sparks) that boosts on release.
+  - Boost pads.
+  - The ramp gives airtime.
+  - Off-road surfaces slow you down.
+  - Walls bounce the kart back with a speed loss.
+  - Karts bump each other. In MP, each client applies the push only to its own kart.
+- Camera: chase cam only.
+
+## 8. Power-ups
+
+- Item boxes are placed in rows on each track. A box respawns ~3 s after being hit. A kart holds 1 item at a time.
+- **Equal random odds**, no position weighting:
+  - **Turbo**: a short speed burst.
+  - **Oil slick**: dropped behind your kart; a kart that drives over it spins out.
+  - **Homing puck**: flies to the kart directly ahead and spins it out.
+- When power-ups are off, there are no item boxes; boost pads and drift boosts remain.
+
+## 9. AI
+
+- Bots follow waypoints along the racing line with some per-bot variation, use drift and items, and avoid obstacles in a basic way.
+- 3 difficulties (Easy / Normal / Hard) change top speed, cornering precision and how quickly they use items.
+- No rubber-banding.
+
+## 10. Tracks
+
+Both tracks are spline-based roads with elevation, procedurally modeled, with a minimap shape and a racing-line waypoint set. Target lap time is ~45–60 s.
+
+1. **Coastal Circuit**: sunny, with grass, sand, sea and simple trees. Features a hairpin, an S-curve section, one ramp/jump, 2 boost pads, 2 rows of item boxes, off-road grass and barriers on the outer edges.
+2. **Neon City**: night with glowing road edges. Tighter, more technical corners and a **figure-8 layout with an overpass bridge** (the physics follows the road's height, so the bridge and the underpass work correctly). It also has boost pads and item rows.
+
+## 11. HUD
+
+- Race position (1st–4th)
+- Lap x/3
+- Race timer + lap splits
+- Item slot
+- Minimap with all karts
+- Drift-boost spark indicator on the kart
+
+## 12. Audio
+
+- **SFX** (synthesized): engine sound whose pitch follows speed, drift screech, mini-turbo, boost, item pickup and use, spin-out, wall hit, countdown beeps, finish.
+- **Music** (generated in code by a step sequencer, chiptune/synth style): a menu theme + one loop per track, ~30–60 s each, looping seamlessly. All original.
+- Settings: separate **Music** and **SFX** volume sliders + a mute toggle, saved in `localStorage`.
+
+## 13. Controls
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| Accelerate | W / ↑ | A / RT |
+| Brake / reverse | S / ↓ | B / LT |
+| Steer | A D / ← → | Left stick / D-pad |
+| Drift | Space | RB / R1 |
+| Use item | Shift / E | X / LB |
+| Pause / menu | Esc | Start |
+
+Desktop only (keyboard + Gamepad API).
+
+## 14. Internationalization
+
+- Languages: **Polski (default)**, English, Esperanto, Ido, Kiswahili. The default is always Polish (the browser's language is ignored).
+- Each language is one file (`src/i18n/<code>.ts`) with the same keys, ~60–80 strings.
+- The language picker uses **custom-drawn SVG flags** with the language name on hover:
+  - Poland
+  - United Kingdom (English)
+  - the green Esperanto star flag
+  - the official Ido flag (design to be verified while building)
+  - **Tanzania** (Swahili)
+- The picker is on the main menu and in Settings, and the choice is saved in `localStorage`.
+- In MP, each player's UI is in their own language. No text that depends on the language is sent over the network.
+- Translations are written by the developer (Claude). Ido and Swahili may read unnaturally and can be corrected later.
+
+## 15. Networking
+
+### 15.1 Signaling (Supabase, minimal)
+- Only **Realtime Broadcast** on a public channel `room:<CODE>`. No database tables, auth or edge functions.
+- Messages: `join`, `offer`, `answer`, `ice`. The channel is used only until the DataChannels open, then the client unsubscribes.
+- The host's room is valid only while the host's page is open.
+- ICE servers: public STUN (Google). An optional TURN server can be set through build config (`VITE_TURN_URL`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL`) and is not used by default.
+- Verified 2026-12-13: Broadcast between two anonymous clients works on the target project with the publishable key and default settings.
+
+### 15.2 Game traffic (WebRTC)
+- **`state` channel**: unordered, unreliable (`maxRetransmits: 0`). It carries kart state (position, rotation, velocity, drift/boost flags) at ~20–30 Hz. Each player is authoritative over their own kart. The host also sends bot states.
+- **`events` channel**: reliable, ordered. It carries the lobby settings, player info (name/color), ready/rematch, countdown start (host-timed), checkpoint/lap/finish, item pickup/use/hit, and leave.
+- Remote karts are interpolated (a ~100 ms buffer) with light extrapolation.
+- Versioned compact message format, covered by unit tests.
+- **Host authority**: race start, bots, item boxes and final results.
+
+### 15.3 Disconnects
+- Detected when the DataChannel closes or no messages arrive for ~5 s.
+- If the guest drops, the host continues and the guest's kart is removed.
+- If the host drops, the guest takes over the bots from their last known states and continues.
+- Either way, a "Friend disconnected" banner is shown and the missing player is marked DNF. There is no reconnect in v1.
+
+## 16. Deployment & configuration
+
+- A GitHub Action runs on every push to `main`: install, test, build, encrypt, deploy to Pages.
+- URL: `https://dawidqb.github.io/webrtc-kart/` (Vite `base: '/webrtc-kart/'`).
+- Repo secrets:
+  - `SITE_PASSWORD`: the access password (never in the repo).
+  - `VITE_SUPABASE_URL`: `https://xarzjxhibrumporkmdqd.supabase.co` (base URL, without `/rest/v1/`).
+  - `VITE_SUPABASE_ANON_KEY`: the project's **publishable** key (`sb_publishable_…`). The secret/service-role key must never be used.
+- Repo setting: Pages, source "GitHub Actions".
+- Local dev: values in `.env.local` (git-ignored). The dev server skips encryption.
+
+## 17. Testing
+
+- **Vitest**: kart physics (acceleration, drift tiers, wall response), checkpoint/lap counting and placement ordering, item logic, network message encoding/decoding, and the round trip of the encryption step.
+- **Dev MP mode**: two browser tabs on one machine connected through real signaling.
+- Final manual test with a friend over the internet.
+
+## 18. Acceptance criteria (v1)
+
+1. The deployed URL shows only the unlock page. The game assets are not readable without the correct password, and the password does not appear anywhere in the repo or its git history.
+2. Race vs AI on both tracks, with power-ups on and off, at all 3 difficulties, can be finished with correct places and times.
+3. Two people on different networks can connect via room code/link and complete a 3-lap race with 2 bots. Rematch and track change work.
+4. A disconnect mid-race follows §15.3.
+5. Time Trial saves best times and shows a ghost.
+6. All 5 languages can be selected with SVG flags, Polish is the default, and the choice persists.
+7. Music and SFX play, with working separate volume controls.
+8. Runs at 60 fps on a typical laptop in current Chrome, Firefox and Safari.

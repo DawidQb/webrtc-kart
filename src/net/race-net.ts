@@ -14,9 +14,22 @@ export const RACE_EVENTS = [
 ] as const;
 export type RaceEvent = Extract<GameEvent, { t: (typeof RACE_EVENTS)[number] }>;
 
+/** No message at all for this long (ms) = the friend is gone. */
+export const SILENCE_TIMEOUT = 5000;
+/**
+ * A gap this long (ms) between our own checks means *we* were frozen (busy main thread, hidden
+ * tab): the friend's messages may still be waiting in our queue, so the silence restarts.
+ */
+const SELF_STALL = 1000;
+
 /** What a RaceSession needs from the network during an online race. */
 export interface RaceNet {
   readonly role: 'host' | 'guest';
+  /**
+   * The friend is gone: the connection closed, they left, or nothing arrived for
+   * SILENCE_TIMEOUT. Sticky; there is no reconnect.
+   */
+  readonly lost: boolean;
   /** Called once by the session: our race clock (seconds since the session started). */
   bind(clock: () => number): void;
   /** Smoothed state of a remote kart at our `clock` (null until something arrived). */
@@ -36,6 +49,10 @@ export class LinkRaceNet implements RaceNet {
   private queue: RaceEvent[] = [];
   private clock: (() => number) | null = null;
   private readonly offs: (() => void)[] = [];
+  private gone = false;
+  /** Silence is measured from the later of this and the last message. */
+  private quietSince = Date.now();
+  private lastCheck = 0;
 
   constructor(
     private readonly link: GameLink,
@@ -44,7 +61,7 @@ export class LinkRaceNet implements RaceNet {
     for (const t of RACE_EVENTS) {
       this.offs.push(link.on(t, (e) => this.queue.push(e as RaceEvent)));
     }
-    link.onState((p) => {
+    const offState = link.onState((p) => {
       if (!this.clock) return;
       this.sync.observe(p.time, this.clock());
       for (const k of p.karts) {
@@ -53,10 +70,27 @@ export class LinkRaceNet implements RaceNet {
         b.push(p.time, k);
       }
     });
+    this.offs.push(offState);
+  }
+
+  get lost(): boolean {
+    if (this.gone) return true;
+    const l = this.link;
+    const now = Date.now();
+    if (this.lastCheck && now - this.lastCheck > SELF_STALL) this.quietSince = now;
+    this.lastCheck = now;
+    const silent = now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT;
+    if (l.conn.status === 'closed' || l.peerLeft || silent) {
+      this.gone = true;
+      // Close our side too, so a silent peer that comes back sees the end as well.
+      l.conn.close();
+    }
+    return this.gone;
   }
 
   bind(clock: () => number): void {
     this.clock = clock;
+    this.quietSince = Date.now();
   }
 
   sample(slot: number, clock: number): NetKart | null {

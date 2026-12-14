@@ -100,4 +100,8 @@ export const io: Messages = {
   'mp.leaveHint': 'La konkurso duras – enrete ne esas pauzo.',
   'mp.keepRacing': 'Durar konkursar',
   'mp.leaveRace': 'Livar konkurso',
+  'mp.friendLeft': 'Vua amiko deskonektis.',
+  'mp.rematch': 'Revancho',
+  'mp.atResults': 'Regardas la rezulti…',
+  'mp.waitBack': 'Vartante ke vua amiko retrovenez a la vartejo…',
 };

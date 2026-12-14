@@ -101,4 +101,8 @@ export const en: Messages = {
   'mp.leaveHint': 'The race goes on – there is no pause online.',
   'mp.keepRacing': 'Keep racing',
   'mp.leaveRace': 'Leave race',
+  'mp.friendLeft': 'Your friend disconnected.',
+  'mp.rematch': 'Rematch',
+  'mp.atResults': 'Viewing results…',
+  'mp.waitBack': 'Waiting for your friend to come back to the lobby…',
 };

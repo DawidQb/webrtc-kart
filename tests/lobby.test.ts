@@ -90,3 +90,81 @@ describe('Lobby', () => {
     expect(otherColor(7)).toBe(0);
   });
 });
+
+describe('Lobby rematch', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakePeer.all = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('works several times in a row, with a track change each time', async () => {
+    const bus = memoryBus();
+    const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
+    const hc = Connection.host(opts);
+    const hostMe = { name: 'H', color: 1 };
+    const host = new Lobby(new GameLink(hc, () => hostMe), 'host', hostMe, SETTINGS);
+    await vi.advanceTimersByTimeAsync(700);
+    const gc = Connection.join(hc.code, opts);
+    const guestMe = { name: 'G', color: 5 };
+    const guest = new Lobby(new GameLink(gc, () => guestMe), 'guest', guestMe, SETTINGS);
+    await vi.advanceTimersByTimeAsync(200);
+    const starts: string[] = [];
+    guest.onStart((s) => starts.push(s.settings.track));
+
+    const tracks = ['coastal', 'neon', 'coastal', 'neon'] as const;
+    for (let round = 0; round < tracks.length; round++) {
+      if (round > 0) {
+        // Results screen: the host comes back first and changes the track…
+        host.rematch();
+        await vi.advanceTimersByTimeAsync(5);
+        expect(host.friendHere).toBe(false);
+        host.setSettings({ track: tracks[round] });
+        expect(host.canStart).toBe(false);
+        // …the guest presses Rematch too, sees the new track, and gets ready.
+        guest.rematch();
+        await vi.advanceTimersByTimeAsync(5);
+        expect(host.friendHere).toBe(true);
+        expect(guest.friendHere).toBe(true);
+      }
+      expect(guest.settings.track).toBe(tracks[round]);
+      guest.setReady(true);
+      await vi.advanceTimersByTimeAsync(5);
+      expect(host.start()).toBe(true);
+      await vi.advanceTimersByTimeAsync(5);
+    }
+    expect(starts).toEqual([...tracks]);
+  });
+
+  it('the guest can get ready before the host is back; the host can start once back', async () => {
+    const bus = memoryBus();
+    const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
+    const hc = Connection.host(opts);
+    const host = new Lobby(
+      new GameLink(hc, () => ({ name: 'H', color: 1 })),
+      'host',
+      { name: 'H', color: 1 },
+      SETTINGS,
+    );
+    await vi.advanceTimersByTimeAsync(700);
+    const gc = Connection.join(hc.code, opts);
+    const guest = new Lobby(
+      new GameLink(gc, () => ({ name: 'G', color: 5 })),
+      'guest',
+      { name: 'G', color: 5 },
+      SETTINGS,
+    );
+    await vi.advanceTimersByTimeAsync(200);
+    guest.setReady(true);
+    await vi.advanceTimersByTimeAsync(5);
+    host.start();
+    await vi.advanceTimersByTimeAsync(5);
+    guest.rematch();
+    guest.setReady(true);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(host.canStart).toBe(false); // host still on the results screen
+    host.rematch();
+    expect(host.canStart).toBe(true);
+    expect(host.start()).toBe(true);
+  });
+});

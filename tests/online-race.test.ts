@@ -286,3 +286,154 @@ describe('onlineLineup', () => {
     expect(new Set(h.map((r) => r.color)).size).toBe(4);
   });
 });
+
+describe('disconnects', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakePeer.all = [];
+    const rnd = mulberry32(5);
+    FakeChannel.conditions = { latency: () => 30 + rnd() * 20, loss: 0.02, rnd };
+  });
+  afterEach(() => {
+    FakeChannel.conditions = null;
+    vi.useRealTimers();
+  });
+
+  const run = (host: RaceSession, guest: RaceSession, seconds: number) => {
+    for (let i = 0; i < seconds / SIM_DT; i++) tick(host, guest);
+  };
+  const banner = (s: RaceSession) =>
+    (s as unknown as { overlay: HTMLElement }).overlay.querySelector('.net-banner')?.textContent;
+  const raceToEnd = (s: RaceSession) => {
+    for (let i = 0; i < 200 / SIM_DT && s.phase !== 'results'; i++) {
+      s.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+  };
+
+  it('guest drops mid-race: the host races on, the guest is removed and marked DNF', async () => {
+    const { host, guest, links } = await onlineRace({ laps: 1 });
+    run(host, guest, 10);
+    links.gl.conn.close(); // the guest closes the tab
+    vi.advanceTimersByTime(100);
+    host.step(SIM_DT);
+    expect(host.netLost).toBe(true);
+    expect(banner(host)).toBe('Znajomy się rozłączył.');
+    const olek = host.racers[1];
+    expect(olek.gone).toBe(true);
+    // Bots keep racing on the host as before.
+    raceToEnd(host);
+    expect(host.phase).toBe('results');
+    const rows = host.results();
+    expect(rows.at(-1)).toMatchObject({ name: 'Olek', time: null });
+    expect(rows.find((r) => r.name === 'Ala')!.time).toBeGreaterThan(30);
+    // No rematch without a friend.
+    const screen = (host as unknown as { overlay: HTMLElement }).overlay;
+    expect(screen.textContent).not.toContain('Rewanż');
+  });
+
+  it('host drops mid-race: the guest takes over the bots from where they were and finishes', async () => {
+    const { host, guest, links } = await onlineRace({ laps: 2 });
+    run(host, guest, 50); // into lap 2
+    const botBefore = guest.racers.slice(2).map((r) => ({ x: r.kart.x, z: r.kart.z }));
+    links.hl.conn.close(); // the host closes the tab
+    vi.advanceTimersByTime(100);
+    guest.step(SIM_DT);
+    expect(guest.netLost).toBe(true);
+    expect(banner(guest)).toBe('Znajomy się rozłączył.');
+    expect(guest.racers[0].gone).toBe(true);
+    expect(guest.racers.slice(2).map((r) => r.setup.control)).toEqual(['ai', 'ai']);
+    // The bots continue from their last known positions (no jump) and keep driving.
+    guest.racers.slice(2).forEach((r, i) => {
+      expect(Math.hypot(r.kart.x - botBefore[i].x, r.kart.z - botBefore[i].z)).toBeLessThan(2);
+    });
+    for (let i = 0; i < 3 / SIM_DT; i++) guest.step(SIM_DT);
+    guest.racers.slice(2).forEach((r, i) => {
+      expect(Math.hypot(r.kart.x - botBefore[i].x, r.kart.z - botBefore[i].z)).toBeGreaterThan(20);
+    });
+    // The guest now decides when the race ends.
+    raceToEnd(guest);
+    expect(guest.phase).toBe('results');
+    const rows = guest.results();
+    expect(rows.at(-1)).toMatchObject({ name: 'Ala', time: null });
+    expect(rows.find((r) => r.name === 'Olek')!.time).toBeGreaterThan(30);
+    expect(rows).toHaveLength(4);
+    // Taken-over bots keep honest lap times (the lap they were in counts from its real start).
+    for (const r of guest.racers.slice(2)) {
+      if (r.progress.bestLap !== null) expect(r.progress.bestLap).toBeGreaterThan(30);
+    }
+  });
+
+  it('a silent friend (nothing for 5 s) counts as disconnected, on both sides', async () => {
+    const { host, guest, links } = await onlineRace({ laps: 2 });
+    run(host, guest, 6);
+    // The guest's game freezes completely (no states, no pings) while the host goes on.
+    for (let i = 0; i < 4.5 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(false);
+    for (let i = 0; i < 1 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(true);
+    // The host closed the connection, so the guest sees it too when it wakes up.
+    expect(links.gl.conn.status).toBe('closed');
+    guest.step(SIM_DT);
+    expect(guest.netLost).toBe(true);
+  });
+
+  it('online, time spent in a hidden tab still counts on the race clock', async () => {
+    const { host, guest } = await onlineRace({ laps: 1 });
+    run(host, guest, 5);
+    const before = guest.clock;
+    guest.frame(10); // first frame after 10 s in the background
+    expect(guest.clock - before).toBeGreaterThan(9.9);
+  });
+
+  it('a disconnect on the results screen removes Rematch and says why', async () => {
+    const rematches: string[] = [];
+    const { host, guest, links } = await onlineRace({ laps: 1 });
+    (host as unknown as { opts: { onRematch: () => void } }).opts.onRematch = () =>
+      rematches.push('host');
+    let i = 0;
+    while ((host.phase !== 'results' || guest.phase !== 'results') && i++ < 120 / SIM_DT) {
+      tick(host, guest);
+    }
+    const screen = (host as unknown as { overlay: HTMLElement }).overlay;
+    const rematch = () =>
+      [...screen.querySelectorAll<HTMLButtonElement>('.screen button')].find(
+        (b) => b.textContent === 'Rewanż',
+      );
+    expect(rematch()).toBeTruthy();
+    links.gl.conn.close();
+    vi.advanceTimersByTime(100);
+    host.step(SIM_DT);
+    expect(rematch()).toBeUndefined();
+    expect(screen.querySelector('.result-notes')!.textContent).toBe('Znajomy się rozłączył.');
+  });
+});
+
+describe('silence detection', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakePeer.all = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('does not blame the friend when *we* were frozen (messages still queued)', async () => {
+    const { host, guest, links } = await onlineRace({ laps: 1 });
+    for (let i = 0; i < 4 / SIM_DT; i++) tick(host, guest);
+    const net = (host as unknown as { net: LinkRaceNet }).net;
+    // Our tab freezes for 8 s (e.g. a long main-thread task): no checks, no message handling.
+    vi.setSystemTime(Date.now() + 8000);
+    expect(net.lost).toBe(false);
+    host.step(SIM_DT);
+    expect(host.netLost).toBe(false);
+    // Afterwards messages flow again and all is well.
+    for (let i = 0; i < 2 / SIM_DT; i++) tick(host, guest);
+    expect(host.netLost).toBe(false);
+    expect(links.hl.conn.status).toBe('connected');
+  });
+});

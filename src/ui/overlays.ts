@@ -72,8 +72,8 @@ export interface ResultRow {
 
 export function resultsOverlay(
   rows: ResultRow[],
-  /** `again` is omitted online (no restart there). */
-  actions: { again?: () => void; menu(): void },
+  /** Online there is no `again`, but `rematch` (while the friend is connected). */
+  actions: { again?: () => void; rematch?: () => void; menu(): void },
   /** Extra lines under the table (e.g. Time Trial records). */
   notes: { text: string; highlight?: boolean }[] = [],
 ) {
@@ -128,7 +128,14 @@ export function resultsOverlay(
         ...(actions.again
           ? [{ label: t('results.again'), onClick: actions.again, primary: true }]
           : []),
-        { label: t('results.menu'), onClick: actions.menu, primary: !actions.again },
+        ...(actions.rematch
+          ? [{ label: t('mp.rematch'), onClick: actions.rematch, primary: true }]
+          : []),
+        {
+          label: t('results.menu'),
+          onClick: actions.menu,
+          primary: !actions.again && !actions.rematch,
+        },
       ]),
     ),
   );

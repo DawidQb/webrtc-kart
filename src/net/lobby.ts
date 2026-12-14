@@ -26,6 +26,8 @@ export class Lobby {
   me: PlayerInfo;
   guestReady = false;
   started: LobbyStart | null = null;
+  /** The friend is in the lobby (false while they are still racing / on the results screen). */
+  friendHere = true;
   private readonly changeCbs: (() => void)[] = [];
   private readonly startCbs: ((s: LobbyStart) => void)[] = [];
   private readonly offs: (() => void)[] = [];
@@ -52,6 +54,10 @@ export class Lobby {
         this.guestReady = e.ready;
         this.changed();
       }),
+      link.on('rematch', () => {
+        this.friendHere = true;
+        this.changed();
+      }),
       link.on('start', (e) => {
         if (this.role !== 'guest' || this.started) return;
         this.begin({ settings: this.settings, seed: e.seed, slots: e.slots, delay: e.delay });
@@ -66,7 +72,17 @@ export class Lobby {
 
   /** Can the host start now? */
   get canStart(): boolean {
-    return this.role === 'host' && this.link.ready && this.guestReady && !this.started;
+    return (
+      this.role === 'host' && this.link.ready && this.guestReady && this.friendHere && !this.started
+    );
+  }
+
+  /** Back from a race's results screen to the lobby, ready for another start. */
+  rematch(): void {
+    if (!this.started) return;
+    this.started = null;
+    this.link.send({ t: 'rematch' });
+    this.changed();
   }
 
   onChange(cb: () => void): void {
@@ -114,6 +130,9 @@ export class Lobby {
 
   private begin(s: LobbyStart): void {
     this.started = s;
+    // After the race both come back via Rematch; the guest confirms again.
+    this.guestReady = false;
+    this.friendHere = false;
     this.changed();
     for (const cb of this.startCbs) cb(s);
   }

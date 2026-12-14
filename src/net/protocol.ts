@@ -6,7 +6,7 @@
  */
 import type { ItemKind } from '../game/items';
 import type { Difficulty } from '../settings';
-import type { TrackId } from '../tracks/types';
+import { TRACK_IDS, type TrackId } from '../tracks/types';
 
 export const PROTOCOL_VERSION = 1;
 
@@ -209,7 +209,7 @@ const SCHEMA: Record<EventType, Record<string, Check>> = {
   player: { name: isStr(24), color },
   settings: {
     settings: obj({
-      track: oneOf('coastal', 'neon'),
+      track: oneOf(...TRACK_IDS),
       powerUps: isBool,
       difficulty: oneOf('easy', 'normal', 'hard'),
       laps: isInt(1, 9),

@@ -408,6 +408,20 @@ table.results tr.me td {
 .track-card.neon {
   background: linear-gradient(160deg, #1a1040, #3a0f5e 55%, #00e5ff 56%, #ff2fd0);
 }
+.track-card.zywiec {
+  /* Golden-hour sky, blue Beskid ridges, autumn forest, the lake. */
+  background: linear-gradient(
+    170deg,
+    #f6c983 0%,
+    #f0a35e 34%,
+    #7d8aa3 35%,
+    #55657f 50%,
+    #c0652a 51%,
+    #8e3f1c 64%,
+    #3d7c95 65%,
+    #2a5d78 100%
+  );
+}
 .track-card.active {
   border-color: #ff5533;
 }

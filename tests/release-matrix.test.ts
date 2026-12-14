@@ -11,7 +11,7 @@ import { SIM_DT } from '../src/game/loop';
 import { RaceSession } from '../src/game/session';
 import type { RenderContext } from '../src/game/renderer';
 import type { Difficulty } from '../src/settings';
-import type { TrackId } from '../src/tracks/types';
+import { TRACK_IDS, type TrackId } from '../src/tracks/types';
 import { mulberry32 } from '../src/util/rng';
 
 const fakeRender = (): RenderContext => ({
@@ -21,7 +21,7 @@ const fakeRender = (): RenderContext => ({
   dispose() {},
 });
 
-const TRACKS: TrackId[] = ['coastal', 'neon'];
+const TRACKS: TrackId[] = [...TRACK_IDS];
 const DIFFICULTIES: Difficulty[] = ['easy', 'normal', 'hard'];
 
 describe('release matrix: race vs AI', () => {

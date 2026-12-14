@@ -1,7 +1,7 @@
 import { onLangChange, t, type MessageKey } from '../i18n';
 import { KART_COLORS } from '../game/kart-view';
 import { TRACK_DEFS } from '../tracks';
-import type { TrackId } from '../tracks/types';
+import { TRACK_IDS, type TrackId } from '../tracks/types';
 import {
   cleanName,
   DIFFICULTIES,
@@ -32,7 +32,7 @@ export interface MenuCallbacks {
   net?: NetApi;
 }
 
-const TRACKS: TrackId[] = ['coastal', 'neon'];
+const TRACKS = TRACK_IDS;
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Main menu, race setup and settings, rendered into one overlay. Re-renders on language change. */

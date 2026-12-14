@@ -44,6 +44,7 @@ export const io: Messages = {
   'difficulty.hard': 'Desfacila',
   'track.coastal': 'Marbordala cirkuito',
   'track.neon': 'Neona Urbo',
+  'track.zywiec': 'Żywiec',
   'settings.language': 'Linguo',
   'settings.music': 'Muziko',
   'settings.sfx': 'Son-efekti',

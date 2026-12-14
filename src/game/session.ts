@@ -195,7 +195,7 @@ export class RaceSession {
     this.sound = opts.audio ? new RaceAudio(opts.audio) : null;
     this.laps = opts.laps ?? LAPS;
     this.trackView = buildTrackView(this.track, rc.scene);
-    this.lights = new Lighting(rc.scene, this.track.def.theme.night);
+    this.lights = new Lighting(rc.scene, this.track.def.theme);
     this.chase = new ChaseCam(rc.camera, undefined, undefined, (pos) => this.constrainCamera(pos));
     this.stepper = new FixedStepper((dt) => this.step(dt));
     this.hud = new Hud(this.track);

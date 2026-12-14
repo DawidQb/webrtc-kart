@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TrackTheme } from '../tracks/types';
 
 /** Sun + sky light. The sun's shadow box follows a focus point to keep shadows sharp. */
 export class Lighting {
@@ -6,12 +7,18 @@ export class Lighting {
   readonly hemi: THREE.HemisphereLight;
   private readonly offset = new THREE.Vector3(60, 100, 40);
 
-  constructor(scene: THREE.Scene, night = false) {
+  constructor(scene: THREE.Scene, theme: Pick<TrackTheme, 'night' | 'light'> = { night: false }) {
+    const { night, light } = theme;
     // At night: a cool moon plus a warm-pink "city glow" from below, bright enough to read karts.
-    this.hemi = night
-      ? new THREE.HemisphereLight(0x7a88d6, 0x6a3a7a, 1.5)
-      : new THREE.HemisphereLight(0xddeeff, 0x445533, 1.3);
-    this.sun = new THREE.DirectionalLight(night ? 0xaab8ff : 0xfff3e0, night ? 1.3 : 2.2);
+    this.hemi = light
+      ? new THREE.HemisphereLight(light.sky, light.ground, 1.3)
+      : night
+        ? new THREE.HemisphereLight(0x7a88d6, 0x6a3a7a, 1.5)
+        : new THREE.HemisphereLight(0xddeeff, 0x445533, 1.3);
+    this.sun = light
+      ? new THREE.DirectionalLight(light.sun, light.intensity)
+      : new THREE.DirectionalLight(night ? 0xaab8ff : 0xfff3e0, night ? 1.3 : 2.2);
+    if (light) this.offset.set(...light.dir).setLength(this.offset.length());
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const c = this.sun.shadow.camera;

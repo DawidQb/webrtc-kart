@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Kit } from './kit';
 import type { Track } from './track';
 import { color, edgeAt, ribbon, runsWhere, type Edge } from './track-mesh';
@@ -13,21 +14,15 @@ import {
   oldCastle,
   townHall,
 } from './zywiec-landmarks';
-import {
-  buildTerrain,
-  LAKE,
-  LAKE_Y,
-  lakeE,
-  TERRAIN,
-  VALLEY_Y,
-  type Terrain,
-} from './zywiec-terrain';
+import { buildMountains } from './zywiec-mountains';
+import { buildTown } from './zywiec-town';
+import { buildTerrain, LAKE, LAKE_Y, lakeE, VALLEY_Y, type Terrain } from './zywiec-terrain';
 
 type Disposable = { dispose(): void };
 
 /**
- * Żywiec: the basin's ground, Lake Żywiec, the dam's concrete walls, and simple placeholders
- * for the town, trees and mountains (dressed in later issues).
+ * Żywiec: the basin's ground, Lake Żywiec and the dam, the landmarks and the town round them,
+ * the autumn forest, and the Beskid mountains all round.
  */
 export function buildZywiecScenery(
   t: Track,
@@ -115,97 +110,20 @@ export function buildZywiecScenery(
     }
   }
 
-  add(buildLandmarks(terrain).mesh);
+  const landmarks = buildLandmarks(terrain);
+  add(landmarks.mesh);
+  const town = buildTown(t, terrain, { avoid: landmarks.kit.footprints.map((f) => f.box) });
+  add(town.mesh);
 
-  // Placeholder town: blocks round the Rynek (the town is dressed in #44).
-  const blocks: [number, number, number, number, number, number][] = [
-    // x, z, width, depth, height, colour
-    [-60, -62, 26, 14, 10, 0xf1dfb8],
-    [66, -20, 14, 30, 10, 0xd7b98e],
-    [66, 22, 14, 28, 11, 0xf0e2c4],
-    [-70, 10, 14, 34, 10, 0xe2c7a8],
-  ];
-  for (const [x, z, w, d, hgt, c] of blocks) {
-    const y = terrain.heightAt(x, z);
-    const m = add(
-      new THREE.Mesh(
-        new THREE.BoxGeometry(w, hgt, d),
-        new THREE.MeshStandardMaterial({ color: c, flatShading: true }),
-      ),
-    );
-    m.position.set(x, y + hgt / 2 - 0.3, z);
-    m.castShadow = m.receiveShadow = true;
-    const roof = add(
-      new THREE.Mesh(
-        new THREE.ConeGeometry(Math.hypot(w, d) / 2, 5, 4),
-        new THREE.MeshStandardMaterial({ color: 0xa8432c, flatShading: true }),
-      ),
-    );
-    roof.position.set(x, y + hgt + 2.2, z);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(w / Math.hypot(w, d), 1, d / Math.hypot(w, d));
-    roof.castShadow = true;
-  }
-
-  // Placeholder trees: spruce and autumn beech on the slopes, clear of the road and the lake.
-  const spruce: THREE.Matrix4[] = [];
-  const beech: THREE.Matrix4[] = [];
-  const q = new THREE.Quaternion();
-  let guard = 0;
-  while (spruce.length + beech.length < 260 && guard++ < 20000) {
-    const x = TERRAIN.minX + 200 + rnd() * (TERRAIN.size - 400);
-    const z = TERRAIN.minZ + 200 + rnd() * (TERRAIN.size - 400);
-    const y = terrain.heightAt(x, z);
-    if (y < LAKE_Y + 0.6 && Math.abs(z + 227) > 30) continue; // not in the lake
-    const c = t.pointAt(t.project(x, y, z).s, 0);
-    if (Math.hypot(x - c.x, z - c.z) < wall + 6) continue;
-    if (Math.hypot(x, z) < 75) continue; // keep the Rynek open
-    const sc = 0.8 + rnd() * 0.7;
-    const m = new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y - 0.2, z),
-      q.setFromEuler(new THREE.Euler(0, rnd() * Math.PI * 2, 0)),
-      new THREE.Vector3(sc, sc, sc),
-    );
-    (rnd() < 0.45 ? spruce : beech).push(m);
-  }
-  const forest = (geo: THREE.BufferGeometry, hex: number, list: THREE.Matrix4[]) => {
-    const im = new THREE.InstancedMesh(
-      geo,
-      new THREE.MeshStandardMaterial({ color: hex, flatShading: true }),
-      list.length,
-    );
-    list.forEach((m, k) => im.setMatrixAt(k, m));
-    im.castShadow = true;
-    add(im);
-  };
-  forest(new THREE.ConeGeometry(2.2, 9, 6).translate(0, 5, 0), 0x2f4a2c, spruce);
-  forest(new THREE.IcosahedronGeometry(2.8, 0).translate(0, 4.5, 0), 0xc9682a, beech);
-  forest(new THREE.CylinderGeometry(0.25, 0.35, 2, 5).translate(0, 1, 0), 0x5d4030, [
-    ...spruce,
-    ...beech,
-  ]);
-
-  // Placeholder mountains: hazy ridges all round, beyond the basin.
-  const ridges = new THREE.InstancedMesh(
-    new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0),
-    new THREE.MeshStandardMaterial({ color: 0x6d7b93, flatShading: true }),
-    16,
+  // The forest: spruce, beech and larch in autumn colours, on the slopes round the basin.
+  const taken = [...landmarks.kit.footprints, ...town.kit.footprints].map((f) =>
+    f.box.clone().expandByScalar(2),
   );
-  for (let k = 0; k < 16; k++) {
-    const a = (k / 16) * Math.PI * 2 + rnd() * 0.2;
-    const r = 760 + rnd() * 120;
-    const h = 120 + rnd() * 110;
-    const w = 170 + rnd() * 90;
-    ridges.setMatrixAt(
-      k,
-      new THREE.Matrix4().compose(
-        new THREE.Vector3(40 + Math.cos(a) * r, 20, -90 + Math.sin(a) * r),
-        new THREE.Quaternion(),
-        new THREE.Vector3(w, h, w),
-      ),
-    );
-  }
-  add(ridges);
+  for (const m of buildForest(t, terrain, rnd, taken)) add(m);
+
+  // The Beskid panorama: hazy mountain rings and mist beyond the basin.
+  const mountains = buildMountains();
+  for (const m of mountains.children as THREE.Mesh[]) add(m);
 
   return { update() {} };
 }
@@ -261,6 +179,130 @@ export function buildLandmarks(terrain: Terrain): { mesh: THREE.Mesh; kit: Kit }
     new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }),
   );
   return { mesh, kit: k };
+}
+
+/** Trees closer than this (m) to the road cast shadows. */
+const NEAR_TREES = 150;
+
+/** Species of the forest: instanced meshes (near and far), coloured per tree. */
+const SPECIES = {
+  spruce: { share: 0.5, colours: [0x2c4a2e, 0x2f5233, 0x263f2a, 0x34563a] },
+  beech: { share: 0.32, colours: [0xc9682a, 0xb5482a, 0xd98a2f, 0xa8562a, 0xc77a3a] },
+  larch: { share: 0.18, colours: [0xd9a63c, 0xc8922f, 0xe0b550] },
+} as const;
+
+function spruceGeometry(): THREE.BufferGeometry {
+  // Two stacked cones: a layered spruce.
+  const lower = new THREE.ConeGeometry(2.4, 6, 7).translate(0, 4.2, 0);
+  const upper = new THREE.ConeGeometry(1.7, 5, 7).translate(0, 7.6, 0);
+  const trunk = new THREE.CylinderGeometry(0.25, 0.35, 1.6, 5).translate(0, 0.8, 0);
+  return mergeGeometries([lower, upper, trunk].map((g) => g.toNonIndexed()))!;
+}
+
+/**
+ * Trees in patches on the slopes and in the castle park, clear of the road, the lake, the
+ * buildings and the Rynek. Denser on the hills, thinning out into the fog.
+ */
+export function buildForest(
+  t: Track,
+  terrain: Terrain,
+  rnd: () => number,
+  taken: THREE.Box3[],
+  count = 1500,
+): THREE.InstancedMesh[] {
+  const wall = t.wallOffset;
+  type Tree = { m: THREE.Matrix4; c: number; near: boolean };
+  const lists: Record<keyof typeof SPECIES, Tree[]> = { spruce: [], beech: [], larch: [] };
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const patch = (x: number, z: number) =>
+    Math.sin(x * 0.013 + 1.7) * Math.sin(z * 0.011 - 0.4) + Math.sin((x - z) * 0.007) * 0.6;
+  const inPark = (x: number, z: number) => x > 5 && x < 80 && z > 75 && z < 150;
+  let guard = 0;
+  let total = 0;
+  while (total < count && guard++ < 60000) {
+    const park = rnd() < 0.03;
+    const r = park ? 0 : 90 + rnd() * 640;
+    const a = rnd() * Math.PI * 2;
+    const x = park ? 8 + rnd() * 70 : 40 + Math.cos(a) * r;
+    const z = park ? 78 + rnd() * 70 : -90 + Math.sin(a) * r;
+    const y = terrain.heightAt(x, z);
+    if (lakeE(x, z) < 1.08 || y < VALLEY_Y + 1) continue; // not in the lake or the river
+    if (!park && !inPark(x, z)) {
+      // Patches: dense on the hills, scattered on the valley floor.
+      const hill = Math.min(1, Math.max(0, (y - 3) / 20));
+      if (patch(x, z) + hill * 1.2 < 0.2 + rnd() * 0.6) continue;
+    }
+    if (Math.hypot(x, z) < 70) continue; // keep the Rynek open
+    const c = t.pointAt(t.project(x, y, z).s, 0);
+    const toRoad = Math.hypot(x - c.x, z - c.z);
+    if (toRoad < wall + 5) continue;
+    if (taken.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z)) continue;
+    const roll = rnd();
+    const kind: keyof typeof SPECIES = park
+      ? 'beech'
+      : roll < SPECIES.spruce.share + Math.min(0.25, Math.max(0, (y - 15) / 80))
+        ? 'spruce'
+        : roll < 0.84
+          ? 'beech'
+          : 'larch';
+    const sc = 0.75 + rnd() * 0.65;
+    const m = new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y - 0.25, z),
+      q.setFromEuler(e.set(0, rnd() * Math.PI * 2, 0)),
+      new THREE.Vector3(sc, sc * (0.9 + rnd() * 0.3), sc),
+    );
+    const colours = SPECIES[kind].colours;
+    lists[kind].push({
+      m,
+      c: colours[Math.floor(rnd() * colours.length)],
+      near: toRoad < NEAR_TREES,
+    });
+    total++;
+  }
+  const beechGeo = mergeGeometries(
+    [
+      new THREE.IcosahedronGeometry(2.8, 0).translate(0, 4.6, 0),
+      new THREE.IcosahedronGeometry(1.9, 0).translate(0.9, 6.4, 0.4),
+      new THREE.CylinderGeometry(0.25, 0.35, 2.6, 5).translate(0, 1.3, 0),
+    ].map((g) => g.toNonIndexed()),
+  )!;
+  const larchGeo = mergeGeometries(
+    [
+      new THREE.ConeGeometry(1.6, 9, 6).translate(0, 5.6, 0),
+      new THREE.CylinderGeometry(0.2, 0.3, 1.4, 5).translate(0, 0.7, 0),
+    ].map((g) => g.toNonIndexed()),
+  )!;
+  const geos = { spruce: spruceGeometry(), beech: beechGeo, larch: larchGeo };
+  // Far away (a few pixels tall, in the haze) a tree is one simple shape.
+  const farGeos = {
+    spruce: new THREE.ConeGeometry(2.3, 10, 5).translate(0, 5, 0),
+    beech: new THREE.IcosahedronGeometry(3, 0).translate(0, 4.8, 0),
+    larch: new THREE.ConeGeometry(1.6, 9, 4).translate(0, 5, 0),
+  };
+  const out: THREE.InstancedMesh[] = [];
+  const col = new THREE.Color();
+  for (const kind of Object.keys(lists) as (keyof typeof SPECIES)[]) {
+    // Trees near the road cast shadows; far ones (outside the shadow box anyway) don't, so
+    // the shadow pass skips them.
+    for (const near of [true, false]) {
+      const list = lists[kind].filter((tr) => tr.near === near);
+      const im = new THREE.InstancedMesh(
+        near ? geos[kind] : farGeos[kind],
+        new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }),
+        Math.max(1, list.length),
+      );
+      im.count = list.length;
+      list.forEach(({ m, c }, i) => {
+        im.setMatrixAt(i, m);
+        im.setColorAt(i, col.setHex(c));
+      });
+      im.name = near ? kind : `${kind}-far`;
+      im.castShadow = near;
+      out.push(im);
+    }
+  }
+  return out;
 }
 
 function flatSide(): THREE.MeshStandardMaterial {

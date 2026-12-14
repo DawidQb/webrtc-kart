@@ -8,6 +8,17 @@ async function connect(context: import('@playwright/test').BrowserContext) {
   const guest = await context.newPage();
   const errors: string[] = [];
   for (const p of [host, guest]) p.on('pageerror', (e) => errors.push(e.message));
+  // Network diagnostics from both tabs, printed in the test output (CI log).
+  const t0 = Date.now();
+  for (const [name, p] of [
+    ['host', host],
+    ['guest', guest],
+  ] as const) {
+    p.on('console', (m) => {
+      if (m.text().startsWith('net:') || m.text().startsWith('diag:'))
+        console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s ${name}] ${m.text()}`);
+    });
+  }
   await host.goto('./?signal=local&nobackdrop=1');
   await host.getByRole('button', { name: 'Gra wieloosobowa' }).click();
   await host.getByRole('button', { name: 'Utwórz wyścig' }).click();

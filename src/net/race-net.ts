@@ -85,12 +85,21 @@ export class LinkRaceNet implements RaceNet {
     if (this.gone) return true;
     const l = this.link;
     const now = Date.now();
-    if (this.lastCheck && now - this.lastCheck > SELF_STALL) this.quietSince = now;
+    if (this.lastCheck && now - this.lastCheck > SELF_STALL) {
+      console.warn(`net: this page stalled for ${now - this.lastCheck} ms`);
+      this.quietSince = now;
+    }
     this.lastCheck = now;
     const silent = this.racing
       ? now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT
       : now - this.quietSince > STARTUP_GRACE;
     if (l.conn.status === 'closed' || l.peerLeft || silent) {
+      // Why the friend is considered gone, for anyone debugging a dropped race.
+      console.warn(
+        `net: friend lost (connection ${l.conn.status}, left ${l.peerLeft}, silent ${silent}, ` +
+          `racing ${this.racing}, last heard ${now - l.lastHeard} ms ago, ` +
+          `quiet window ${now - this.quietSince} ms)`,
+      );
       this.gone = true;
       // Close our side too, so a silent peer that comes back sees the end as well.
       l.conn.close();

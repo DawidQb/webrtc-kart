@@ -30,7 +30,15 @@ export default defineConfig({
     },
     // Other engines (`npm run e2e:browsers`, a separate CI job).
     ...(['firefox', 'webkit'] as const).flatMap((engine) => {
-      const device = devices[engine === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'];
+      const device = {
+        ...devices[engine === 'firefox' ? 'Desktop Firefox' : 'Desktop Safari'],
+        // On CI these run headed on a virtual display (xvfb-run): headless Firefox on Linux
+        // has no WebGL without a GPU.
+        headless: !process.env.HEADED,
+        ...(engine === 'firefox'
+          ? { launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } }
+          : {}),
+      };
       return [
         {
           name: engine,

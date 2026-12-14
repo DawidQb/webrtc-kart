@@ -1,12 +1,15 @@
 import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
-export type SongId = 'menu' | 'coastal' | 'neon';
+export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec';
 
 /** The race song for a track (a track without its own song borrows Coastal's). */
 export function trackSong(id: TrackId): SongId {
-  return id === 'coastal' || id === 'neon' ? id : 'coastal';
+  return id === 'coastal' || id === 'neon' || id === 'zywiec' ? id : 'coastal';
 }
+
+/** How the lead sounds: a plain square, or a bright, nasal fiddle with vibrato. */
+export type LeadVoice = 'square' | 'fiddle';
 export type Instrument = 'bass' | 'lead' | 'arp' | 'kick' | 'snare' | 'hat';
 
 export interface NoteEvent {
@@ -25,6 +28,7 @@ export interface Song {
   steps: number;
   /** Events starting at each step. */
   events: NoteEvent[][];
+  leadVoice: LeadVoice;
 }
 
 export const STEPS_PER_BAR = 16;
@@ -49,13 +53,18 @@ interface SongSpec {
   scale: number[];
   /** One chord per bar; the length sets the song length. */
   chords: Chord[];
-  /** Bass rhythm for one bar: 'r' root, 'f' fifth, 'o' octave, '.' rest. */
+  /** Bass rhythm for one bar: 'r' root, 'f' fifth, 'o' octave, '-' hold, '.' rest. */
   bass: string;
   drums: { kick: string; snare: string; hat: string; fill: string };
   arp: boolean;
   leadOctave: number;
-  /** Lead notes per bar (density). */
+  /** Lead notes per bar (density), for a generated lead. */
   leadDensity: number;
+  /** A written lead instead: one bar per chord, as notes like `F#5:2` (16ths) or `r:4`. */
+  melody?: string[];
+  /** Chord stabs (all three chord tones) on the steps marked 'x', e.g. the off-beats. */
+  comp?: string;
+  leadVoice?: LeadVoice;
 }
 
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
@@ -63,6 +72,26 @@ const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 /** Note names for chord roots in authoring: C4 = 60. */
 const N = { C: 48, D: 50, E: 52, F: 53, G: 55, A: 57, B: 59 } as const;
+
+const PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+/** One bar of a written melody: `A5:2 F#5:2 r:4 …` (note, then length in 16ths) → notes. */
+export function parseBar(bar: string): { at: number; midi: number | null; len: number }[] {
+  const out: { at: number; midi: number | null; len: number }[] = [];
+  let at = 0;
+  for (const tok of bar.trim().split(/\s+/)) {
+    const m = /^(?:(r)|([A-G])([#b]?)(\d)):(\d+)$/.exec(tok);
+    if (!m) throw new Error(`bad note "${tok}"`);
+    const len = Number(m[5]);
+    const midi = m[1]
+      ? null
+      : 12 * (Number(m[4]) + 1) + PITCH[m[2]] + (m[3] === '#' ? 1 : m[3] === 'b' ? -1 : 0);
+    out.push({ at, midi, len });
+    at += len;
+  }
+  if (at !== STEPS_PER_BAR) throw new Error(`bar "${bar}" is ${at} steps long`);
+  return out;
+}
 
 function chordTones([root, q]: Chord): number[] {
   return [root, root + (q === 'maj' ? 4 : 3), root + 7];
@@ -117,6 +146,8 @@ function makeMotif(
 function build(spec: SongSpec): Song {
   const rnd = mulberry32(spec.seed);
   const bars = spec.chords.length;
+  if (spec.melody && spec.melody.length !== bars)
+    throw new Error(`${spec.id}: ${spec.melody.length} melody bars for ${bars} chords`);
   const steps = bars * STEPS_PER_BAR;
   const events: NoteEvent[][] = Array.from({ length: steps }, () => []);
   const push = (step: number, e: NoteEvent) => events[step % steps].push(e);
@@ -139,7 +170,8 @@ function build(spec: SongSpec): Song {
     // Bass.
     for (let s = 0; s < 16; s++) {
       const c = spec.bass[s];
-      if (!c || c === '.') continue;
+      // '.' is a rest; '-' holds the note before it (counted into that note's length).
+      if (!c || c === '.' || c === '-') continue;
       const m = c === 'r' ? tones[0] - 12 : c === 'f' ? tones[2] - 12 : tones[0];
       let len = 1;
       while (s + len < 16 && spec.bass[s + len] === '-') len++;
@@ -159,8 +191,29 @@ function build(spec: SongSpec): Song {
       }
     }
 
-    // Lead: phrase from the motif; the first bar of each 4 rests on intros of the loop.
-    const motif = bar < bars / 2 ? motifA : motifB;
+    // Chord stabs, voiced round middle C.
+    if (spec.comp) {
+      for (let s = 0; s < 16; s++) {
+        if (spec.comp[s] !== 'x') continue;
+        for (const tone of tones) {
+          push(base + s, { inst: 'arp', midi: tone + 12, len: 2, vel: s % 4 === 2 ? 0.9 : 0.6 });
+        }
+      }
+    }
+
+    // Lead: a written melody, or a phrase from the motif.
+    if (spec.melody) {
+      for (const n of parseBar(spec.melody[bar])) {
+        if (n.midi === null) continue;
+        push(base + n.at, {
+          inst: 'lead',
+          midi: n.midi,
+          len: n.len,
+          vel: n.at % 4 === 0 ? 0.9 : 0.75,
+        });
+      }
+    }
+    const motif = spec.melody ? [] : bar < bars / 2 ? motifA : motifB;
     const phraseBar = bar % 2;
     const chordNotes = spread(
       tones.map((t) => t % 12),
@@ -187,7 +240,7 @@ function build(spec: SongSpec): Song {
       }
     }
   }
-  return { id: spec.id, bpm: spec.bpm, steps, events };
+  return { id: spec.id, bpm: spec.bpm, steps, events, leadVoice: spec.leadVoice ?? 'square' };
 }
 
 const C = (n: keyof typeof N, q: 'maj' | 'min' = 'maj'): Chord => [N[n], q];
@@ -316,5 +369,61 @@ export const SONGS: Record<SongId, Song> = {
     arp: true,
     leadOctave: 5,
     leadDensity: 5,
+  }),
+  // Highland-folk dance for Żywiec: 144 bpm, 24 bars (40 s), in D with the raised 4th (G♯,
+  // Lydian) of Beskid highland fiddling. Bass on the beats, chords on the off-beats; the
+  // fiddle plays a written tune (A, B, then A again, its last bar leading back to the top).
+  zywiec: build({
+    id: 'zywiec',
+    bpm: 144,
+    seed: 41,
+    key: 2,
+    scale: [0, 2, 4, 6, 7, 9, 11],
+    chords: [
+      ...[C('D'), C('E'), C('D'), C('A'), C('D'), C('E'), C('A'), C('D')],
+      ...[C('B', 'min'), C('E'), C('A'), C('D'), C('B', 'min'), C('E'), C('A'), C('A')],
+      ...[C('D'), C('E'), C('D'), C('A'), C('D'), C('E'), C('A'), C('D')],
+    ],
+    melody: [
+      // A
+      'A5:2 F#5:2 A5:2 F#5:2 D6:4 A5:4',
+      'G#5:2 B5:2 G#5:2 E5:2 G#5:1 A5:1 G#5:2 F#5:4',
+      'F#5:2 A5:2 D6:2 C#6:2 B5:2 A5:2 G#5:2 A5:2',
+      'E5:4 C#5:2 E5:2 A5:6 r:2',
+      'A5:2 F#5:2 A5:2 F#5:2 D6:2 E6:2 D6:4',
+      'B5:2 G#5:2 E5:2 G#5:2 B5:2 C#6:2 B5:2 G#5:2',
+      'A5:2 G#5:2 F#5:2 E5:2 C#5:2 E5:2 G#5:2 B5:2',
+      'A5:2 F#5:2 E5:2 F#5:2 D5:6 r:2',
+      // B
+      'F#5:2 F#5:2 B5:4 A5:2 G#5:2 F#5:4',
+      'E5:2 G#5:2 B5:2 E6:2 D6:2 B5:2 G#5:4',
+      'A5:2 C#6:2 E6:4 C#6:2 A5:2 E5:4',
+      'F#5:2 G#5:2 A5:2 B5:2 A5:2 G#5:2 F#5:4',
+      'D6:2 C#6:2 B5:2 F#5:2 D6:2 C#6:2 B5:4',
+      'G#5:1 A5:1 G#5:2 E5:2 G#5:2 B5:4 G#5:4',
+      'C#6:2 B5:2 A5:2 G#5:2 A5:4 E5:4',
+      'A5:2 B5:2 C#6:2 E6:2 A5:8',
+      // A again, with a new ending
+      'A5:2 F#5:2 A5:2 F#5:2 D6:4 A5:4',
+      'G#5:2 B5:2 G#5:2 E5:2 G#5:1 A5:1 G#5:2 F#5:4',
+      'F#5:2 A5:2 D6:2 C#6:2 B5:2 A5:2 G#5:2 A5:2',
+      'E5:2 A5:2 C#6:2 E6:2 C#6:4 A5:4',
+      'D6:2 A5:2 F#5:2 A5:2 D6:2 E6:2 F#6:4',
+      'E6:2 D6:2 B5:2 G#5:2 E5:2 G#5:2 B5:4',
+      'A5:2 G#5:2 A5:2 B5:2 C#6:2 B5:2 A5:2 G#5:2',
+      'F#5:4 D5:4 D5:2 F#5:2 A5:2 G#5:2',
+    ],
+    bass: 'r-..f-..r-..f-..',
+    comp: '..x...x...x...x.',
+    drums: {
+      kick: 'x...o...x...o...',
+      snare: '....o.......o...',
+      hat: '..o...o...o...o.',
+      fill: '....o.......x.xx',
+    },
+    arp: false,
+    leadOctave: 5,
+    leadDensity: 0,
+    leadVoice: 'fiddle',
   }),
 };

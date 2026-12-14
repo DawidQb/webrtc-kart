@@ -8,6 +8,24 @@ export const CROSSFADE = 1.2;
 
 const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
+/** Fiddle vibrato rate (Hz) and depth (semitones), and how long a note sounds before it starts. */
+export const VIBRATO = { rate: 5.5, depth: 0.2, delay: 0.14 };
+
+/**
+ * Vibrato as a wobble of the note's frequency, scheduled as ramps (no extra oscillator per
+ * note). Short notes stay straight; held ones swell into it.
+ */
+export function fiddleVibrato(f: AudioParam, hz: number, t: number, dur: number): void {
+  if (dur <= VIBRATO.delay + 0.1) return;
+  const half = 0.5 / VIBRATO.rate;
+  const ratio = 2 ** (VIBRATO.depth / 12);
+  f.setValueAtTime(hz, t + VIBRATO.delay);
+  let k = 0;
+  for (let at = t + VIBRATO.delay + half / 2; at < t + dur; at += half, k++) {
+    f.linearRampToValueAtTime(k % 2 === 0 ? hz * ratio : hz / ratio, at);
+  }
+}
+
 /** One song playing into its own gain node; steps are placed on absolute times, so loops are gapless. */
 class Playback {
   readonly out: GainNode;
@@ -49,7 +67,14 @@ class Playback {
       g.gain.setValueAtTime(peak, t + Math.max(attack, dur - 0.03));
       g.gain.linearRampToValueAtTime(0, t + dur);
     };
-    const osc = (type: OscillatorType, hz: number, peak: number, dur: number, cutoff?: number) => {
+    const osc = (
+      type: OscillatorType,
+      hz: number,
+      peak: number,
+      dur: number,
+      cutoff?: number,
+      q?: number,
+    ) => {
       const o = c.createOscillator();
       o.type = type;
       o.frequency.setValueAtTime(hz, t);
@@ -59,6 +84,7 @@ class Playback {
         const f = c.createBiquadFilter();
         f.type = 'lowpass';
         f.frequency.value = cutoff;
+        if (q) f.Q.value = q;
         o.connect(f).connect(g);
       } else o.connect(g);
       g.connect(this.out);
@@ -89,6 +115,13 @@ class Playback {
         osc('triangle', midiHz(e.midi), 0.2 * e.vel, len * 0.9);
         break;
       case 'lead': {
+        if (this.song.leadVoice === 'fiddle') {
+          // Fiddle: a bright sawtooth with a resonant (nasal) edge, bowed in with a softer
+          // attack, and a real vibrato on held notes.
+          const o = osc('sawtooth', midiHz(e.midi), 0.085 * e.vel, len * 0.92, 2600, 7);
+          fiddleVibrato(o.frequency, midiHz(e.midi), t, len * 0.92);
+          break;
+        }
         const o = osc('square', midiHz(e.midi), 0.075 * e.vel, len * 0.95, 3200);
         // A touch of vibrato on long notes.
         if (len > 0.25) o.frequency.linearRampToValueAtTime(midiHz(e.midi + 0.15), t + len);

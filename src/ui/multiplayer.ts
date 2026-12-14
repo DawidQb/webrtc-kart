@@ -39,6 +39,8 @@ export class MultiplayerPanel {
   link: GameLink | null = null;
   lobby: Lobby | null = null;
   private rtt: number | null = null;
+  /** The ping line in the latest render (null if it has none). */
+  private pingEl: HTMLElement | null = null;
   private copied = false;
   private codeError = false;
   private ping: ReturnType<typeof setInterval> | null = null;
@@ -72,7 +74,10 @@ export class MultiplayerPanel {
     link.on('ping', (e) => link.send({ t: 'pong', at: e.at }));
     link.on('pong', (e) => {
       this.rtt = Math.round(performance.now() - e.at);
-      this.rerender();
+      // Update the shown ping in place. Re-rendering every second would swallow clicks that
+      // span a re-render (pressed on the old button, released on its replacement).
+      if (this.pingEl) this.pingEl.textContent = t('mp.ping', { ms: this.rtt });
+      else this.rerender();
     });
     this.offStatus = link.onChange(() => {
       if (link.ready && !this.ping) {
@@ -84,6 +89,11 @@ export class MultiplayerPanel {
       this.rerender();
     });
     this.rerender();
+  }
+
+  private pingLine(rtt: number): HTMLElement {
+    this.pingEl = h('p', { class: 'mp-ping' }, t('mp.ping', { ms: rtt }));
+    return this.pingEl;
   }
 
   private stopPing(): void {
@@ -104,6 +114,7 @@ export class MultiplayerPanel {
   }
 
   render(button: ButtonFn): HTMLElement {
+    this.pingEl = null;
     const c = this.conn;
     if (c && c.status === 'connected' && this.link?.ready && this.lobby) {
       return this.lobbyView(this.lobby, button);
@@ -160,9 +171,7 @@ export class MultiplayerPanel {
       body.push(
         h('p', { class: `mp-status ${remote ? 'connected' : c.status}`, role: 'status' }, status),
       );
-      if (remote && this.rtt !== null) {
-        body.push(h('p', { class: 'mp-ping' }, t('mp.ping', { ms: this.rtt })));
-      }
+      if (remote && this.rtt !== null) body.push(this.pingLine(this.rtt));
       body.push(
         h(
           'div',
@@ -309,7 +318,7 @@ export class MultiplayerPanel {
         diff,
         power,
         hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : '',
-        this.rtt !== null ? h('p', { class: 'mp-ping' }, t('mp.ping', { ms: this.rtt })) : '',
+        this.rtt !== null ? this.pingLine(this.rtt) : '',
         h(
           'div',
           { class: 'row' },

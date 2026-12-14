@@ -35,6 +35,8 @@ export default defineConfig({
         // On CI these run headed on a virtual display (xvfb-run): headless Firefox on Linux
         // has no WebGL without a GPU.
         headless: !process.env.HEADED,
+        // Fewer pixels: these engines render WebGL in software on CI.
+        viewport: { width: 960, height: 540 },
         ...(engine === 'firefox'
           ? { launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } }
           : {}),

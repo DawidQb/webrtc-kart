@@ -53,6 +53,19 @@ export class GameLink {
       this.changed();
     });
     greet();
+    // Closing the tab (or leaving the page): say goodbye and close the connection ourselves, so
+    // the friend knows at once. Left to the browser, the friend's side may only find out once
+    // the connection times out, many seconds later.
+    const bye = () => {
+      if (conn.status === 'connected') this.send({ t: 'leave' });
+      conn.close();
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', bye);
+      conn.onStatus(() => {
+        if (conn.status === 'closed') window.removeEventListener('pagehide', bye);
+      });
+    }
   }
 
   /** Connected, and the peer said hello on our protocol version. */

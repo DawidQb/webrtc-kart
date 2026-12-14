@@ -234,6 +234,36 @@ describe('online race', () => {
   });
 });
 
+describe('closing the tab', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('mid-race: the friend is told at once (not after the silence timeout)', async () => {
+    const { host, guest, links } = await onlineRace({ laps: 1, powerUps: false });
+    for (let i = 0; i < 2 / SIM_DT; i++) tick(host, guest);
+    expect(guest.netLost).toBe(false);
+    // One window stands for both tabs here, and the host's link listens first: its pagehide
+    // plays the tab that closes, and the guest is the friend left behind.
+    const sent = vi.spyOn(links.hl, 'send');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sent).toHaveBeenCalledWith({ t: 'leave' });
+    expect(links.hl.conn.status).toBe('closed');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(links.gl.peerLeft || links.gl.conn.status === 'closed').toBe(true);
+    // Well within the silence timeout, the friend's race knows the host is gone.
+    guest.step(SIM_DT);
+    expect(guest.netLost).toBe(true);
+  });
+
+  it('a closed link stops listening for pagehide', async () => {
+    const { links } = await onlineRace({ laps: 1, powerUps: false });
+    const off = vi.spyOn(window, 'removeEventListener');
+    links.gl.conn.close();
+    expect(off).toHaveBeenCalledWith('pagehide', expect.any(Function));
+    off.mockRestore();
+  });
+});
+
 describe('online race on a bad connection', () => {
   afterEach(() => {
     FakeChannel.conditions = null;

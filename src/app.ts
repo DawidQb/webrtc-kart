@@ -232,6 +232,7 @@ export function bootstrap(root: HTMLElement): void {
   // multi-tab network tests on software WebGL).
   const drawBackdrop = params.get('nobackdrop') !== '1';
   startLoop((elapsed) => {
+    rc.adapt?.(elapsed);
     if (session) session.frame(elapsed);
     else if (drawBackdrop) backdrop?.frame(elapsed);
   });

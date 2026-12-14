@@ -182,7 +182,14 @@ export class MultiplayerPanel {
     const host = lobby.role === 'host';
     const friend = lobby.friend!;
     const player = (p: PlayerInfo, isMe: boolean, isHost: boolean) => {
-      const readyText = isHost ? '' : lobby.guestReady ? t('mp.ready') : t('mp.notReady');
+      const readyText =
+        !isMe && !lobby.friendHere
+          ? t('mp.atResults')
+          : isHost
+            ? ''
+            : lobby.guestReady
+              ? t('mp.ready')
+              : t('mp.notReady');
       return h(
         'li',
         { class: `lobby-player${isMe ? ' me' : ''}` },
@@ -190,7 +197,11 @@ export class MultiplayerPanel {
         h('span', { class: 'name' }, p.name, isMe ? ` ${t('mp.you')}` : ''),
         isHost ? h('span', { class: 'badge host' }, t('mp.host')) : '',
         readyText
-          ? h('span', { class: `ready ${lobby.guestReady ? 'yes' : 'no'}` }, readyText)
+          ? h(
+              'span',
+              { class: `ready ${lobby.guestReady && (isMe || lobby.friendHere) ? 'yes' : 'no'}` },
+              readyText,
+            )
           : '',
       );
     };
@@ -268,7 +279,8 @@ export class MultiplayerPanel {
       const start = button(t('setup.start'), () => lobby.start(), true) as HTMLButtonElement;
       start.disabled = !lobby.canStart;
       actions.push(start);
-      if (!lobby.guestReady) hint = t('mp.waitReady');
+      if (!lobby.friendHere) hint = t('mp.waitBack');
+      else if (!lobby.guestReady) hint = t('mp.waitReady');
     } else {
       actions.push(
         button(
@@ -277,7 +289,11 @@ export class MultiplayerPanel {
           true,
         ),
       );
-      hint = lobby.guestReady ? t('mp.waitStart') : t('mp.hostPicks');
+      hint = !lobby.friendHere
+        ? t('mp.waitBack')
+        : lobby.guestReady
+          ? t('mp.waitStart')
+          : t('mp.hostPicks');
     }
     return h(
       'div',

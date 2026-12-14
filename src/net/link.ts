@@ -27,6 +27,10 @@ export class GameLink {
   versionMismatch = false;
   /** Messages dropped as invalid (bad or hostile peer). */
   invalid = 0;
+  /** Wall time (ms, Date.now) of the last valid message from the peer. */
+  lastHeard = Date.now();
+  /** The peer said it is leaving. */
+  peerLeft = false;
   private lastSeq: number | null = null;
   private seq = 0;
   private readonly handlers = new Map<EventType, ((e: GameEvent) => void)[]>();
@@ -72,8 +76,9 @@ export class GameLink {
     return () => list.splice(list.indexOf(cb as (e: GameEvent) => void), 1);
   }
 
-  onState(cb: (p: StatePacket) => void): void {
+  onState(cb: (p: StatePacket) => void): () => void {
     this.stateHandlers.push(cb);
+    return () => this.stateHandlers.splice(this.stateHandlers.indexOf(cb), 1);
   }
 
   /** Any change worth re-rendering for (status, hello, version). */
@@ -102,6 +107,8 @@ export class GameLink {
       return;
     }
     const e = d.msg;
+    this.lastHeard = Date.now();
+    if (e.t === 'leave') this.peerLeft = true;
     if (e.t === 'hello') {
       if (e.protocol !== PROTOCOL_VERSION) return this.refuse();
       this.remote = { name: e.name, color: e.color };
@@ -121,6 +128,7 @@ export class GameLink {
       else this.invalid++;
       return;
     }
+    this.lastHeard = Date.now();
     // Unordered channel: ignore packets older than the newest one seen.
     if (this.lastSeq !== null && !seqNewer(d.msg.seq, this.lastSeq)) return;
     this.lastSeq = d.msg.seq;

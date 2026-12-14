@@ -3,7 +3,8 @@
  * rendering runs once per animation frame with an interpolation factor.
  */
 export const SIM_DT = 1 / 60;
-const MAX_FRAME = 0.25;
+/** Longest frame simulated in full (longer gaps are dropped, e.g. a hidden tab). */
+export const MAX_FRAME = 0.25;
 
 export class FixedStepper {
   private acc = 0;

@@ -108,3 +108,89 @@ test('online race: both tabs race each other and see identical results', async (
   await expect(guest.getByRole('button', { name: 'Jeszcze raz' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+async function racingPair(context: import('@playwright/test').BrowserContext, extra = '') {
+  const host = await context.newPage();
+  const guest = await context.newPage();
+  const errors: string[] = [];
+  for (const p of [host, guest]) p.on('pageerror', (e) => errors.push(e.message));
+  await host.goto(`./?signal=local&nobackdrop=1&autoplay=1${extra}`);
+  await host.getByRole('button', { name: 'Gra wieloosobowa' }).click();
+  await host.getByRole('button', { name: 'Utwórz wyścig' }).click();
+  const code = (await host.locator('.mp-code').textContent())!;
+  await guest.goto(`./?signal=local&nobackdrop=1&autoplay=1${extra}#room=${code}`, {
+    timeout: 60_000,
+  });
+  return { host, guest, errors };
+}
+
+test('rematch with a track change, several times in a row', async ({ context }) => {
+  test.setTimeout(400_000);
+  // Short races: 1 lap at 4x simulation speed.
+  const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=4');
+  const tracks = ['Nadmorski tor', 'Neonowe Miasto', 'Nadmorski tor'];
+  for (let round = 0; round < tracks.length; round++) {
+    if (round > 0) {
+      for (const p of [host, guest]) await p.getByRole('button', { name: 'Rewanż' }).click();
+      await host.getByRole('button', { name: tracks[round] }).click();
+    }
+    await expect(guest.locator('.lobby .track-card.active')).toContainText(tracks[round], {
+      timeout: 60_000,
+    });
+    await guest.getByRole('button', { name: 'Jestem gotowy!' }).click();
+    await host.getByRole('button', { name: 'Start!' }).click();
+    for (const p of [host, guest]) {
+      await expect(p.locator('table.results')).toBeVisible({ timeout: 120_000 });
+    }
+    const rows = (p: typeof host) =>
+      p.locator('table.results tbody tr td:nth-child(2)').allTextContents();
+    expect(await rows(guest)).toEqual(await rows(host));
+  }
+  expect(errors).toEqual([]);
+});
+
+test('closing the guest tab mid-race: the host races on and sees the banner', async ({
+  context,
+}) => {
+  test.setTimeout(200_000);
+  const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
+  await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
+  await host.getByRole('button', { name: 'Start!' }).click();
+  await expect(host.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await host.waitForTimeout(5000);
+  await guest.close();
+  await expect(host.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {
+    timeout: 15_000,
+  });
+  await expect(host.locator('table.results')).toBeVisible({ timeout: 150_000 });
+  await expect(host.locator('table.results tbody tr').last()).toContainText('—');
+  await expect(host.getByRole('button', { name: 'Rewanż' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('closing the host tab mid-race: the guest takes over the bots and finishes', async ({
+  context,
+}) => {
+  test.setTimeout(200_000);
+  const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
+  await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
+  await host.getByRole('button', { name: 'Start!' }).click();
+  await expect(guest.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await guest.waitForTimeout(5000);
+  await host.close();
+  await expect(guest.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {
+    timeout: 15_000,
+  });
+  await expect(guest.locator('table.results')).toBeVisible({ timeout: 150_000 });
+  const rows = await guest.locator('table.results tbody tr').allTextContents();
+  expect(rows).toHaveLength(4);
+  // The guest finished with a time; the host, who disconnected, is DNF and last.
+  expect(rows.some((r) => /Gracz\d:\d\d\.\d{3}/.test(r))).toBe(true);
+  // Bots that finished after the takeover have honest lap times (a lap here takes ~40 s).
+  for (const r of rows.filter((x) => /Bolek|Zenek/.test(x))) {
+    const best = r.match(/(\d):(\d\d)\.\d{3}$/);
+    if (best) expect(Number(best[1]) * 60 + Number(best[2])).toBeGreaterThan(35);
+  }
+  expect(rows[3]).toMatch(/Gracz—/);
+  expect(errors).toEqual([]);
+});

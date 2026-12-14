@@ -101,4 +101,8 @@ export const sw: Messages = {
   'mp.leaveHint': 'Mbio zinaendelea – hakuna kusitisha mtandaoni.',
   'mp.keepRacing': 'Endelea kushindana',
   'mp.leaveRace': 'Ondoka kwenye mbio',
+  'mp.friendLeft': 'Rafiki yako amekatika.',
+  'mp.rematch': 'Mechi ya marudiano',
+  'mp.atResults': 'Anatazama matokeo…',
+  'mp.waitBack': 'Inasubiri rafiki yako arudi ukumbini…',
 };

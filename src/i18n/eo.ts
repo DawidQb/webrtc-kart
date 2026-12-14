@@ -100,4 +100,8 @@ export const eo: Messages = {
   'mp.leaveHint': 'La vetkuro daŭras – enrete ne estas paŭzo.',
   'mp.keepRacing': 'Daŭrigi vetkuri',
   'mp.leaveRace': 'Forlasi vetkuron',
+  'mp.friendLeft': 'Via amiko malkonektiĝis.',
+  'mp.rematch': 'Revanĉo',
+  'mp.atResults': 'Rigardas la rezultojn…',
+  'mp.waitBack': 'Atendante, ke via amiko revenu al la atendejo…',
 };

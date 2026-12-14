@@ -12,7 +12,7 @@ import { buildTrackView } from './tracks/track-mesh';
 import type { TrackId } from './tracks/types';
 import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
-import { Menu, type RaceChoice } from './ui/menu';
+import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
 import { readConfig } from './config';
 import { Connection } from './net/connection';
@@ -138,6 +138,11 @@ export function bootstrap(root: HTMLElement): void {
             net: new LinkRaceNet(lobby.link, lobby.role),
             random: mulberry32(start.seed),
             laps: start.settings.laps,
+            // Back to the lobby over the same connection; the host may change the settings.
+            onRematch: () => {
+              lobby.rematch();
+              showMenu('multiplayer');
+            },
           },
         );
       }, wait);
@@ -148,21 +153,27 @@ export function bootstrap(root: HTMLElement): void {
   let menu: Menu | null = null;
   let backdrop: MenuBackdrop | null = null;
 
-  const showMenu = () => {
+  const showMenu = (page: MenuPage = 'main') => {
     session?.dispose();
     session = null;
     backdrop?.dispose();
     const s = getSettings();
     backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color]);
     menu ??= new Menu({ startRace, net });
-    menu.show('main');
+    menu.show(page);
     root.appendChild(menu.el);
     music.play('menu');
   };
 
   const startRace = (
     choice: RaceChoice,
-    online?: { racers: RacerSetup[]; net: RaceNet; random: () => number; laps: number },
+    online?: {
+      racers: RacerSetup[];
+      net: RaceNet;
+      random: () => number;
+      laps: number;
+      onRematch: () => void;
+    },
   ) => {
     menu?.el.remove();
     backdrop?.dispose();
@@ -181,8 +192,9 @@ export function bootstrap(root: HTMLElement): void {
         : undefined,
       racers: online?.racers ?? raceLineup(choice.mode === 'timeTrial' ? 0 : 3),
       net: online?.net,
+      onRematch: online?.onRematch,
       random: online?.random,
-      onQuit: showMenu,
+      onQuit: () => showMenu(),
     });
     session.simSpeed = simSpeed;
   };

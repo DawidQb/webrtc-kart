@@ -99,6 +99,10 @@ export const pl = {
   'mp.leaveHint': 'Wyścig trwa dalej – w grze online nie ma pauzy.',
   'mp.keepRacing': 'Ścigam się dalej',
   'mp.leaveRace': 'Opuść wyścig',
+  'mp.friendLeft': 'Znajomy się rozłączył.',
+  'mp.rematch': 'Rewanż',
+  'mp.atResults': 'Ogląda wyniki…',
+  'mp.waitBack': 'Czekam, aż znajomy wróci do poczekalni…',
 };
 
 export type MessageKey = keyof typeof pl;

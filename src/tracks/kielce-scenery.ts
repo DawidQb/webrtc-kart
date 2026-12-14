@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../util/rng';
 import { QUARRY, SILNICA } from './kielce';
 import { buildTerrain, onBridge, POND, quarryE } from './kielce-terrain';
-import { Kit } from './kit';
+import { buildStreet } from './kielce-street';
 import { terrainMesh, type Terrain } from './terrain';
 import type { Track } from './track';
 import { color, edgeAt, ribbon, type Edge } from './track-mesh';
@@ -66,17 +66,14 @@ export function buildKielceScenery(
     );
   }
 
-  const blocks = placeholderBuildings(t, terrain);
-  add(blocks.build(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true })));
-  for (const m of trees(
-    t,
-    terrain,
-    rnd,
-    blocks.footprints.map((f) => f.box),
-  ))
-    add(m);
+  // The landmarks and Sienkiewicza Street: one merged mesh, plus the fountain jets.
+  const street = buildStreet(t, terrain);
+  const footprints = street.kit.footprints.map((f) => f.box);
+  add(street.kit.build(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true })));
+  add(street.jets.mesh);
+  for (const m of trees(t, terrain, rnd, footprints)) add(m);
 
-  return { update() {} };
+  return { update: (time) => street.jets.update(time) };
 }
 
 function sides(): THREE.MeshStandardMaterial {
@@ -108,53 +105,6 @@ function groundMesh(terrain: Terrain): THREE.Mesh {
 function toRoad(t: Track, x: number, y: number, z: number): number {
   const c = t.pointAt(t.project(x, y, z).s, 0);
   return Math.hypot(x - c.x, z - c.z);
-}
-
-/** Plain stand-ins: the Palace and Cathedral on Castle Hill, the town hall, frontages. */
-function placeholderBuildings(t: Track, terrain: Terrain): Kit {
-  const k = new Kit();
-  const base = (x: number, z: number, hw: number, hd: number) => {
-    let y = Infinity;
-    for (const a of [-1, 1])
-      for (const b of [-1, 1]) y = Math.min(y, terrain.heightAt(x + a * hw, z + b * hd));
-    return y - 0.3;
-  };
-  const block = (
-    name: string,
-    x: number,
-    z: number,
-    w: number,
-    d: number,
-    h: number,
-    hex: number,
-    ry = 0,
-  ) =>
-    k.named(name, () => {
-      const r = Math.hypot(w, d) / 2;
-      k.at(x, base(x, z, r, r), z, ry, () => {
-        k.box(w, h, d, hex);
-        k.hipRoof(w + 0.6, d + 0.6, Math.min(w, d) * 0.3, 0x8a3b2c, 0, h);
-      });
-    });
-  block('palace', -150, -92, 56, 16, 13, 0xe9dfc8);
-  for (const dx of [-26, 26]) block(`palaceTower${dx}`, -150 + dx, -92, 9, 9, 18, 0xe9dfc8);
-  block('cathedral', -96, -96, 40, 15, 15, 0xf0ead8);
-  block('townHall', -6, -44, 30, 14, 12, 0xf2e6c6);
-
-  // Frontages along Sienkiewicza Street and round the Rynek: a row of 3–4-storey blocks on
-  // each side, set back from the road.
-  const palette = [0xf2e3c4, 0xe9cfa8, 0xdcd8cf, 0xf0d9cf, 0xe4e0c4];
-  let n = 0;
-  for (let f = 0.07; f < 0.3; f += 0.012) {
-    const s = f * t.length;
-    for (const side of [1, -1]) {
-      const p = t.pointAt(s, side * (t.wallOffset + 9));
-      if (toRoad(t, p.x, p.y, p.z) < t.wallOffset + 6) continue;
-      if (Math.abs(p.x - SILNICA.x) < 22) continue; // the river banks stay open
-      block(`front${n++}`, p.x, p.z, 16, 10, 11 + (n % 3) * 3, palette[n % palette.length], p.yaw);
-    }
-  }
-  return k;
 }
 
 /** Placeholder trees: round green crowns in the parks and round the quarry. */

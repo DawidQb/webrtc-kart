@@ -13,6 +13,9 @@ export type Outline = [number, number][];
  */
 export class Kit {
   private readonly parts: THREE.BufferGeometry[] = [];
+  /** Which parts are small detail (windows, mouldings) that need not cast shadows. */
+  private readonly fine: boolean[] = [];
+  private inDetail = false;
   private frame = new THREE.Matrix4();
   /** Named world-space footprints (for checks that nothing stands on the road). */
   readonly footprints: { name: string; box: THREE.Box3; parts: THREE.Box3[] }[] = [];
@@ -42,6 +45,17 @@ export class Kit {
     this.footprints.push({ name, box, parts });
   }
 
+  /**
+   * Build `fn` as fine detail: it is drawn, and receives shadows, but casts none (the shadow
+   * pass then skips thousands of window frames that could not change a shadow's shape).
+   */
+  detail(fn: () => void): void {
+    const prev = this.inDetail;
+    this.inDetail = true;
+    fn();
+    this.inDetail = prev;
+  }
+
   /** Add a geometry (consumed), with a local transform, in one colour. */
   add(geo: THREE.BufferGeometry, hex: number, local?: THREE.Matrix4): void {
     let g = geo.index ? geo.toNonIndexed() : geo;
@@ -57,6 +71,7 @@ export class Kit {
     // Reverse faces that the transform mirrored, so they still face out.
     if (this.frame.determinant() < 0) g = flip(g);
     this.parts.push(g);
+    this.fine.push(this.inDetail);
   }
 
   private place(x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) {
@@ -163,14 +178,27 @@ export class Kit {
     this.add(g, hex, this.place(x, y, z));
   }
 
-  /** Everything merged into one mesh. */
+  /**
+   * Everything merged into one mesh; fine detail (if any) into a second one, its child, that
+   * casts no shadow.
+   */
   build(material: THREE.Material): THREE.Mesh {
-    const merged = mergeGeometries(this.parts) ?? new THREE.BufferGeometry();
-    for (const p of this.parts) p.dispose();
-    this.parts.length = 0;
-    merged.computeVertexNormals();
-    const mesh = new THREE.Mesh(merged, material);
+    const merge = (parts: THREE.BufferGeometry[]) => {
+      const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
+      merged.computeVertexNormals();
+      return merged;
+    };
+    const mesh = new THREE.Mesh(merge(this.parts.filter((_, i) => !this.fine[i])), material);
     mesh.castShadow = mesh.receiveShadow = true;
+    const fine = this.parts.filter((_, i) => this.fine[i]);
+    if (fine.length) {
+      const detail = new THREE.Mesh(merge(fine), material);
+      detail.name = 'detail';
+      detail.receiveShadow = true;
+      mesh.add(detail);
+    }
+    for (const p of this.parts) p.dispose();
+    this.parts.length = this.fine.length = 0;
     return mesh;
   }
 }

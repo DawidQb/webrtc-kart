@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { Kit } from './kit';
 import type { Track } from './track';
 import { color, edgeAt, ribbon, runsWhere, type Edge } from './track-mesh';
+import {
+  bellTower,
+  chineseHouse,
+  coCathedral,
+  florianFountain,
+  lamp,
+  newCastle,
+  oldCastle,
+  townHall,
+} from './zywiec-landmarks';
 import {
   buildTerrain,
   LAKE,
@@ -104,13 +115,12 @@ export function buildZywiecScenery(
     }
   }
 
-  // Placeholder town: blocks round the Rynek (the landmarks come later).
+  add(buildLandmarks(terrain).mesh);
+
+  // Placeholder town: blocks round the Rynek (the town is dressed in #44).
   const blocks: [number, number, number, number, number, number][] = [
     // x, z, width, depth, height, colour
-    [0, 0, 30, 22, 9, 0xe8a0a6], // town hall block in the middle of the square
     [-60, -62, 26, 14, 10, 0xf1dfb8],
-    [-20, -64, 30, 14, 11, 0xd9c49a],
-    [24, -62, 26, 14, 10, 0xe9cfa0],
     [66, -20, 14, 30, 10, 0xd7b98e],
     [66, 22, 14, 28, 11, 0xf0e2c4],
     [-70, 10, 14, 34, 10, 0xe2c7a8],
@@ -198,6 +208,59 @@ export function buildZywiecScenery(
   add(ridges);
 
   return { update() {} };
+}
+
+/** Where each landmark stands: world position, turn, footprint half-sizes (for the ground). */
+export const LANDMARKS = {
+  townHall: { x: 0, z: 1, ry: 0, hw: 15, hd: 9 },
+  fountain: { x: 15, z: -13, ry: 0, hw: 3.5, hd: 3.5 },
+  bellTower: { x: 30, z: -53, ry: 0, hw: 4.5, hd: 4.5 },
+  coCathedral: { x: -2, z: -66, ry: 0, hw: 27, hd: 9 },
+  oldCastle: { x: -6, z: 64.5, ry: Math.PI / 2, hw: 15, hd: 16 },
+  chineseHouse: { x: 40, z: 70, ry: 0.3, hw: 5.5, hd: 5.5 },
+  newCastle: { x: 40, z: 136, ry: 0, hw: 30, hd: 10 },
+} as const;
+
+const LAMPS: [number, number][] = [
+  [-18, -12],
+  [18, -12],
+  [-18, 13],
+  [18, 13],
+  [-6, -13],
+  [6, -13],
+  [-6, 14],
+  [6, 14],
+];
+
+/** The landmarks, merged into one mesh, each standing on the lowest ground under it. */
+export function buildLandmarks(terrain: Terrain): { mesh: THREE.Mesh; kit: Kit } {
+  const k = new Kit();
+  const ground = (x: number, z: number, hw: number, hd: number) => {
+    let y = Infinity;
+    for (const a of [-1, 0, 1])
+      for (const b of [-1, 0, 1]) y = Math.min(y, terrain.heightAt(x + a * hw, z + b * hd));
+    return y;
+  };
+  const builders: Record<keyof typeof LANDMARKS, (k: Kit) => void> = {
+    townHall,
+    fountain: florianFountain,
+    bellTower,
+    coCathedral,
+    oldCastle,
+    chineseHouse,
+    newCastle,
+  };
+  for (const [name, p] of Object.entries(LANDMARKS)) {
+    const build = builders[name as keyof typeof LANDMARKS];
+    k.named(name, () => k.at(p.x, ground(p.x, p.z, p.hw, p.hd) - 0.15, p.z, p.ry, () => build(k)));
+  }
+  LAMPS.forEach(([x, z], i) =>
+    k.named(`lamp${i}`, () => k.at(x, terrain.heightAt(x, z) - 0.1, z, 0, () => lamp(k))),
+  );
+  const mesh = k.build(
+    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 }),
+  );
+  return { mesh, kit: k };
 }
 
 function flatSide(): THREE.MeshStandardMaterial {

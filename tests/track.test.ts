@@ -8,10 +8,12 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
   describe(`track: ${id}`, () => {
     const t = getTrack(id);
 
-    it('has a lap length that gives ~45–60 s laps', () => {
-      // Top speed ~28 m/s, typical average ~18–21 m/s.
-      expect(t.length).toBeGreaterThan(800);
-      expect(t.length).toBeLessThan(1250);
+    it('has a lap length that gives ~45–60 s laps (Kielce: ~60–75 s)', () => {
+      // Top speed ~28 m/s, typical average ~18–21 m/s. Kielce is longer on purpose, so more
+      // of the real places fit.
+      const [min, max] = id === 'kielce' ? [1450, 1750] : [800, 1250];
+      expect(t.length).toBeGreaterThan(min);
+      expect(t.length).toBeLessThan(max);
     });
 
     it('never bends tighter than the corridor (no folded inner walls)', () => {

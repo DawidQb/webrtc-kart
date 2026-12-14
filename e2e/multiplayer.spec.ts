@@ -127,10 +127,10 @@ async function racingPair(context: import('@playwright/test').BrowserContext, ex
 }
 
 test('rematch with a track change, several times in a row', async ({ context }) => {
-  test.setTimeout(400_000);
+  test.setTimeout(520_000);
   // Short races: 1 lap at 4x simulation speed.
   const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=4');
-  const tracks = ['Nadmorski tor', 'Neonowe Miasto', 'Żywiec'];
+  const tracks = ['Nadmorski tor', 'Neonowe Miasto', 'Żywiec', 'Kielce'];
   for (let round = 0; round < tracks.length; round++) {
     if (round > 0) {
       for (const p of [host, guest]) await p.getByRole('button', { name: 'Rewanż' }).click();

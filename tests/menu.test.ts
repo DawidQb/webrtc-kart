@@ -92,8 +92,9 @@ describe('Menu', () => {
       'Nadmorski tor',
       'Neonowe Miasto',
       'Żywiec',
+      'Kielce',
     ]);
-    expect([...cards()].map((c) => c.disabled)).toEqual([false, false, false]);
+    expect([...cards()].map((c) => c.disabled)).toEqual([false, false, false, false]);
     expect(m.el.querySelector('.track-card .badge')).toBeNull();
     cards()[1].click();
     expect(cards()[1].getAttribute('aria-pressed')).toBe('true');

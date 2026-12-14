@@ -42,6 +42,19 @@ test('a 1-lap race on Żywiec (over the dam) reaches the results', async ({ page
   expect(errors).toEqual([]);
 });
 
+test('a 1-lap race on Kielce (down Sienkiewicza and through the quarry) reaches the results', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('./?race=1&track=kielce&laps=1&autoplay=1&simspeed=4');
+  await expect(page.locator('.results-screen')).toBeVisible({ timeout: 100_000 });
+  await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});
+
 test('audio unlocks on the first key press and plays race sounds without errors', async ({
   page,
 }) => {

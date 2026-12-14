@@ -45,6 +45,7 @@ export const en: Messages = {
   'track.coastal': 'Coastal Circuit',
   'track.neon': 'Neon City',
   'track.zywiec': 'Żywiec',
+  'track.kielce': 'Kielce',
   'settings.language': 'Language',
   'settings.music': 'Music',
   'settings.sfx': 'Sound effects',

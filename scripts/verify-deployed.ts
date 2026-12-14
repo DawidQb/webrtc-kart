@@ -145,7 +145,7 @@ await check('§18.3 online: 3-lap race with 2 bots, then rematch with a track ch
   await g.page.goto(`${base}?autoplay=1&simspeed=3#room=${code}`);
   await g.page.locator('.lobby').waitFor({ timeout: 30_000 });
   const races: string[] = [];
-  for (const [i, track] of ['Nadmorski tor', 'Neonowe Miasto', 'Żywiec'].entries()) {
+  for (const [i, track] of ['Nadmorski tor', 'Neonowe Miasto', 'Żywiec', 'Kielce'].entries()) {
     if (i > 0) {
       for (const p of [h.page, g.page]) await p.getByRole('button', { name: 'Rewanż' }).click();
       await h.page.getByRole('button', { name: track }).click();

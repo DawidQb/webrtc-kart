@@ -422,6 +422,20 @@ table.results tr.me td {
     #2a5d78 100%
   );
 }
+.track-card.kielce {
+  /* Hazy May-morning sky, the palace's green roofs, fresh spring green, red-grey setts. */
+  background: linear-gradient(
+    165deg,
+    #8ec1ea 0%,
+    #d9e9f2 38%,
+    #3f7f63 39%,
+    #2f6a50 48%,
+    #8fcf62 49%,
+    #6faf45 70%,
+    #9a6458 71%,
+    #7d7f83 100%
+  );
+}
 .track-card.active {
   border-color: #ff5533;
 }

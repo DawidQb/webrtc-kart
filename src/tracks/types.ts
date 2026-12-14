@@ -1,5 +1,5 @@
 /** Every track, in menu order. */
-export const TRACK_IDS = ['coastal', 'neon', 'zywiec'] as const;
+export const TRACK_IDS = ['coastal', 'neon', 'zywiec', 'kielce'] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
 export function isTrackId(x: unknown): x is TrackId {
@@ -48,6 +48,8 @@ export interface TrackTheme {
   skyTop?: number;
   /** Sunlight other than the default midday sun. */
   light?: TrackLight;
+  /** The two colours of paved setts (default: two shades of the road colour). */
+  setts?: [number, number];
 }
 
 export interface TrackLight {

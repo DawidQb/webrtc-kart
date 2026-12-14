@@ -11,7 +11,7 @@ Status: agreed design, v1 · Date: 2026-12-13
 **Goals**
 - Fun, simple 3D arcade racing on desktop browsers.
 - Solo play (AI race, Time Trial) and online 2-player play via room code / link.
-- 3 tracks, power-ups (with an option to turn them off), generated sound and music.
+- 4 tracks, power-ups (with an option to turn them off), generated sound and music.
 - 5 UI languages, Polish by default.
 - Zero hosting cost: GitHub Pages + Supabase free tier.
 
@@ -104,11 +104,12 @@ Main menu: **Race vs AI**, **Multiplayer**, **Time Trial**, **Settings**, langua
 
 ## 10. Tracks
 
-All tracks are spline-based roads with elevation, procedurally modeled, with a minimap shape and a racing-line waypoint set. Target lap time is ~45–60 s.
+All tracks are spline-based roads with elevation, procedurally modeled, with a minimap shape and a racing-line waypoint set. Target lap time is ~45–60 s (Kielce is longer on purpose: ~60–75 s).
 
 1. **Coastal Circuit**: sunny, with grass, sand, sea and simple trees. Features a hairpin, an S-curve section, one ramp/jump, 2 boost pads, 2 rows of item boxes, off-road grass and barriers on the outer edges.
 2. **Neon City**: night with glowing road edges. Tighter, more technical corners and a **figure-8 layout with an overpass bridge** (the physics follows the road's height, so the bridge and the underpass work correctly). It also has boost pads and item rows.
 3. **Żywiec**: a golden-hour autumn lap inspired by the town of Żywiec in the Beskid mountains (the layout is invented; the landmarks look like the real ones). It starts on the cobbled Rynek (market square; the cobbles are visual only), goes round the town-hall block, through the castle park's S-bends, out of town along the lakeshore, then **across the dam**: a long straight on the dam crest with Lake Żywiec on one side and a drop to the river valley on the other, before the hill back down into town. 2 boost pads (one leading onto the dam) and 2 item rows (Rynek, lakeshore). Detailed landmarks (town hall, bell tower, co-cathedral, Old Castle, Chinese House), autumn forest, a mountain backdrop and its own highland-folk music. No beer branding of any kind.
+4. **Kielce**: a spring May-morning lap through the centre of Kielce (the layout is invented and lightly condensed; the buildings look like the real ones). It starts on **Castle Hill**, the high point of the lap, past the Palace of the Kraków Bishops and the Cathedral, drops to the **Rynek**, then runs the length of **Sienkiewicza Street**, the city's promenade: a long, gently falling, mostly straight boulevard with a **dip over the Silnica bridge**. It then turns south into **Kadzielnia**, down into the old limestone quarry, winding between its walls past the Szmaragdowe pond and Skałka Geologów, and climbs back through the parks to Castle Hill. The roads are a little narrower than on the other tracks (city streets), the Rynek and Sienkiewicza are paved in red and grey granite setts (visual only), and the lap is the longest: ~1.6 km, ~60–75 s. 2 boost pads (one on Sienkiewicza) and 2 item rows (Rynek, Kadzielnia).
 
 ## 11. HUD
 

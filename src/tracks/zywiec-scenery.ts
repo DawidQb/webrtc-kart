@@ -210,22 +210,23 @@ function flatSide(): THREE.MeshStandardMaterial {
 
 /** The basin's ground: one mesh, coloured by height (shore, meadow, autumn slopes). */
 function terrainMesh(terrain: Terrain): THREE.Mesh {
-  const { n, heights } = terrain;
-  const { minX, minZ, step } = TERRAIN;
-  const pos = new Float32Array(n * n * 3);
-  const col = new Float32Array(n * n * 3);
+  const { xs, zs, heights } = terrain;
+  const n = xs.length;
+  const nz = zs.length;
+  const pos = new Float32Array(n * nz * 3);
+  const col = new Float32Array(n * nz * 3);
   const meadow = color(0x8a9a4b);
   const shore = color(0xb9a77a);
   const autumn = color(0xa2632f);
   const bed = color(0x55684f);
   const high = color(0x6e5a3e);
   const c = new THREE.Color();
-  for (let a = 0; a < n; a++) {
+  for (let a = 0; a < nz; a++) {
     for (let b = 0; b < n; b++) {
       const v = a * n + b;
       const y = heights[v];
-      pos.set([minX + b * step, y, minZ + a * step], v * 3);
-      const e = lakeE(minX + b * step, minZ + a * step);
+      pos.set([xs[b], y, zs[a]], v * 3);
+      const e = lakeE(xs[b], zs[a]);
       if (e < 0.97) c.copy(bed);
       else if (e < 1.12 && y < LAKE_Y + 1.2) c.copy(shore);
       else c.copy(meadow).lerp(autumn, Math.min(1, Math.max(0, (y - 4) / 18)));
@@ -237,7 +238,7 @@ function terrainMesh(terrain: Terrain): THREE.Mesh {
     }
   }
   const idx: number[] = [];
-  for (let a = 0; a < n - 1; a++) {
+  for (let a = 0; a < nz - 1; a++) {
     for (let b = 0; b < n - 1; b++) {
       const v00 = a * n + b;
       const v10 = v00 + 1;

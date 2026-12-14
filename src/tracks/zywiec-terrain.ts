@@ -15,8 +15,53 @@ export const LAKE = { cx: 50, cz: -160, rx: 110, rz: 72 };
 /** Bottom of the river valley below the dam. */
 export const VALLEY_Y = -8;
 
-export const TERRAIN = { minX: -660, minZ: -760, size: 1400, step: 8 };
-const N = TERRAIN.size / TERRAIN.step; // quads per side
+/**
+ * The ground's extent. The grid is fine (`step`) over the area round the track (`inner`) and
+ * coarser further out, its cells growing by `grow` up to `maxStep`: distant hills need few
+ * triangles, and software renderers (and slow GPUs) draw the whole basin every frame.
+ */
+export const TERRAIN = {
+  minX: -660,
+  minZ: -760,
+  size: 1400,
+  step: 8,
+  grow: 1.3,
+  maxStep: 64,
+  inner: { minX: -184, maxX: 264, minZ: -320, maxZ: 240 },
+};
+
+/** Grid lines along one axis: `step` apart in [lo, hi], growing apart outside it to [min, max]. */
+export function gridAxis(min: number, max: number, lo: number, hi: number): Float32Array {
+  const { step, grow, maxStep } = TERRAIN;
+  const mid: number[] = [];
+  for (let v = lo; v <= hi + 1e-6; v += step) mid.push(v);
+  const out = (from: number, to: number, dir: number) => {
+    const res: number[] = [];
+    let v = from;
+    let s = step;
+    while (dir * (to - v) > 1e-6) {
+      s = Math.min(maxStep, s * grow);
+      // Never leave a sliver of a cell at the edge.
+      v = dir * (to - (v + dir * s)) < s * 0.5 ? to : v + dir * s;
+      res.push(v);
+    }
+    return res;
+  };
+  const hiEnd = mid[mid.length - 1];
+  return Float32Array.from([...out(lo, min, -1).reverse(), ...mid, ...out(hiEnd, max, 1)]);
+}
+
+/** Index of the cell (between lines i and i + 1) holding v, clamped to the grid. */
+function cellOf(lines: Float32Array, v: number): number {
+  let lo = 0;
+  let hi = lines.length - 2;
+  while (lo < hi) {
+    const m = (lo + hi + 1) >> 1;
+    if (lines[m] <= v) lo = m;
+    else hi = m - 1;
+  }
+  return lo;
+}
 /** Ground stays at road level this far from the centre line, then blends to the land. */
 const FLAT = 4;
 const BLEND = 22;
@@ -62,9 +107,11 @@ export function landHeight(x: number, z: number): number {
 }
 
 export interface Terrain {
-  /** (N + 1)² heights, row-major in z then x. */
+  /** Grid lines along x and z. */
+  readonly xs: Float32Array;
+  readonly zs: Float32Array;
+  /** xs.length × zs.length heights, row-major in z then x. */
   readonly heights: Float32Array;
-  readonly n: number;
   /** Ground height at (x, z), exactly as the mesh's triangles have it. */
   heightAt(x: number, z: number): number;
   /** Is lap sample i on the dam? */
@@ -72,11 +119,14 @@ export interface Terrain {
 }
 
 export function buildTerrain(t: Track): Terrain {
-  const n = N + 1;
-  const { minX, minZ, step } = TERRAIN;
-  const dist = new Float32Array(n * n).fill(Infinity);
-  const roadY = new Float32Array(n * n);
-  const dam = new Uint8Array(n * n);
+  const { minX, minZ, size, inner } = TERRAIN;
+  const xs = gridAxis(minX, minX + size, inner.minX, inner.maxX);
+  const zs = gridAxis(minZ, minZ + size, inner.minZ, inner.maxZ);
+  const n = xs.length;
+  const nz = zs.length;
+  const dist = new Float32Array(n * nz).fill(Infinity);
+  const roadY = new Float32Array(n * nz);
+  const dam = new Uint8Array(n * nz);
   const damFrom = ZYWIEC_DAM.from * t.length;
   const damTo = ZYWIEC_DAM.to * t.length;
   const isDam = (i: number) => {
@@ -84,16 +134,15 @@ export function buildTerrain(t: Track): Terrain {
     return s >= damFrom && s <= damTo;
   };
   // Stamp every centre-line sample onto the vertices around it.
-  const reach = Math.ceil(REACH / step);
   for (let i = 0; i < t.n; i++) {
-    const gx = Math.round((t.px[i] - minX) / step);
-    const gz = Math.round((t.pz[i] - minZ) / step);
-    for (let a = gz - reach; a <= gz + reach; a++) {
-      if (a < 0 || a >= n) continue;
-      for (let b = gx - reach; b <= gx + reach; b++) {
-        if (b < 0 || b >= n) continue;
+    const b0 = cellOf(xs, t.px[i] - REACH);
+    const b1 = cellOf(xs, t.px[i] + REACH) + 1;
+    const a0 = cellOf(zs, t.pz[i] - REACH);
+    const a1 = cellOf(zs, t.pz[i] + REACH) + 1;
+    for (let a = a0; a <= a1; a++) {
+      for (let b = b0; b <= b1; b++) {
         const v = a * n + b;
-        const d = Math.hypot(minX + b * step - t.px[i], minZ + a * step - t.pz[i]);
+        const d = Math.hypot(xs[b] - t.px[i], zs[a] - t.pz[i]);
         if (d < dist[v]) {
           dist[v] = d;
           roadY[v] = t.py[i];
@@ -103,11 +152,11 @@ export function buildTerrain(t: Track): Terrain {
     }
   }
   const wall = t.wallOffset;
-  const heights = new Float32Array(n * n);
-  for (let a = 0; a < n; a++) {
+  const heights = new Float32Array(n * nz);
+  for (let a = 0; a < nz; a++) {
     for (let b = 0; b < n; b++) {
       const v = a * n + b;
-      const land = landHeight(minX + b * step, minZ + a * step);
+      const land = landHeight(xs[b], zs[a]);
       const d = dist[v];
       if (d === Infinity) {
         heights[v] = land;
@@ -121,16 +170,16 @@ export function buildTerrain(t: Track): Terrain {
     }
   }
   return {
+    xs,
+    zs,
     heights,
-    n,
     isDam,
     heightAt(x, z) {
-      const fx = (x - minX) / step;
-      const fz = (z - minZ) / step;
-      const b = Math.min(N - 1, Math.max(0, Math.floor(fx)));
-      const a = Math.min(N - 1, Math.max(0, Math.floor(fz)));
-      const u = fx - b;
-      const w = fz - a;
+      const b = cellOf(xs, x);
+      const a = cellOf(zs, z);
+      // Position in the cell, 0..1 (cells are rectangles, so this is exact).
+      const u = (x - xs[b]) / (xs[b + 1] - xs[b]);
+      const w = (z - zs[a]) / (zs[a + 1] - zs[a]);
       const h00 = heights[a * n + b];
       const h10 = heights[a * n + b + 1];
       const h01 = heights[(a + 1) * n + b];

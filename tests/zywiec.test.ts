@@ -11,7 +11,7 @@ import { sanitize } from '../src/settings';
 import { getTrack, TRACK_IDS } from '../src/tracks';
 import { buildTrackView } from '../src/tracks/track-mesh';
 import { DAM_Y, LAKE_Y, ZYWIEC_DAM } from '../src/tracks/zywiec';
-import { buildTerrain, lakeE } from '../src/tracks/zywiec-terrain';
+import { buildTerrain, lakeE, TERRAIN } from '../src/tracks/zywiec-terrain';
 
 const t = getTrack('zywiec');
 const terrain = buildTerrain(t);
@@ -118,6 +118,59 @@ describe('Żywiec scenery stays out of the way', () => {
     view.update(1);
     view.dispose();
     expect(scene.children).not.toContain(view.group);
+  });
+
+  it('the ground is a light mesh: fine round the track, coarse far away', () => {
+    const { xs, zs } = terrain;
+    const tris = 2 * (xs.length - 1) * (zs.length - 1);
+    // A uniform 8 m grid would be 61k triangles; software renderers draw them all every frame.
+    expect(tris).toBeLessThan(20_000);
+    expect(xs[0]).toBe(TERRAIN.minX);
+    expect(zs[zs.length - 1]).toBe(TERRAIN.minZ + TERRAIN.size);
+    for (const lines of [xs, zs]) {
+      for (let i = 1; i < lines.length; i++) {
+        const cell = lines[i] - lines[i - 1];
+        expect(cell).toBeGreaterThan(TERRAIN.step * 0.5);
+        // (The edge cell may take up a remainder of up to half a cell.)
+        expect(cell).toBeLessThanOrEqual(TERRAIN.maxStep * 1.5);
+      }
+    }
+    // Everywhere the road shapes the ground (40 m round it), the cells are the fine ones.
+    const cellAt = (lines: Float32Array, v: number) => {
+      const i = lines.findIndex((l) => l > v);
+      return lines[i] - lines[i - 1];
+    };
+    for (let i = 0; i < t.n; i += 5) {
+      for (const d of [-40, 0, 40]) {
+        expect(cellAt(xs, t.px[i] + d)).toBeCloseTo(TERRAIN.step, 3);
+        expect(cellAt(zs, t.pz[i] + d)).toBeCloseTo(TERRAIN.step, 3);
+      }
+    }
+  });
+
+  it('heightAt is the height of the drawn ground, near and far', () => {
+    const scene = new THREE.Scene();
+    const view = buildTrackView(t, scene);
+    let ground: THREE.Mesh | null = null;
+    view.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.geometry.index && m.geometry.index.count / 3 > 5000) ground ??= m;
+    });
+    expect(ground).not.toBeNull();
+    view.group.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    let rnd = 7;
+    const next = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    for (let k = 0; k < 300; k++) {
+      const x = TERRAIN.minX + 1 + next() * (TERRAIN.size - 2);
+      const z = TERRAIN.minZ + 1 + next() * (TERRAIN.size - 2);
+      ray.set(new THREE.Vector3(x, 500, z), down);
+      const hit = ray.intersectObject(ground!)[0];
+      expect(hit, `${x}, ${z}`).toBeDefined();
+      expect(terrain.heightAt(x, z)).toBeCloseTo(hit.point.y, 2);
+    }
+    view.dispose();
   });
 });
 

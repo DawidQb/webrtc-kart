@@ -21,6 +21,11 @@ export const SILENCE_TIMEOUT = 5000;
  * tab): the friend's messages may still be waiting in our queue, so the silence restarts.
  */
 const SELF_STALL = 1000;
+/**
+ * Before the friend's first kart state of this race, they may still be building the race
+ * (a slow device can freeze for seconds compiling shaders): wait this long (ms) instead.
+ */
+export const STARTUP_GRACE = 20000;
 
 /** What a RaceSession needs from the network during an online race. */
 export interface RaceNet {
@@ -53,6 +58,8 @@ export class LinkRaceNet implements RaceNet {
   /** Silence is measured from the later of this and the last message. */
   private quietSince = Date.now();
   private lastCheck = 0;
+  /** A kart state arrived since bind(): the friend's race is running. */
+  private racing = false;
 
   constructor(
     private readonly link: GameLink,
@@ -63,6 +70,7 @@ export class LinkRaceNet implements RaceNet {
     }
     const offState = link.onState((p) => {
       if (!this.clock) return;
+      this.racing = true;
       this.sync.observe(p.time, this.clock());
       for (const k of p.karts) {
         let b = this.buffers.get(k.slot);
@@ -79,7 +87,9 @@ export class LinkRaceNet implements RaceNet {
     const now = Date.now();
     if (this.lastCheck && now - this.lastCheck > SELF_STALL) this.quietSince = now;
     this.lastCheck = now;
-    const silent = now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT;
+    const silent = this.racing
+      ? now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT
+      : now - this.quietSince > STARTUP_GRACE;
     if (l.conn.status === 'closed' || l.peerLeft || silent) {
       this.gone = true;
       // Close our side too, so a silent peer that comes back sees the end as well.

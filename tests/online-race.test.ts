@@ -422,6 +422,37 @@ describe('silence detection', () => {
   });
   afterEach(() => vi.useRealTimers());
 
+  it('gives a friend who is still loading the race longer than 5 s', async () => {
+    const { host, guest } = await onlineRace({ laps: 1 });
+    // The guest's device is still building its race (no kart states yet): 15 s pass.
+    for (let i = 0; i < 15 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(false);
+    // Once its race runs, the usual 5 s silence rule applies.
+    for (let i = 0; i < 1 / SIM_DT; i++) tick(host, guest);
+    for (let i = 0; i < 5.5 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(true);
+  });
+
+  it('a friend whose race never starts is gone after the grace period', async () => {
+    const { host } = await onlineRace({ laps: 1 });
+    for (let i = 0; i < 19 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(false);
+    for (let i = 0; i < 1.5 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(true);
+  });
+
   it('does not blame the friend when *we* were frozen (messages still queued)', async () => {
     const { host, guest, links } = await onlineRace({ laps: 1 });
     for (let i = 0; i < 4 / SIM_DT; i++) tick(host, guest);

@@ -153,6 +153,19 @@ describe('Multiplayer page', () => {
     expect(hs.settings).toEqual({ track: 'neon', powerUps: true, difficulty: 'normal', laps: 3 });
   });
 
+  it('lobby: the ping updates in place, so a click is never lost to a re-render', async () => {
+    const { guest } = await lobbyPair();
+    await vi.advanceTimersByTimeAsync(10);
+    const ready = button(guest.el, 'Jestem gotowy!');
+    const ping = guest.el.querySelector('.mp-ping')!;
+    expect(ping.textContent).toMatch(/^Ping: \d+ ms$/);
+    // Several pings later the same button (and ping line) are still on the page.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(guest.el.contains(ready)).toBe(true);
+    expect(guest.el.contains(ping)).toBe(true);
+    expect(guest.el.querySelector('.mp-ping')).toBe(ping);
+  });
+
   it('lobby: on a colour clash the guest gets another colour, seen by both', async () => {
     const { host, guest } = await lobbyPair({ name: 'Ala', color: 3 }, { name: 'Olek', color: 3 });
     await vi.advanceTimersByTimeAsync(5);

@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { ResolutionGovernor } from '../src/game/renderer';
+
+const feed = (g: ResolutionGovernor, dt: number, n: number) => {
+  const changes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = g.sample(dt);
+    if (r !== null) changes.push(r);
+  }
+  return changes;
+};
+
+describe('ResolutionGovernor', () => {
+  it('keeps the resolution while frames are fine (60 fps)', () => {
+    expect(feed(new ResolutionGovernor(2), 1 / 60, 1000)).toEqual([]);
+  });
+
+  it('steps down while frames are slow, never below the minimum, never back up', () => {
+    const g = new ResolutionGovernor(2);
+    expect(feed(g, 1 / 30, 1000)).toEqual([1.75, 1.5, 1.25, 1]);
+    expect(feed(g, 1 / 120, 1000)).toEqual([]);
+    expect(g.ratio).toBe(1);
+  });
+
+  it('ignores long gaps (hidden tab, loading) and short hitches', () => {
+    const g = new ResolutionGovernor(2);
+    expect(feed(g, 2, 500)).toEqual([]);
+    expect(g.ratio).toBe(2);
+    // One hitch among good frames doesn't lower the average past the limit.
+    const changes: number[] = [];
+    for (let i = 0; i < 900; i++) {
+      const r = g.sample(i % 90 === 0 ? 0.3 : 1 / 60);
+      if (r !== null) changes.push(r);
+    }
+    expect(changes).toEqual([]);
+  });
+
+  it('adapts quickly even on a very slow machine (5 fps)', () => {
+    const g = new ResolutionGovernor(2);
+    expect(feed(g, 0.2, 8)).toEqual([1.75]); // after ~1.5 s, not after 90 frames
+  });
+
+  it('does nothing on a 1x screen', () => {
+    expect(feed(new ResolutionGovernor(1, 1), 1 / 20, 1000)).toEqual([]);
+  });
+});

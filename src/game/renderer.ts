@@ -4,14 +4,55 @@ export interface RenderContext {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
+  /** Per rendered frame (seconds since the last): lowers the resolution if the GPU can't keep up. */
+  adapt?(elapsed: number): void;
   dispose(): void;
+}
+
+/** Frames slower than this on average (~45 fps) mean the GPU is struggling. */
+const SLOW_FRAME = 1 / 45;
+/** Judge over this much time (s), so slow machines adapt as quickly as fast ones. */
+const WINDOW = 1.5;
+/** Longer gaps are not rendering (hidden tab, loading a track). */
+const GAP = 0.5;
+
+/**
+ * Adaptive resolution: if frames stay slow (over a 1.5 s window), drop the pixel ratio a step, down
+ * to `min`. It never goes back up, so it can't oscillate. Long gaps (hidden tab, loading) are
+ * ignored.
+ */
+export class ResolutionGovernor {
+  private time = 0;
+  private frames = 0;
+  constructor(
+    public ratio: number,
+    private readonly min = 1,
+    private readonly step = 0.25,
+  ) {}
+
+  /** Returns the new pixel ratio when it changes, else null. */
+  sample(elapsed: number): number | null {
+    if (elapsed <= 0 || elapsed > GAP || this.ratio <= this.min) return null;
+    this.time += elapsed;
+    this.frames++;
+    if (this.time < WINDOW) return null;
+    const avg = this.time / this.frames;
+    this.time = 0;
+    this.frames = 0;
+    if (avg <= SLOW_FRAME) return null;
+    this.ratio = Math.max(this.min, this.ratio - this.step);
+    return this.ratio;
+  }
 }
 
 export function createRenderContext(container: HTMLElement): RenderContext {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  renderer.setPixelRatio(dpr);
+  const governor = new ResolutionGovernor(dpr, Math.min(1, dpr));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // (PCFSoftShadowMap is deprecated in current three.js and falls back to this anyway.)
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.domElement.className = 'game-canvas';
   container.appendChild(renderer.domElement);
 
@@ -32,6 +73,12 @@ export function createRenderContext(container: HTMLElement): RenderContext {
     renderer,
     scene,
     camera,
+    adapt(elapsed) {
+      const r = governor.sample(elapsed);
+      if (r === null) return;
+      renderer.setPixelRatio(r);
+      resize();
+    },
     dispose() {
       window.removeEventListener('resize', resize);
       renderer.dispose();

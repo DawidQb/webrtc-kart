@@ -205,7 +205,7 @@ function relayDiagnostics(host: import('@playwright/test').Page, guest: typeof h
     ['guest', guest],
   ] as const) {
     p.on('console', (m) => {
-      if (m.text().startsWith('net:') || m.text().startsWith('diag:'))
+      if (m.text().startsWith('net:'))
         console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s ${name}] ${m.text()}`);
     });
   }

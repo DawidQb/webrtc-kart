@@ -17,8 +17,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      # TEMP: hunting the CI false disconnect
-      - run: SITE_PASSWORD=e2e-test-password npm run build:site && npx playwright test e2e/multiplayer.spec.ts -g rematch --project=game --repeat-each=3 --reporter=list
+      - run: npm run e2e
         env:
           CI: 'true'
       - uses: actions/upload-artifact@v7

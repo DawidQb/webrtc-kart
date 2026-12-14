@@ -419,8 +419,13 @@ describe('silence detection', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     FakePeer.all = [];
+    // Messages take real (timer) time, so they arrive while the sessions step.
+    FakeChannel.conditions = { latency: () => 40, loss: 0, rnd: Math.random };
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    FakeChannel.conditions = null;
+    vi.useRealTimers();
+  });
 
   it('gives a friend who is still loading the race longer than 5 s', async () => {
     const { host, guest } = await onlineRace({ laps: 1 });
@@ -430,13 +435,29 @@ describe('silence detection', () => {
       vi.advanceTimersByTime(1000 * SIM_DT);
     }
     expect(host.netLost).toBe(false);
-    // Once its race runs, the usual 5 s silence rule applies.
-    for (let i = 0; i < 1 / SIM_DT; i++) tick(host, guest);
+    // Once its race runs (past the countdown), the usual 5 s silence rule applies.
+    for (let i = 0; i < 4 / SIM_DT; i++) tick(host, guest);
     for (let i = 0; i < 5.5 / SIM_DT; i++) {
       host.step(SIM_DT);
       vi.advanceTimersByTime(1000 * SIM_DT);
     }
     expect(host.netLost).toBe(true);
+  });
+
+  it('a friend who freezes drawing its first frames (after its first kart state) is waited for', async () => {
+    const { host, guest } = await onlineRace({ laps: 1 });
+    // The guest steps a few times and sends its first states...
+    for (let i = 0; i < 1.5 / SIM_DT; i++) tick(host, guest);
+    // ...then freezes for 11 s on its first frames (shaders, textures on a slow device).
+    for (let i = 0; i < 11 / SIM_DT; i++) {
+      host.step(SIM_DT);
+      vi.advanceTimersByTime(1000 * SIM_DT);
+    }
+    expect(host.netLost).toBe(false);
+    // It comes back and the race goes on.
+    for (let i = 0; i < 5 / SIM_DT; i++) tick(host, guest);
+    expect(host.netLost).toBe(false);
+    expect(guest.netLost).toBe(false);
   });
 
   it('a friend whose race never starts is gone after the grace period', async () => {

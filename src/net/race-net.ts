@@ -1,3 +1,4 @@
+import { COUNTDOWN } from '../game/race';
 import { ClockSync, INTERP_DELAY, SnapshotBuffer } from './interp';
 import type { GameLink } from './link';
 import type { GameEvent, NetKart } from './protocol';
@@ -22,8 +23,9 @@ export const SILENCE_TIMEOUT = 5000;
  */
 const SELF_STALL = 1000;
 /**
- * Before the friend's first kart state of this race, they may still be building the race
- * (a slow device can freeze for seconds compiling shaders): wait this long (ms) instead.
+ * Until the friend's race has got past the countdown, they may still be building the race or
+ * drawing its first frames (a slow device can freeze for seconds there, compiling shaders and
+ * uploading textures, even after sending its first kart state): wait this long (ms) instead.
  */
 export const STARTUP_GRACE = 20000;
 
@@ -70,7 +72,8 @@ export class LinkRaceNet implements RaceNet {
     }
     const offState = link.onState((p) => {
       if (!this.clock) return;
-      this.racing = true;
+      // The friend's race clock has passed the countdown: their race is up and running.
+      if (p.time >= COUNTDOWN) this.racing = true;
       this.sync.observe(p.time, this.clock());
       for (const k of p.karts) {
         let b = this.buffers.get(k.slot);

@@ -381,7 +381,6 @@ export class RaceSession {
         this.net!.send({ t: 'progress', slot, lap: r.progress.lap, cp: r.progress.cp });
       }
       if (this.online && evs.some((e) => e.type === 'finish')) {
-        console.warn(`diag: slot ${slot} finished at clock ${this.clock.toFixed(1)}`);
         this.net!.send({
           t: 'finish',
           slot,
@@ -721,26 +720,7 @@ export class RaceSession {
   }
 
   /** Called once per animation frame. */
-  private diag = { at: 0, frames: 0, steps0: 0, maxGap: 0 };
   frame(elapsed: number): void {
-    // TEMP diagnostics (CI false-disconnect hunt).
-    if (this.net) {
-      const now = Date.now();
-      const d = this.diag;
-      d.frames++;
-      d.maxGap = Math.max(d.maxGap, elapsed * 1000);
-      if (!d.at) d.at = now;
-      if (now - d.at >= 2000) {
-        console.warn(
-          `diag: ${d.frames} frames, ${this.stepCount - d.steps0} steps, max gap ${Math.round(d.maxGap)} ms, ` +
-            `clock ${this.clock.toFixed(1)}, phase ${this.phase}, lost ${this.netLost}`,
-        );
-        d.at = now;
-        d.frames = 0;
-        d.steps0 = this.stepCount;
-        d.maxGap = 0;
-      }
-    }
     // Online the race clock follows real time: after a long gap (e.g. the tab was hidden and
     // the browser stopped animating it), the time passes without simulation (the kart stood
     // still), so a hidden tab can't gain time.

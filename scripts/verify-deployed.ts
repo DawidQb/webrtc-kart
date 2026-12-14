@@ -8,6 +8,7 @@
  * Different networks can only be checked by two people.
  */
 import { chromium, firefox, type Browser, type Page } from '@playwright/test';
+import { TRACK_IDS } from '../src/tracks/types.ts';
 
 const URL_ = process.env.SITE_URL;
 const PASSWORD = process.env.SITE_PASSWORD;
@@ -100,36 +101,39 @@ async function findPayload(urls: string[]) {
   return null;
 }
 
-// 2. Race vs AI: both tracks, power-ups on/off, all difficulties (simulated faster).
-await check('§18.2 race vs AI: 2 tracks × power-ups on/off × 3 difficulties', async () => {
-  const { ctx, page, errors } = await unlocked(chrome);
-  const done: string[] = [];
-  for (const track of ['coastal', 'neon'])
-    for (const powerUps of [true, false])
-      for (const difficulty of ['easy', 'normal', 'hard']) {
-        await page.evaluate(
-          ([p, d]) => {
-            const raw = localStorage.getItem('wk.settings');
-            const s = raw ? JSON.parse(raw) : {};
-            localStorage.setItem(
-              'wk.settings',
-              JSON.stringify({ ...s, powerUps: p, difficulty: d }),
-            );
-          },
-          [powerUps, difficulty] as const,
-        );
-        await open(page, `race=1&track=${track}&laps=1&autoplay=1&simspeed=8`);
-        await page.locator('table.results').waitFor({ timeout: 120_000 });
-        const rows = await page.locator('table.results tbody tr').count();
-        assert(rows === 4, `${rows} result rows`);
-        const myTime = await page.locator('table.results tr.me td:nth-child(3)').textContent();
-        assert(/\d:\d\d\.\d{3}/.test(myTime ?? ''), `no time for the player: ${myTime}`);
-        done.push(`${track}/${powerUps ? 'on' : 'off'}/${difficulty}`);
-      }
-  assert(!errors.length, errors.join('; '));
-  await ctx.close();
-  return `${done.length} races finished`;
-});
+// 2. Race vs AI: every track, power-ups on/off, all difficulties (simulated faster).
+await check(
+  `§18.2 race vs AI: ${TRACK_IDS.length} tracks × power-ups on/off × 3 difficulties`,
+  async () => {
+    const { ctx, page, errors } = await unlocked(chrome);
+    const done: string[] = [];
+    for (const track of TRACK_IDS)
+      for (const powerUps of [true, false])
+        for (const difficulty of ['easy', 'normal', 'hard']) {
+          await page.evaluate(
+            ([p, d]) => {
+              const raw = localStorage.getItem('wk.settings');
+              const s = raw ? JSON.parse(raw) : {};
+              localStorage.setItem(
+                'wk.settings',
+                JSON.stringify({ ...s, powerUps: p, difficulty: d }),
+              );
+            },
+            [powerUps, difficulty] as const,
+          );
+          await open(page, `race=1&track=${track}&laps=1&autoplay=1&simspeed=8`);
+          await page.locator('table.results').waitFor({ timeout: 120_000 });
+          const rows = await page.locator('table.results tbody tr').count();
+          assert(rows === 4, `${rows} result rows`);
+          const myTime = await page.locator('table.results tr.me td:nth-child(3)').textContent();
+          assert(/\d:\d\d\.\d{3}/.test(myTime ?? ''), `no time for the player: ${myTime}`);
+          done.push(`${track}/${powerUps ? 'on' : 'off'}/${difficulty}`);
+        }
+    assert(!errors.length, errors.join('; '));
+    await ctx.close();
+    return `${done.length} races finished`;
+  },
+);
 
 // 3 + 4. Online: Chrome ↔ Firefox over the deployed signaling.
 await check('§18.3 online: 3-lap race with 2 bots, then rematch with a track change', async () => {
@@ -141,7 +145,7 @@ await check('§18.3 online: 3-lap race with 2 bots, then rematch with a track ch
   await g.page.goto(`${base}?autoplay=1&simspeed=3#room=${code}`);
   await g.page.locator('.lobby').waitFor({ timeout: 30_000 });
   const races: string[] = [];
-  for (const [i, track] of ['Nadmorski tor', 'Neonowe Miasto'].entries()) {
+  for (const [i, track] of ['Nadmorski tor', 'Neonowe Miasto', 'Żywiec'].entries()) {
     if (i > 0) {
       for (const p of [h.page, g.page]) await p.getByRole('button', { name: 'Rewanż' }).click();
       await h.page.getByRole('button', { name: track }).click();

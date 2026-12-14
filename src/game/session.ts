@@ -223,6 +223,29 @@ export class RaceSession {
       });
     }
     this.reset();
+    this.warmUp();
+  }
+
+  /**
+   * Compile every shader the race can need now, not when something first shows up mid-race
+   * (a kart's first boost flame, the first oil slick): compiling waits for the GPU, which on a
+   * slow device (or software WebGL) froze the page for seconds — long enough for the friend
+   * to give up on us online.
+   */
+  private warmUp(): void {
+    const { scene, camera, renderer } = this.rc;
+    const samples = this.itemsView?.samples() ?? [];
+    for (const m of samples) scene.add(m);
+    const hidden: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
+      }
+    });
+    renderer.compile?.(scene, camera);
+    for (const o of hidden) o.visible = false;
+    for (const m of samples) scene.remove(m);
   }
 
   private makeDriver(setup: RacerSetup, index: number): AiDriver {

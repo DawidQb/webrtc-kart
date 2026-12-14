@@ -38,6 +38,14 @@ export class ItemsView {
     emissiveIntensity: 1,
   });
 
+  /** One of each mesh that appears only mid-race (slick, puck), for compiling shaders early. */
+  samples(): THREE.Mesh[] {
+    return [
+      new THREE.Mesh(this.slickGeo, this.slickMat),
+      new THREE.Mesh(this.puckGeo, this.puckMat),
+    ];
+  }
+
   constructor(
     private readonly scene: THREE.Scene,
     private readonly items: ItemSystem,

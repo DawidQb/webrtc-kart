@@ -1,3 +1,4 @@
+import { COUNTDOWN } from '../game/race';
 import { ClockSync, INTERP_DELAY, SnapshotBuffer } from './interp';
 import type { GameLink } from './link';
 import type { GameEvent, NetKart } from './protocol';
@@ -22,8 +23,9 @@ export const SILENCE_TIMEOUT = 5000;
  */
 const SELF_STALL = 1000;
 /**
- * Before the friend's first kart state of this race, they may still be building the race
- * (a slow device can freeze for seconds compiling shaders): wait this long (ms) instead.
+ * Until the friend's race has got past the countdown, they may still be building the race or
+ * drawing its first frames (a slow device can freeze for seconds there, compiling shaders and
+ * uploading textures, even after sending its first kart state): wait this long (ms) instead.
  */
 export const STARTUP_GRACE = 20000;
 
@@ -70,7 +72,8 @@ export class LinkRaceNet implements RaceNet {
     }
     const offState = link.onState((p) => {
       if (!this.clock) return;
-      this.racing = true;
+      // The friend's race clock has passed the countdown: their race is up and running.
+      if (p.time >= COUNTDOWN) this.racing = true;
       this.sync.observe(p.time, this.clock());
       for (const k of p.karts) {
         let b = this.buffers.get(k.slot);
@@ -85,12 +88,21 @@ export class LinkRaceNet implements RaceNet {
     if (this.gone) return true;
     const l = this.link;
     const now = Date.now();
-    if (this.lastCheck && now - this.lastCheck > SELF_STALL) this.quietSince = now;
+    if (this.lastCheck && now - this.lastCheck > SELF_STALL) {
+      console.warn(`net: this page stalled for ${now - this.lastCheck} ms`);
+      this.quietSince = now;
+    }
     this.lastCheck = now;
     const silent = this.racing
       ? now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT
       : now - this.quietSince > STARTUP_GRACE;
     if (l.conn.status === 'closed' || l.peerLeft || silent) {
+      // Why the friend is considered gone, for anyone debugging a dropped race.
+      console.warn(
+        `net: friend lost (connection ${l.conn.status}, left ${l.peerLeft}, silent ${silent}, ` +
+          `racing ${this.racing}, last heard ${now - l.lastHeard} ms ago, ` +
+          `quiet window ${now - this.quietSince} ms)`,
+      );
       this.gone = true;
       // Close our side too, so a silent peer that comes back sees the end as well.
       l.conn.close();

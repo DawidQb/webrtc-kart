@@ -298,3 +298,53 @@ describe('RaceSession audio', () => {
     session.dispose();
   });
 });
+
+describe('shader warm-up', () => {
+  it('compiles every material before the race, hidden ones and mid-race items included', () => {
+    const rc = fakeRender();
+    const compiled = new Set<THREE.Material>();
+    let calls = 0;
+    (rc.renderer as unknown as { compile: (s: THREE.Scene) => void }).compile = (s) => {
+      calls++;
+      // Like three.js, compile only what is visible at the time.
+      s.traverseVisible((o) => {
+        const m = (o as THREE.Mesh).material;
+        if (m) for (const x of Array.isArray(m) ? m : [m]) compiled.add(x);
+      });
+    };
+    const hiddenBefore: THREE.Object3D[] = [];
+    const session = new RaceSession(document.createElement('div'), rc, {
+      trackId: 'coastal',
+      random: mulberry32(1),
+      racers: [
+        { id: 'me', name: 'Me', color: 0xff0000, control: 'player' },
+        { id: 'b1', name: 'Bolek', color: 0x00ff00, control: 'ai' },
+      ],
+      onQuit: () => {},
+      readInput: () => ({ ...NO_INPUT, pause: false }),
+    });
+    expect(calls).toBe(1);
+    rc.scene.traverse((o) => {
+      if (!o.visible) hiddenBefore.push(o);
+    });
+    // Hidden things (boost flames, sparks) were compiled, and are hidden again.
+    expect(hiddenBefore.length).toBeGreaterThan(0);
+    for (const o of hiddenBefore) {
+      const m = (o as THREE.Mesh).material;
+      if (m && !Array.isArray(m)) expect(compiled.has(m)).toBe(true);
+    }
+    // Every material in the scene now was compiled, plus the slick's and the puck's, which
+    // only appear mid-race (and the samples were taken out again).
+    rc.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m && !Array.isArray(m)) expect(compiled.has(m)).toBe(true);
+    });
+    const sceneMats = new Set<THREE.Material>();
+    rc.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m && !Array.isArray(m)) sceneMats.add(m);
+    });
+    expect([...compiled].filter((m) => !sceneMats.has(m)).length).toBeGreaterThanOrEqual(2);
+    session.dispose();
+  });
+});

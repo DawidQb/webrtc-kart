@@ -22,6 +22,13 @@ export const TERRAIN: GridSpec = {
 export const POND = { cx: 412, cz: 214, r: 20, y: QUARRY.floorY + 0.4 };
 export const SKALKA = { cx: 352, cz: 220, r: 9, top: QUARRY.rimY + 3 };
 
+/**
+ * The City Garden on Castle Hill's southern slope, inside the lap (a level lawn with a pond),
+ * and Karczówka: a forested hill west of the city with the monastery on its top.
+ */
+export const GARDEN = { cx: -118, cz: 12, r: 34, y: 9, pond: 13 };
+export const KARCZOWKA = { cx: -470, cz: 150, r: 85, h: 46 };
+
 /** 1 on the quarry's rim line, < 1 inside (a superellipse). */
 export function quarryE(x: number, z: number): number {
   const dx = Math.abs(x - QUARRY.cx) / QUARRY.rx;
@@ -31,8 +38,10 @@ export function quarryE(x: number, z: number): number {
 
 /** How strongly (0..1) the Silnica's valley shapes the ground at (x, z). */
 function silnica(x: number, z: number, width: number): number {
-  // North–south, from beyond the city down to just short of the quarry.
-  return Math.exp(-(((x - SILNICA.x) / width) ** 2)) * (1 - smooth(60, 100, z));
+  // North–south, from the town's northern edge down to just short of the quarry.
+  return (
+    Math.exp(-(((x - SILNICA.x) / width) ** 2)) * (1 - smooth(60, 100, z)) * smooth(-330, -230, z)
+  );
 }
 
 /** Cheap smooth value noise in [-1, 1]. */
@@ -51,13 +60,23 @@ export function landHeight(x: number, z: number): number {
   h += 10 * Math.exp(-((x + 165) ** 2 + (z + 62) ** 2) / (2 * 75 ** 2));
   const r = Math.hypot(x - 145, z - 95);
   h += smooth(480, 820, r) * (38 + noise(x * 0.5, z * 0.5) * 22);
+  // Karczówka.
+  h +=
+    KARCZOWKA.h * Math.exp(-((x - KARCZOWKA.cx) ** 2 + (z - KARCZOWKA.cz) ** 2) / KARCZOWKA.r ** 2);
+  // The City Garden: a level lawn, the pond sunk into it.
+  const dg = Math.hypot(x - GARDEN.cx, z - GARDEN.cz);
+  if (dg < GARDEN.r + 16) {
+    h += (GARDEN.y - h) * smooth(GARDEN.r + 16, GARDEN.r, dg);
+    h -= 1.2 * smooth(GARDEN.pond + 3, GARDEN.pond - 3, dg);
+  }
   // The Silnica: a shallow valley with a channel in its floor.
   h -= 4.5 * silnica(x, z, 34);
-  if (Math.abs(x - SILNICA.x) < 7 && z < 80) h = Math.min(h, SILNICA.y - 0.8);
+  if (Math.abs(x - SILNICA.x) < 7 && z < 80 && z > -300) h = Math.min(h, SILNICA.y - 0.8);
   // Kadzielnia: steep walls down to the quarry floor, a low rim round it.
   const e = quarryE(x, z);
   if (e < 1.1) {
-    const wall = smooth(0.9, 1, e);
+    // Near-vertical walls (the cliffs stand on this step), a gentler lip above.
+    const wall = smooth(0.935, 0.975, e);
     h = QUARRY.floorY + (Math.max(h, QUARRY.rimY) - QUARRY.floorY) * wall;
     // The pond, sunk into the floor, and Skałka Geologów standing out of it.
     const dp = Math.hypot(x - POND.cx, z - POND.cz);
@@ -65,7 +84,7 @@ export function landHeight(x: number, z: number): number {
     const ds = Math.hypot(x - SKALKA.cx, z - SKALKA.cz);
     h = Math.max(
       h,
-      QUARRY.floorY + (SKALKA.top - QUARRY.floorY) * smooth(SKALKA.r + 3, SKALKA.r - 3, ds),
+      QUARRY.floorY + (SKALKA.top - QUARRY.floorY) * smooth(SKALKA.r - 1, SKALKA.r - 5, ds),
     );
   }
   return h;

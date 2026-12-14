@@ -45,6 +45,9 @@ export class ResolutionGovernor {
   }
 }
 
+/** How far the camera sees (m): scenery beyond it is cut off. */
+export const CAMERA_FAR = 2000;
+
 export function createRenderContext(container: HTMLElement): RenderContext {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const dpr = Math.min(window.devicePixelRatio, 2);
@@ -57,7 +60,7 @@ export function createRenderContext(container: HTMLElement): RenderContext {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 2000);
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.1, CAMERA_FAR);
 
   const resize = () => {
     const w = container.clientWidth || window.innerWidth;

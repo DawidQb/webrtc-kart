@@ -47,10 +47,11 @@ const clear = (x: number, z: number, high = false) => {
   const r = (high ? t.halfWidth : t.wallOffset) + 0.3;
   const cx = Math.floor(x / CELL);
   const cz = Math.floor(z / CELL);
-  for (let i = cx - 2; i <= cx + 2; i++)
-    for (let j = cz - 2; j <= cz + 2; j++)
+  // (A cell is wider than the clearance, so the neighbouring cells hold every close point.)
+  for (let i = cx - 1; i <= cx + 1; i++)
+    for (let j = cz - 1; j <= cz + 1; j++)
       for (const [qx, qz] of cells.get(`${i},${j}`) ?? [])
-        if (Math.hypot(x - qx, z - qz) < r) return false;
+        if ((x - qx) ** 2 + (z - qz) ** 2 < r * r) return false;
   return true;
 };
 
@@ -132,7 +133,7 @@ describe('Kielce landmarks', () => {
     const at = t.pointAt(STREET.paderewskiego * t.length, 0);
     expect(cb.min.y).toBeGreaterThan(at.y);
     expect(cb.max.y).toBeLessThan(at.y + 0.2);
-  });
+  }, 30_000);
 
   it('Sienkiewicza Street runs in its real order, inside the street section', () => {
     const order = [

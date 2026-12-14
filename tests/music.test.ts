@@ -21,7 +21,7 @@ beforeEach(() => {
   reloadSettings();
 });
 
-const IDS: SongId[] = ['menu', 'coastal', 'neon', 'zywiec'];
+const IDS: SongId[] = ['menu', 'coastal', 'neon', 'zywiec', 'kielce'];
 /** Nodes started per note, by instrument (see Playback.play). */
 const NODES = { bass: 2, lead: 1, arp: 1, kick: 1, snare: 2, hat: 1 } as const;
 
@@ -73,6 +73,8 @@ describe('songs', () => {
     expect(lead('coastal')).not.toBe(lead('neon'));
     expect(lead('zywiec')).not.toBe(lead('coastal'));
     expect(lead('zywiec')).not.toBe(lead('neon'));
+    expect(lead('kielce')).not.toBe(lead('zywiec'));
+    expect(lead('kielce')).not.toBe(lead('coastal'));
   });
 
   it("a '-' in a bass line holds the note before it, rather than playing another", () => {
@@ -104,6 +106,51 @@ describe('songs', () => {
     ]);
     expect(() => parseBar('A4:4 B4:4')).toThrow(/8 steps/);
     expect(() => parseBar('H4:16')).toThrow(/bad note/);
+  });
+});
+
+describe('Kielce spring synth-pop', () => {
+  const song = SONGS.kielce;
+  const of = (inst: string) => (step: number) => song.events[step].filter((e) => e.inst === inst);
+  const bars = song.steps / STEPS_PER_BAR;
+
+  it('is upbeat (120–130 bpm) and major: every lead note is in A major', () => {
+    expect(song.bpm).toBeGreaterThanOrEqual(120);
+    expect(song.bpm).toBeLessThanOrEqual(130);
+    const A_MAJOR = [9, 11, 1, 2, 4, 6, 8];
+    for (const e of song.events.flat().filter((e) => e.inst === 'lead'))
+      expect(A_MAJOR).toContain(e.midi % 12);
+    // Not a folk tune on a fiddle: a plain synth lead.
+    expect(song.leadVoice).toBe('square');
+  });
+
+  it('has a four-on-the-floor kick, and bright arps in every bar', () => {
+    for (let step = 0; step < song.steps; step++) {
+      expect(of('kick')(step).length, `kick at ${step}`).toBe(step % 4 === 0 ? 1 : 0);
+    }
+    for (let bar = 0; bar < bars; bar++) {
+      const arps = Array.from({ length: STEPS_PER_BAR }, (_, s) => of('arp')(bar * 16 + s).length);
+      expect(arps.filter((n) => n > 0).length).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('its hook comes back: the verse returns after the chorus', () => {
+    const leadBar = (bar: number) =>
+      Array.from({ length: STEPS_PER_BAR }, (_, s) =>
+        of('lead')(bar * 16 + s)
+          .map((e) => `${s}:${e.midi}:${e.len}`)
+          .join(),
+      ).join('|');
+    for (let bar = 0; bar < 4; bar++) expect(leadBar(16 + bar)).toBe(leadBar(bar));
+    // The chorus is higher than the verse.
+    const mean = (from: number) => {
+      const notes = song.events
+        .slice(from * 16, (from + 8) * 16)
+        .flat()
+        .filter((e) => e.inst === 'lead');
+      return notes.reduce((a, e) => a + e.midi, 0) / notes.length;
+    };
+    expect(mean(8)).toBeGreaterThan(mean(0) + 3);
   });
 });
 
@@ -161,7 +208,7 @@ describe('MusicPlayer', () => {
     expect(ctx.started.length).toBeGreaterThan(0);
   });
 
-  it.each(['coastal', 'zywiec'] as const)(
+  it.each(['coastal', 'zywiec', 'kielce'] as const)(
     '%s loops seamlessly: every step is scheduled exactly once, on time, across the loop seam',
     async (id) => {
       const { ctx, music } = await setup();
@@ -233,9 +280,11 @@ describe('MusicPlayer', () => {
     };
     const races = await Promise.all((['coastal', 'neon'] as const).map(loudness));
     const mean = (races[0] + races[1]) / 2;
-    const z = await loudness('zywiec');
-    expect(z / mean).toBeGreaterThan(0.6);
-    expect(z / mean).toBeLessThan(1.6);
+    for (const id of ['zywiec', 'kielce'] as const) {
+      const ratio = (await loudness(id)) / mean;
+      expect(ratio, id).toBeGreaterThan(0.6);
+      expect(ratio, id).toBeLessThan(1.6);
+    }
   });
 
   it('every note starts from silence and ends at silence (no clicks)', async () => {

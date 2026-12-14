@@ -1,11 +1,11 @@
 import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
-export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec';
+export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce';
 
-/** The race song for a track (a track without its own song borrows Coastal's). */
+/** The race song for a track: every track has its own (a song id per track id). */
 export function trackSong(id: TrackId): SongId {
-  return id === 'coastal' || id === 'neon' || id === 'zywiec' ? id : 'coastal';
+  return id;
 }
 
 /** How the lead sounds: a plain square, or a bright, nasal fiddle with vibrato. */
@@ -71,7 +71,7 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 /** Note names for chord roots in authoring: C4 = 60. */
-const N = { C: 48, D: 50, E: 52, F: 53, G: 55, A: 57, B: 59 } as const;
+const N = { C: 48, D: 50, E: 52, F: 53, 'F#': 54, G: 55, A: 57, B: 59 } as const;
 
 const PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -425,5 +425,60 @@ export const SONGS: Record<SongId, Song> = {
     leadOctave: 5,
     leadDensity: 0,
     leadVoice: 'fiddle',
+  }),
+  // Fresh spring synth-pop for Kielce: 124 bpm, 24 bars (46.5 s), in A major. Four on the
+  // floor, bouncing octave bass, bright 16th-note arps, and a written hook: verse (the hook
+  // over I–V–vi–IV), a higher, bouncier chorus, then the verse again, its last bar running
+  // down into the top of the loop.
+  kielce: build({
+    id: 'kielce',
+    bpm: 124,
+    seed: 2505,
+    key: 9,
+    scale: MAJOR,
+    chords: [
+      ...[C('A'), C('E'), C('F#', 'min'), C('D'), C('A'), C('E'), C('D'), C('E')],
+      ...[C('D'), C('A'), C('E'), C('F#', 'min'), C('D'), C('A'), C('E'), C('E')],
+      ...[C('A'), C('E'), C('F#', 'min'), C('D'), C('A'), C('E'), C('D'), C('E')],
+    ],
+    melody: [
+      // Verse: the hook.
+      'E5:2 C#5:2 E5:3 F#5:3 E5:2 C#5:2 B4:2',
+      'B4:2 G#4:2 B4:3 C#5:3 B4:4 r:2',
+      'C#5:2 A4:2 C#5:3 E5:3 F#5:4 r:2',
+      'F#5:2 E5:2 D5:2 C#5:2 D5:4 A4:4',
+      'E5:2 C#5:2 E5:3 F#5:3 E5:2 C#5:2 B4:2',
+      'B4:2 G#4:2 B4:3 E5:3 G#5:4 r:2',
+      'A5:2 F#5:2 D5:2 F#5:2 A5:3 F#5:3 E5:2',
+      'E5:4 B4:2 G#4:2 E4:6 r:2',
+      // Chorus.
+      'A5:3 A5:3 F#5:2 A5:3 B5:3 A5:2',
+      'C#6:3 B5:3 A5:2 E5:4 r:4',
+      'B5:3 B5:3 G#5:2 B5:3 C#6:3 B5:2',
+      'A5:3 G#5:3 F#5:2 C#5:4 r:4',
+      'A5:3 A5:3 F#5:2 A5:3 B5:3 A5:2',
+      'C#6:3 E6:3 C#6:2 A5:4 B5:4',
+      'G#5:3 A5:3 B5:2 G#5:4 E5:4',
+      'B5:4 G#5:2 E5:2 B4:4 r:4',
+      // Verse again, with a new ending.
+      'E5:2 C#5:2 E5:3 F#5:3 E5:2 C#5:2 B4:2',
+      'B4:2 G#4:2 B4:3 C#5:3 B4:4 r:2',
+      'C#5:2 A4:2 C#5:3 E5:3 F#5:4 r:2',
+      'F#5:2 E5:2 D5:2 C#5:2 D5:4 A4:4',
+      'E5:2 C#5:2 E5:3 A5:3 G#5:2 F#5:2 E5:2',
+      'D5:2 E5:2 F#5:2 G#5:2 B5:4 G#5:4',
+      'A5:2 F#5:2 D5:2 F#5:2 A5:3 B5:3 A5:2',
+      'G#5:2 F#5:2 E5:2 D5:2 C#5:2 B4:2 G#4:2 B4:2',
+    ],
+    bass: 'r.o.r.o.r.o.r.o.',
+    drums: {
+      kick: 'x...x...x...x...',
+      snare: '....x.......x...',
+      hat: '..x...x...x...xo',
+      fill: '....x.......x.xx',
+    },
+    arp: true,
+    leadOctave: 5,
+    leadDensity: 0,
   }),
 };

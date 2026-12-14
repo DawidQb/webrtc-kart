@@ -45,6 +45,7 @@ export const eo: Messages = {
   'track.coastal': 'Marborda cirkvito',
   'track.neon': 'Neona Urbo',
   'track.zywiec': 'Żywiec',
+  'track.kielce': 'Kielce',
   'settings.language': 'Lingvo',
   'settings.music': 'Muziko',
   'settings.sfx': 'Sonefektoj',

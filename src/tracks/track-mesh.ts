@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { buildKielceScenery } from './kielce-scenery';
 import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 import type { TrackId } from './types';
@@ -16,6 +17,7 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean }> =
   coastal: { build: (t, g, d) => buildCoastalScenery(t, g, d) },
   neon: { build: buildNeonScenery },
   zywiec: { build: buildZywiecScenery, ownGround: true },
+  kielce: { build: buildKielceScenery, ownGround: true },
 };
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
@@ -107,10 +109,9 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     const f = t.sAt(i) / t.length;
     return (t.def.paved ?? []).some(([a, b]) => f >= a && f < b);
   };
-  const setts = [
-    color(th.road).offsetHSL(0, 0, 0.03),
-    color(th.road).offsetHSL(0.02, 0.04, -0.015),
-  ];
+  const setts = th.setts
+    ? th.setts.map(color)
+    : [color(th.road).offsetHSL(0, 0, 0.03), color(th.road).offsetHSL(0.02, 0.04, -0.015)];
   add(
     new THREE.Mesh(
       ribbon(t, edgeAt(t, hw, 0.02), edgeAt(t, -hw, 0.02), (i) =>

@@ -44,6 +44,7 @@ export const pl = {
   'track.coastal': 'Nadmorski tor',
   'track.neon': 'Neonowe Miasto',
   'track.zywiec': 'Żywiec',
+  'track.kielce': 'Kielce',
   'settings.language': 'Język',
   'settings.music': 'Muzyka',
   'settings.sfx': 'Efekty dźwiękowe',

@@ -45,6 +45,7 @@ export const sw: Messages = {
   'track.coastal': 'Saketi ya Pwani',
   'track.neon': 'Jiji la Neon',
   'track.zywiec': 'Żywiec',
+  'track.kielce': 'Kielce',
   'settings.language': 'Lugha',
   'settings.music': 'Muziki',
   'settings.sfx': 'Athari za sauti',

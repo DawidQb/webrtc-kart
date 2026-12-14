@@ -20,7 +20,7 @@ const onDam = (i: number) => terrain.isDam(i);
 
 describe('Żywiec track', () => {
   it('is the third track, a closed lap of about 1.2 km', () => {
-    expect(TRACK_IDS).toEqual(['coastal', 'neon', 'zywiec']);
+    expect(TRACK_IDS.slice(0, 3)).toEqual(['coastal', 'neon', 'zywiec']);
     expect(t.length).toBeGreaterThan(1100);
     expect(t.length).toBeLessThan(1300);
     expect(t.hasBridge).toBe(false);

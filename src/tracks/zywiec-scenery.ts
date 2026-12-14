@@ -16,6 +16,7 @@ import {
 } from './zywiec-landmarks';
 import { buildMountains } from './zywiec-mountains';
 import { buildTown } from './zywiec-town';
+import { terrainMesh } from './terrain';
 import { buildTerrain, LAKE, LAKE_Y, lakeE, VALLEY_Y, type Terrain } from './zywiec-terrain';
 
 type Disposable = { dispose(): void };
@@ -38,7 +39,7 @@ export function buildZywiecScenery(
   };
 
   const terrain = buildTerrain(t);
-  add(terrainMesh(terrain));
+  add(basinMesh(terrain));
 
   // Lake Żywiec: a still surface at the reservoir level, warm with the low sun.
   const lakeShape = new THREE.Shape();
@@ -314,54 +315,17 @@ function flatSide(): THREE.MeshStandardMaterial {
 }
 
 /** The basin's ground: one mesh, coloured by height (shore, meadow, autumn slopes). */
-function terrainMesh(terrain: Terrain): THREE.Mesh {
-  const { xs, zs, heights } = terrain;
-  const n = xs.length;
-  const nz = zs.length;
-  const pos = new Float32Array(n * nz * 3);
-  const col = new Float32Array(n * nz * 3);
+function basinMesh(terrain: Terrain): THREE.Mesh {
   const meadow = color(0x8a9a4b);
   const shore = color(0xb9a77a);
   const autumn = color(0xa2632f);
   const bed = color(0x55684f);
   const high = color(0x6e5a3e);
-  const c = new THREE.Color();
-  for (let a = 0; a < nz; a++) {
-    for (let b = 0; b < n; b++) {
-      const v = a * n + b;
-      const y = heights[v];
-      pos.set([xs[b], y, zs[a]], v * 3);
-      const e = lakeE(xs[b], zs[a]);
-      if (e < 0.97) c.copy(bed);
-      else if (e < 1.12 && y < LAKE_Y + 1.2) c.copy(shore);
-      else c.copy(meadow).lerp(autumn, Math.min(1, Math.max(0, (y - 4) / 18)));
-      if (y > 40) c.lerp(high, Math.min(1, (y - 40) / 30));
-      // A little variation, so the slopes are not flat colour.
-      const j = (Math.sin(v * 12.9898) * 43758.5453) % 1;
-      c.offsetHSL(0, 0, j * 0.03);
-      col.set([c.r, c.g, c.b], v * 3);
-    }
-  }
-  const idx: number[] = [];
-  for (let a = 0; a < nz - 1; a++) {
-    for (let b = 0; b < n - 1; b++) {
-      const v00 = a * n + b;
-      const v10 = v00 + 1;
-      const v01 = v00 + n;
-      const v11 = v01 + 1;
-      // Split along v10–v01 (as Terrain.heightAt assumes); faces point up.
-      idx.push(v00, v01, v10, v10, v01, v11);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }),
-  );
-  mesh.receiveShadow = true;
-  return mesh;
+  return terrainMesh(terrain, (x, y, z, c) => {
+    const e = lakeE(x, z);
+    if (e < 0.97) c.copy(bed);
+    else if (e < 1.12 && y < LAKE_Y + 1.2) c.copy(shore);
+    else c.copy(meadow).lerp(autumn, Math.min(1, Math.max(0, (y - 4) / 18)));
+    if (y > 40) c.lerp(high, Math.min(1, (y - 40) / 30));
+  });
 }

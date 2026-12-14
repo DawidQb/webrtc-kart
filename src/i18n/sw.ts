@@ -44,6 +44,7 @@ export const sw: Messages = {
   'difficulty.hard': 'Ngumu',
   'track.coastal': 'Saketi ya Pwani',
   'track.neon': 'Jiji la Neon',
+  'track.zywiec': 'Żywiec',
   'settings.language': 'Lugha',
   'settings.music': 'Muziki',
   'settings.sfx': 'Athari za sauti',

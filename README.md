@@ -3,8 +3,8 @@
 An original arcade kart racer for the browser. Race 3 AI karts, chase your own ghost in Time
 Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC connection.
 
-- **Tracks**: Coastal Circuit (a seaside circuit with a jump) and Neon City (a night-time
-  figure-8 with a bridge).
+- **Tracks**: Coastal Circuit (a seaside circuit with a jump), Neon City (a night-time
+  figure-8 with a bridge) and Żywiec (an autumn mountain town, with a dam crossing).
 - **Driving**: drifting with two-stage mini-turbos, boost pads, jumps, kart bumping.
 - **Power-ups** (can be switched off): turbo, oil slick, homing puck.
 - **AI**: easy, normal or hard.
@@ -76,17 +76,17 @@ when Supabase is configured, add `?signal=local`.
 
 Useful URL parameters (development and tests):
 
-| Parameter                 | Effect                                           |
-| ------------------------- | ------------------------------------------------ |
-| `?race=1`, `?race=tt`     | Skip the menu: race vs AI, or Time Trial         |
-| `?track=coastal` / `neon` | Track for `?race`                                |
-| `?laps=N`                 | Shorter races (also online, on the host)         |
-| `?autoplay=1`             | The autopilot drives the player                  |
-| `?simspeed=N`             | Simulate N times faster (slow test machines)     |
-| `?debug=1`                | Expose `window.__session()` and `window.__audio` |
-| `?signal=local`           | Same-browser signaling (two tabs)                |
-| `?nobackdrop=1`           | Don't render the menu's 3D backdrop              |
-| `?cam=x,y,z,yaw,pitch`    | Free camera for looking at a track               |
+| Parameter                            | Effect                                           |
+| ------------------------------------ | ------------------------------------------------ |
+| `?race=1`, `?race=tt`                | Skip the menu: race vs AI, or Time Trial         |
+| `?track=coastal` / `neon` / `zywiec` | Track for `?race`                                |
+| `?laps=N`                            | Shorter races (also online, on the host)         |
+| `?autoplay=1`                        | The autopilot drives the player                  |
+| `?simspeed=N`                        | Simulate N times faster (slow test machines)     |
+| `?debug=1`                           | Expose `window.__session()` and `window.__audio` |
+| `?signal=local`                      | Same-browser signaling (two tabs)                |
+| `?nobackdrop=1`                      | Don't render the menu's 3D backdrop              |
+| `?cam=x,y,z,yaw,pitch`               | Free camera for looking at a track               |
 
 ### Tests
 

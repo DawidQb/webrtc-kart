@@ -1,6 +1,12 @@
+import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
 export type SongId = 'menu' | 'coastal' | 'neon';
+
+/** The race song for a track (a track without its own song borrows Coastal's). */
+export function trackSong(id: TrackId): SongId {
+  return id === 'coastal' || id === 'neon' ? id : 'coastal';
+}
 export type Instrument = 'bass' | 'lead' | 'arp' | 'kick' | 'snare' | 'hat';
 
 export interface NoteEvent {

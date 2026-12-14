@@ -24,7 +24,7 @@ export class MenuBackdrop {
   ) {
     const track = getTrack(trackId);
     this.view = buildTrackView(track, rc.scene);
-    this.lights = new Lighting(rc.scene, track.def.theme.night);
+    this.lights = new Lighting(rc.scene, track.def.theme);
     const p = track.gridSlot(0);
     const k = createKart(track, p.x, p.z, p.yaw, p.y);
     this.state = k;

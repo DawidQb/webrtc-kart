@@ -1,5 +1,5 @@
 import { KART_COLORS } from './game/kart-view';
-import type { TrackId } from './tracks/types';
+import { isTrackId, type TrackId } from './tracks/types';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
@@ -50,7 +50,7 @@ export function sanitize(raw: unknown): Settings {
     difficulty: DIFFICULTIES.includes(r.difficulty as Difficulty)
       ? (r.difficulty as Difficulty)
       : d.difficulty,
-    track: r.track === 'coastal' || r.track === 'neon' ? r.track : d.track,
+    track: isTrackId(r.track) ? r.track : d.track,
     musicVolume: clamp01(r.musicVolume, d.musicVolume),
     sfxVolume: clamp01(r.sfxVolume, d.sfxVolume),
     muted: typeof r.muted === 'boolean' ? r.muted : d.muted,

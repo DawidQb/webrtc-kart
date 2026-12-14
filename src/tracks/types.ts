@@ -1,4 +1,10 @@
-export type TrackId = 'coastal' | 'neon';
+/** Every track, in menu order. */
+export const TRACK_IDS = ['coastal', 'neon', 'zywiec'] as const;
+export type TrackId = (typeof TRACK_IDS)[number];
+
+export function isTrackId(x: unknown): x is TrackId {
+  return TRACK_IDS.includes(x as TrackId);
+}
 
 /** A ramp on the road: height rises linearly over `length` metres, then drops. */
 export interface RampDef {
@@ -38,6 +44,20 @@ export interface TrackTheme {
   barrierA: number;
   barrierB: number;
   night: boolean;
+  /** Colour at the top of the sky, for a gradient down to `sky` at the horizon. */
+  skyTop?: number;
+  /** Sunlight other than the default midday sun. */
+  light?: TrackLight;
+}
+
+export interface TrackLight {
+  sun: number;
+  intensity: number;
+  /** Hemisphere fill: colour from the sky and from the ground. */
+  sky: number;
+  ground: number;
+  /** Direction towards the sun (any length). */
+  dir: [number, number, number];
 }
 
 export interface TrackDef {
@@ -52,6 +72,8 @@ export interface TrackDef {
   boostPads: PadDef[];
   itemRows: ItemRowDef[];
   theme: TrackTheme;
+  /** Lap ranges (fractions, from < to) drawn as cobblestones. Visual only: drives like road. */
+  paved?: [number, number][];
   /** Seed for scenery placement. */
   seed: number;
 }

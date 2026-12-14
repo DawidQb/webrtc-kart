@@ -1,9 +1,10 @@
 import { coastal } from './coastal';
 import { neon } from './neon';
 import { Track } from './track';
+import { zywiec } from './zywiec';
 import type { TrackDef, TrackId } from './types';
 
-export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = { coastal, neon };
+export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = { coastal, neon, zywiec };
 
 const cache = new Map<TrackId, Track>();
 
@@ -20,3 +21,4 @@ export function getTrack(id: TrackId): Track {
 
 export { Track } from './track';
 export type { TrackDef, TrackId } from './types';
+export { TRACK_IDS, isTrackId } from './types';

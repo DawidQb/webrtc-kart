@@ -43,6 +43,7 @@ export const pl = {
   'difficulty.hard': 'Trudny',
   'track.coastal': 'Nadmorski tor',
   'track.neon': 'Neonowe Miasto',
+  'track.zywiec': 'Żywiec',
   'settings.language': 'Język',
   'settings.music': 'Muzyka',
   'settings.sfx': 'Efekty dźwiękowe',

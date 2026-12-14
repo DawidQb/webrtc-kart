@@ -44,6 +44,7 @@ export const eo: Messages = {
   'difficulty.hard': 'Malfacila',
   'track.coastal': 'Marborda cirkvito',
   'track.neon': 'Neona Urbo',
+  'track.zywiec': 'Żywiec',
   'settings.language': 'Lingvo',
   'settings.music': 'Muziko',
   'settings.sfx': 'Sonefektoj',

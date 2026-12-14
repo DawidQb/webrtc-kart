@@ -6,7 +6,7 @@ import { Lobby, type LobbyStart } from '../net/lobby';
 import type { RaceSettings } from '../net/protocol';
 import { DIFFICULTIES, updateSettings } from '../settings';
 import { TRACK_DEFS } from '../tracks';
-import type { TrackId } from '../tracks/types';
+import { TRACK_IDS } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
 
@@ -23,7 +23,7 @@ export interface NetApi {
   onStart(start: LobbyStart, lobby: Lobby, rtt: number | null): void;
 }
 
-const TRACKS: TrackId[] = ['coastal', 'neon'];
+const TRACKS = TRACK_IDS;
 const hex = (c: number) => `#${KART_COLORS[c].toString(16).padStart(6, '0')}`;
 
 type ButtonFn = (label: string, onClick: () => void, primary?: boolean) => HTMLElement;

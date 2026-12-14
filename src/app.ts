@@ -9,7 +9,7 @@ import { MenuBackdrop } from './game/menu-backdrop';
 import { RaceSession, type RacerSetup } from './game/session';
 import { getTrack } from './tracks';
 import { buildTrackView } from './tracks/track-mesh';
-import type { TrackId } from './tracks/types';
+import { isTrackId, type TrackId } from './tracks/types';
 import { getLang, t } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
@@ -22,6 +22,7 @@ import type { PlayerInfo } from './net/link';
 import { LinkRaceNet, type RaceNet } from './net/race-net';
 import { mulberry32 } from './util/rng';
 import { MusicPlayer } from './audio/music';
+import { trackSong } from './audio/songs';
 
 export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
 
@@ -86,10 +87,9 @@ export function bootstrap(root: HTMLElement): void {
   document.documentElement.lang = getLang();
   const params = new URLSearchParams(location.search);
 
-  // Dev aid: ?track=coastal|neon overrides the track for ?cam and ?race.
+  // Dev aid: ?track=<id> overrides the track for ?cam and ?race.
   const trackArg = params.get('track');
-  const trackParam: TrackId | null =
-    trackArg === 'coastal' || trackArg === 'neon' ? trackArg : null;
+  const trackParam: TrackId | null = isTrackId(trackArg) ? trackArg : null;
   // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
   const camParam = params.get('cam');
   if (camParam) {
@@ -179,7 +179,7 @@ export function bootstrap(root: HTMLElement): void {
     backdrop?.dispose();
     backdrop = null;
     session?.dispose();
-    music.play(choice.track);
+    music.play(trackSong(choice.track));
     session = new RaceSession(root, rc, {
       trackId: choice.track,
       difficulty: choice.difficulty,
@@ -246,7 +246,7 @@ function freeViewer(
 ): void {
   const track = getTrack(trackId ?? 'coastal');
   const view = buildTrackView(track, rc.scene);
-  const lights = new Lighting(rc.scene, track.def.theme.night);
+  const lights = new Lighting(rc.scene, track.def.theme);
   const cam = new FreeCam(rc.camera, rc.renderer.domElement);
   const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);
   cam.lookFrom(new THREE.Vector3(x, y, z), yaw, pitch);

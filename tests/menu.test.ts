@@ -88,7 +88,12 @@ describe('Menu', () => {
     const m = new Menu({ startRace });
     button(m.el, 'Wyścig z AI').click();
     const cards = () => m.el.querySelectorAll<HTMLButtonElement>('.track-card');
-    expect([...cards()].map((c) => c.disabled)).toEqual([false, false]);
+    expect([...cards()].map((c) => c.textContent)).toEqual([
+      'Nadmorski tor',
+      'Neonowe Miasto',
+      'Żywiec',
+    ]);
+    expect([...cards()].map((c) => c.disabled)).toEqual([false, false, false]);
     expect(m.el.querySelector('.track-card .badge')).toBeNull();
     cards()[1].click();
     expect(cards()[1].getAttribute('aria-pressed')).toBe('true');

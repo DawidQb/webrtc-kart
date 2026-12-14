@@ -2,6 +2,21 @@ import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
+import type { TrackId } from './types';
+import { buildZywiecScenery } from './zywiec-scenery';
+
+type SceneryBuilder = (
+  t: Track,
+  group: THREE.Group,
+  disposables: { dispose(): void }[],
+) => { update(time: number): void };
+
+/** Each track's surroundings. `ownGround`: the scenery shapes the ground next to the road. */
+const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean }> = {
+  coastal: { build: (t, g, d) => buildCoastalScenery(t, g, d) },
+  neon: { build: buildNeonScenery },
+  zywiec: { build: buildZywiecScenery, ownGround: true },
+};
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
 export interface TrackView {
@@ -78,7 +93,8 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     return mesh;
   };
 
-  scene.background = color(th.sky);
+  scene.background = th.skyTop ? skyGradient(th.sky, th.skyTop) : color(th.sky);
+  if (scene.background instanceof THREE.Texture) disposables.push(scene.background);
   scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
 
   const hw = t.halfWidth;
@@ -86,10 +102,20 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   const roadColor = color(th.road);
   const offColor = color(th.offroad);
 
-  // Road surface.
+  // Road surface; cobblestone setts where the lap is paved (visual only).
+  const paved = (i: number) => {
+    const f = t.sAt(i) / t.length;
+    return (t.def.paved ?? []).some(([a, b]) => f >= a && f < b);
+  };
+  const setts = [
+    color(th.road).offsetHSL(0, 0, 0.03),
+    color(th.road).offsetHSL(0.02, 0.04, -0.015),
+  ];
   add(
     new THREE.Mesh(
-      ribbon(t, edgeAt(t, hw, 0.02), edgeAt(t, -hw, 0.02), () => roadColor),
+      ribbon(t, edgeAt(t, hw, 0.02), edgeAt(t, -hw, 0.02), (i) =>
+        paved(i) ? setts[i % 2] : roadColor,
+      ),
       flat(),
     ),
   );
@@ -105,7 +131,10 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   }
 
   const groundY = -0.3;
-  if (!t.hasBridge) {
+  const scenery = SCENERY[t.def.id];
+  if (scenery.ownGround) {
+    // The scenery's ground meets the road itself.
+  } else if (!t.hasBridge) {
     // Embankments from the barrier down to the ground (visible where the road is raised).
     const groundColor = color(th.ground);
     for (const side of [1, -1]) {
@@ -152,7 +181,7 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   const di = dashes.getIndex()!;
   const keep: number[] = [];
   for (let q = 0; q < di.count / 6; q++)
-    if (Math.floor(q / 3) % 2 === 0) {
+    if (Math.floor(q / 3) % 2 === 0 && !paved(q)) {
       for (let k = 0; k < 6; k++) keep.push(di.getX(q * 6 + k));
     }
   dashes.setIndex(keep);
@@ -294,22 +323,39 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     }
   }
 
-  const scenery =
-    t.def.id === 'neon'
-      ? buildNeonScenery(t, group, disposables)
-      : buildCoastalScenery(t, group, disposables);
+  const view = scenery.build(t, group, disposables);
 
   scene.add(group);
   return {
     group,
     update(time) {
-      scenery.update(time);
+      view.update(time);
     },
     dispose() {
       scene.remove(group);
       for (const d of disposables) d.dispose();
     },
   };
+}
+
+/** A vertical sky gradient: `horizon` up to the middle of the screen, then towards `top`. */
+function skyGradient(horizon: number, top: number): THREE.DataTexture {
+  const h = 64;
+  const data = new Uint8Array(h * 4);
+  const a = color(horizon);
+  const b = color(top);
+  const c = new THREE.Color();
+  for (let y = 0; y < h; y++) {
+    const t = Math.min(1, Math.max(0, (y / (h - 1) - 0.45) / 0.55));
+    c.lerpColors(a, b, t * t * (3 - 2 * t));
+    const { r, g, b: bl } = c.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
+    data.set([r * 255, g * 255, bl * 255, 255], y * 4);
+  }
+  const tex = new THREE.DataTexture(data, 1, h);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** Contiguous [from, to) index runs where `pred` holds, padded by `pad` samples. */

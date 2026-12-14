@@ -1,4 +1,4 @@
-import type { TrackId } from '../tracks/types';
+import { TRACK_IDS, type TrackId } from '../tracks/types';
 import { lerpAngle } from './kart-physics';
 
 export const RECORDS_KEY = 'wk.records';
@@ -36,7 +36,7 @@ function sanitizeGhost(g: unknown): Ghost | null {
 export function sanitizeRecords(raw: unknown): Records {
   const out: Records = {};
   if (!raw || typeof raw !== 'object') return out;
-  for (const id of ['coastal', 'neon'] as const) {
+  for (const id of TRACK_IDS) {
     const r = (raw as Record<string, unknown>)[id];
     if (!r || typeof r !== 'object') continue;
     const rec = r as Record<string, unknown>;

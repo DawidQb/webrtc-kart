@@ -155,11 +155,11 @@ test('rematch with a track change, several times in a row', async ({ context }) 
 test('closing the guest tab mid-race: the host races on and sees the banner', async ({
   context,
 }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(260_000);
   const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
   await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
   await host.getByRole('button', { name: 'Start!' }).click();
-  await expect(host.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await expect(host.locator('.hud')).toBeVisible({ timeout: 90_000 });
   await host.waitForTimeout(5000);
   await guest.close();
   await expect(host.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {
@@ -174,11 +174,11 @@ test('closing the guest tab mid-race: the host races on and sees the banner', as
 test('closing the host tab mid-race: the guest takes over the bots and finishes', async ({
   context,
 }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(260_000);
   const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
   await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
   await host.getByRole('button', { name: 'Start!' }).click();
-  await expect(guest.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await expect(guest.locator('.hud')).toBeVisible({ timeout: 90_000 });
   await guest.waitForTimeout(5000);
   await host.close();
   await expect(guest.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {

@@ -16,6 +16,7 @@ import { isTrackId, type TrackId } from './tracks/types';
 import { getLang, t, type MessageKey } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { setPortraitRenderer } from './ui/driver-portrait';
+import { afterPaint, loadingScreen } from './ui/loading';
 import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
 import { readConfig } from './config';
@@ -138,10 +139,11 @@ export function bootstrap(root: HTMLElement): void {
     onStart: (start, lobby, rtt) => {
       // Both countdowns should begin together: the start message took ~rtt/2 to reach the guest.
       const wait = lobby.role === 'host' ? start.delay : Math.max(0, start.delay - (rtt ?? 0) / 2);
+      showLoading(start.settings.track);
       setTimeout(() => {
         // Both devices draw the same bots, then the same grid and items, from the shared seed.
         const random = mulberry32(start.seed);
-        startRace(
+        buildRace(
           {
             mode: 'race',
             track: start.settings.track,
@@ -167,6 +169,7 @@ export function bootstrap(root: HTMLElement): void {
   let session: RaceSession | null = null;
   let menu: Menu | null = null;
   let backdrop: MenuBackdrop | null = null;
+  let loading: HTMLElement | null = null;
 
   const showMenu = (page: MenuPage = 'main') => {
     session?.dispose();
@@ -180,7 +183,24 @@ export function bootstrap(root: HTMLElement): void {
     music.play('menu');
   };
 
-  const startRace = (
+  /** From the click on Start until the race's first frame has been drawn. */
+  const showLoading = (track: TrackId) => {
+    menu?.el.remove();
+    backdrop?.dispose();
+    backdrop = null;
+    loading?.remove();
+    loading = loadingScreen(track);
+    root.appendChild(loading);
+    music.play(trackSong(track));
+  };
+
+  const startRace = (choice: RaceChoice) => {
+    showLoading(choice.track);
+    // Building a big track blocks the page for a moment: let the loading screen show first.
+    afterPaint(() => buildRace(choice));
+  };
+
+  const buildRace = (
     choice: RaceChoice,
     online?: {
       racers: RacerSetup[];
@@ -190,11 +210,7 @@ export function bootstrap(root: HTMLElement): void {
       onRematch: () => void;
     },
   ) => {
-    menu?.el.remove();
-    backdrop?.dispose();
-    backdrop = null;
     session?.dispose();
-    music.play(trackSong(choice.track));
     session = new RaceSession(root, rc, {
       trackId: choice.track,
       difficulty: choice.difficulty,
@@ -249,8 +265,12 @@ export function bootstrap(root: HTMLElement): void {
   const drawBackdrop = params.get('nobackdrop') !== '1';
   startLoop((elapsed) => {
     rc.adapt?.(elapsed);
-    if (session) session.frame(elapsed);
-    else if (drawBackdrop) backdrop?.frame(elapsed);
+    if (session) {
+      session.frame(elapsed);
+      // The first frame (slow: it prepares the shaders) is ready to be seen.
+      loading?.remove();
+      loading = null;
+    } else if (drawBackdrop) backdrop?.frame(elapsed);
   });
   root.dataset.ready = 'true';
 }

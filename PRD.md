@@ -50,6 +50,8 @@ Status: agreed design, v1 · Date: 2026-12-13
 
 Main menu: **Race vs AI**, **Multiplayer**, **Time Trial**, **Settings**, language flags, and a toggle **"Power-ups: on/off"** that applies to Race vs AI (in multiplayer the host sets it).
 
+After **Start!** (online: on both devices) a **loading screen** with the track's picture and name covers the page until the race's first frame is drawn, so the countdown is never missed in a solo race.
+
 ### 5.1 Race vs AI (solo)
 - You + **3 AI karts**, 3 laps, track of your choice, AI difficulty Easy / Normal / Hard (default Normal), power-ups on/off.
 

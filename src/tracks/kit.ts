@@ -184,6 +184,32 @@ export class Kit {
   }
 
   /**
+   * Like `build`, but as one mesh for each `size` × `size` square of the map, so that what is out
+   * of sight need not be drawn.
+   */
+  buildSectors(material: THREE.Material, size: number): THREE.Group {
+    const group = new THREE.Group();
+    const sectors = new Map<string, number[]>();
+    const c = new THREE.Vector3();
+    this.parts.forEach((g, i) => {
+      g.computeBoundingBox();
+      g.boundingBox!.getCenter(c);
+      const key = `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`;
+      const list = sectors.get(key);
+      if (list) list.push(i);
+      else sectors.set(key, [i]);
+    });
+    const parts = this.parts.splice(0);
+    const fine = this.fine.splice(0);
+    for (const list of sectors.values()) {
+      this.parts.push(...list.map((i) => parts[i]));
+      this.fine.push(...list.map((i) => fine[i]));
+      group.add(this.build(material));
+    }
+    return group;
+  }
+
+  /**
    * Everything merged into one mesh; fine detail (if any) into a second one, its child, that
    * casts no shadow.
    */

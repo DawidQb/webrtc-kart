@@ -2,6 +2,7 @@ import type { ItemEvent } from '../game/items';
 import type { KartEvent, KartState } from '../game/kart-physics';
 import { forwardSpeed } from '../game/kart-physics';
 import type { ProgressEvent } from '../game/race';
+import type { Noise } from '../tracks/track';
 import type { TrackDef } from '../tracks/types';
 import type { AudioEngine } from './engine';
 import { Cooing } from './coo';
@@ -41,7 +42,7 @@ export class RaceAudio {
     ambience?: TrackDef['ambience'],
   ) {
     this.cooing = ambience === 'pigeons' ? new Cooing(a) : null;
-    this.surf = ambience === 'sea' ? new Surf(a) : null;
+    this.surf = ambience === 'sea' || ambience === 'malta' ? new Surf(a) : null;
   }
 
   /** Countdown beeps (3, 2, 1) and GO. `remaining` = seconds until GO (<= 0 once racing). */
@@ -131,9 +132,11 @@ export class RaceAudio {
     this.weatherNow = w;
   }
 
-  /** A wave breaks over the road at (x, z). */
-  crash(at: { x: number; z: number }, l: Listener): void {
-    SFX.crash(this.a, distanceGain(Math.hypot(at.x - l.x, at.z - l.z)));
+  /** Something is heard at a place beside the track. */
+  noise(n: Noise, l: Listener): void {
+    // Loud things carry further than an engine does.
+    const far = n.sound === 'crash' ? 1 : 3;
+    SFX[n.sound](this.a, distanceGain(Math.hypot(n.x - l.x, n.z - l.z) / far));
   }
 
   /** Lap / finish jingles for the local player. */

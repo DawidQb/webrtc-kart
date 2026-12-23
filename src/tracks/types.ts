@@ -9,6 +9,7 @@ export const TRACK_IDS = [
   'neukoelln-real',
   'pigeons',
   'baltic',
+  'malta',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -104,9 +105,12 @@ export interface TrackDef {
   /** Who made the map data the track is built from (names, the same in every language). */
   credits?: string;
   /** Sounds that belong to the place, heard throughout the race. */
-  ambience?: 'pigeons' | 'sea';
-  /** The sea takes part in the race: the weather worsens lap by lap, and it floods the shore. */
-  sea?: boolean;
+  ambience?: 'pigeons' | 'sea' | 'malta';
+  /**
+   * What takes part in the race besides the karts. `sea`: the weather worsens lap by lap, and
+   * the sea floods the shore. `malta`: a whole day passes, and the Azure Window falls.
+   */
+  world?: 'sea' | 'malta';
   /** Seed for scenery placement. */
   seed: number;
 }

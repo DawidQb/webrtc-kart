@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Kit } from '../kit';
-import type { Track } from '../track';
+import type { Track, World } from '../track';
 import { flat, type Mood } from '../track-mesh';
-import { Bay, land, laneTable, piles, Pontoon, quays, roads } from './ground';
+import { Bay, land, piles, Pontoon, quays, roads } from './ground';
+import { laneTable } from '../soup';
 import { bathers, beachChairs, boats, gulls, rain, breakers, type Alive } from './life';
 import { landHeight, offshore, Sea, SURGE, WAVE_DIR } from './sea';
 import { AXIS, horizon, houses, landmarks, LIGHTHOUSE, TOWN_Y, trees } from './town';
@@ -316,7 +317,8 @@ export function buildBalticScenery(t: Track, group: THREE.Group, disposables: Di
 
   let mood = moodOf(0, 0);
   let known = -1;
-  const update = (time: number, _?: unknown, race?: Sea | null, at?: number): void => {
+  const update = (time: number, _?: unknown, world?: World | null, at?: number): void => {
+    const race = world instanceof Sea ? world : null;
     sea = race ?? own;
     const now = race ? (at ?? race.time) : time;
     if (!race) own.advance(time, 0);

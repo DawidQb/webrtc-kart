@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import type { DriverId } from './drivers';
 import { t } from '../i18n';
 import { getTrack } from '../tracks';
-import type { Track } from '../tracks/track';
+import type { Track, World } from '../tracks/track';
 import { buildTrackView, type TrackView } from '../tracks/track-mesh';
-import { Sea, stageOf, type Stage } from '../tracks/baltic/sea';
+import { Sea } from '../tracks/baltic/sea';
+import { worldOf } from '../tracks/world';
 import type { TrackId } from '../tracks/types';
 import { h } from '../ui/dom';
 import { Hud } from '../ui/hud';
@@ -159,9 +160,9 @@ export class RaceSession {
   private pauseHeld = false;
   private allHumansDoneAt: number | null = null;
   private camHint = -1;
-  /** The sea that takes part in the race (Baltic track only). */
-  readonly sea: Sea | null;
-  private stage: Stage = 'calm';
+  /** What takes part in the race besides the karts: the sea, a day going by (on some tracks). */
+  readonly world: World | null;
+  private news: World['news'] = null;
   private visualTime = 0;
   items!: ItemSystem;
   private itemsView: ItemsView | null = null;
@@ -196,11 +197,11 @@ export class RaceSession {
     private readonly opts: SessionOptions,
   ) {
     this.track = getTrack(opts.trackId);
-    this.sea = this.track.def.sea ? new Sea(this.track) : null;
     this.net = opts.net ?? null;
     this.net?.bind(() => this.clock);
     this.sound = opts.audio ? new RaceAudio(opts.audio, this.track.def.ambience) : null;
     this.laps = opts.laps ?? this.track.def.laps ?? LAPS;
+    this.world = worldOf(this.track, this.laps);
     applyView(rc.camera, this.track.def.theme);
     this.trackView = buildTrackView(this.track, rc.scene);
     this.lights = new Lighting(rc.scene, this.track.def.theme);
@@ -301,9 +302,9 @@ export class RaceSession {
           newRace: false,
         }
       : null;
-    this.items.sea = this.sea;
-    this.sea?.reset();
-    this.stage = 'calm';
+    this.items.world = this.world;
+    this.world?.reset();
+    this.news = null;
     this.itemsView = new ItemsView(this.rc.scene, this.items);
     this.itemEvents = [];
     this.phase = 'countdown';
@@ -334,7 +335,7 @@ export class RaceSession {
     const racing = this.phase !== 'countdown';
     if (racing) this.raceTime = this.clock - COUNTDOWN;
     this.sound?.countdown(COUNTDOWN - this.clock);
-    if (this.sea) this.stepSea(this.sea);
+    if (this.world) this.stepWorld(this.world);
 
     const karts = this.active.map((r) => r.kart);
     const hazards = this.items.slicks;
@@ -357,7 +358,7 @@ export class RaceSession {
       }
       inputs.set(r, input);
       r.throttle = input.throttle;
-      r.events = stepKart(r.kart, input, this.track, dt, this.sea);
+      r.events = stepKart(r.kart, input, this.track, dt, this.world);
     });
 
     // Kart-to-kart bumps, resolved against a snapshot so order doesn't matter.
@@ -450,18 +451,20 @@ export class RaceSession {
   }
 
   /**
-   * The weather goes with the race's leader, so it is the same on both devices of an online
-   * race; the waves go with the race clock.
+   * The surroundings go with how far the race has got, so they are the same on both devices of
+   * an online race; what moves in them goes with the race clock.
    */
-  private stepSea(sea: Sea): void {
-    const lead = Math.max(0, ...this.active.map((r) => r.progress.distance));
-    const before = sea.time;
-    sea.advance(this.clock - COUNTDOWN, lead / (this.laps * this.track.length));
-    for (const s of sea.crashes(before)) this.sound?.crash(this.track.pointAt(s), this.listener);
-    const stage = stageOf(sea.weather);
-    if (stage === this.stage) return;
-    this.stage = stage;
-    if (stage !== 'calm') this.hud.flash(t(`sea.${stage}`), this.clock, 4);
+  private stepWorld(world: World): void {
+    const whole = this.laps * this.track.length;
+    const first = (rs: Racer[]) => Math.max(0, ...rs.map((r) => r.progress.distance)) / whole;
+    const before = world.time;
+    const leader = first(this.active);
+    const humans = this.active.filter(isHuman);
+    world.advance(this.clock - COUNTDOWN, leader, humans.length ? first(humans) : leader);
+    for (const n of world.noises(before)) this.sound?.noise(n, this.listener);
+    if (world.news === this.news) return;
+    this.news = world.news;
+    if (this.news) this.hud.flash(t(this.news), this.clock, 4);
   }
 
   private finishRace(): void {
@@ -538,7 +541,7 @@ export class RaceSession {
     k.hint = p.index;
     k.s = p.s;
     k.d = p.d;
-    k.wading = (k.onGround && this.sea?.depth(p)) || 0;
+    k.wading = (k.onGround && this.world?.depth(p)) || 0;
     r.throttle = speedOf(k) > 1 ? 1 : 0;
   }
 
@@ -741,7 +744,7 @@ export class RaceSession {
     return {
       karts,
       hazards,
-      sea: this.sea,
+      cond: this.world,
       item: h ? { kind: h.kind, ready: this.raceTime >= h.readyAt } : null,
       gapAhead: ahead ? ahead.distance - self.distance : null,
       gapBehind: behind,
@@ -792,33 +795,31 @@ export class RaceSession {
       this.listener,
       this.paused,
     );
-    const { sea } = this;
+    const { world } = this;
     this.itemsView?.update(
       this.raceTime,
       this.visualTime,
-      sea ? (x, y, z) => this.riseSince(sea, x, y, z) : undefined,
+      world ? (x, y, z) => this.riseSince(world, x, y, z) : undefined,
     );
     this.trackView.update(
       this.visualTime,
       this.active.map((r) => r.view.root.position),
-      sea,
+      world,
       // The karts are drawn (1 - alpha) steps behind the simulation: so is the water.
-      sea ? sea.time - (1 - alpha) * SIM_DT : 0,
+      world ? world.time - (1 - alpha) * SIM_DT : 0,
     );
     const mood = this.trackView.mood();
     if (mood) this.lights.setMood(mood);
-    if (sea) this.sound?.weather(sea.weather);
+    if (world instanceof Sea) this.sound?.weather(world.weather);
     this.sound?.wings(this.trackView.startled(), this.listener);
     this.updateHud();
     this.rc.renderer.render(this.rc.scene, this.rc.camera);
   }
 
   /** How far the road has risen above something lying on it at (x, y, z). */
-  private riseSince(sea: Sea, x: number, y: number, z: number): number {
+  private riseSince(world: World, x: number, y: number, z: number): number {
     const p = this.track.project(x, y, z);
-    return sea.floating(p.s) > 0 && !this.track.onDetour(p.index)
-      ? this.track.groundHeight(p) + sea.lift(p) - y
-      : 0;
+    return world.moves(p) ? this.track.groundHeight(p) + world.lift(p) - y : 0;
   }
 
   private updateGhost(alpha: number): void {
@@ -834,7 +835,7 @@ export class RaceSession {
     this.ghostView.setVisible(!!pose);
     if (pose) {
       // A still kart state: no drift, boost or steering animation.
-      if (this.sea) pose.y += this.riseSince(this.sea, pose.x, pose.y, pose.z);
+      if (this.world) pose.y += this.riseSince(this.world, pose.x, pose.y, pose.z);
       this.ghostState ??= createKart(this.track, 0, 0, 0);
       this.ghostView.update(pose, this.ghostState, 0, 0, this.visualTime);
     }
@@ -1032,7 +1033,7 @@ export class RaceSession {
       pos.x -= pr.tz * side * back;
       pos.z += pr.tx * side * back;
     }
-    pos.y = Math.max(pos.y, this.track.groundHeight(pr) + (this.sea?.lift(pr) ?? 0) + 0.8);
+    pos.y = Math.max(pos.y, this.track.groundHeight(pr) + (this.world?.lift(pr) ?? 0) + 0.8);
   }
 
   dispose(): void {

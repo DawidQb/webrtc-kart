@@ -305,6 +305,29 @@ export function stepKart(
     }
   }
 
+  // --- Boulders ---
+  for (const r of cond?.rocks?.() ?? []) {
+    const gap = r.r + KART.radius;
+    const dx = k.x - r.x;
+    const dz = k.z - r.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist >= gap || dist < 1e-6) continue;
+    const [nx, nz] = [dx / dist, dz / dist];
+    k.x = r.x + nx * gap;
+    k.z = r.z + nz * gap;
+    const vn = -(k.vx * nx + k.vz * nz);
+    if (vn > 0) {
+      k.vx += (1 + KART.wallRestitution) * vn * nx;
+      k.vz += (1 + KART.wallRestitution) * vn * nz;
+      events.push({ type: 'wall', impact: vn });
+      if (vn > 4) {
+        k.drifting = false;
+        k.driftCharge = 0;
+      }
+    }
+    p = track.project(k.x, k.y, k.z, p.index);
+  }
+
   // --- Barriers ---
   const limit = track.wallOffset - KART.radius;
   if (Math.abs(p.d) > limit) {

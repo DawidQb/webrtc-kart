@@ -2,7 +2,7 @@ import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
 export type SongId =
-  'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons' | 'baltic';
+  'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons' | 'baltic' | 'malta';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
@@ -621,6 +621,65 @@ export const SONGS: Record<SongId, Song> = {
       snare: '....x.......x...',
       hat: 'o.o.x.o.o.o.x.oo',
       fill: 'x...x...x.x.xxxx',
+    },
+    arp: false,
+    leadOctave: 5,
+    leadDensity: 0,
+    leadVoice: 'fiddle',
+  }),
+  // A Maltese day out: a quick tune over an oom-pah of a village band, in A minor with the raised
+  // seventh and flat second of the islands' old songs; in the middle the festa comes by in C
+  // major. 138 bpm, 24 bars (41.7 s).
+  malta: build({
+    id: 'malta',
+    bpm: 138,
+    seed: 2017,
+    key: 9,
+    scale: MINOR,
+    chords: [
+      ...[C('A', 'min'), C('A', 'min'), C('D', 'min'), C('A', 'min')],
+      ...[C('F'), C('G'), C('E'), C('A', 'min')],
+      ...[C('C'), C('G'), C('A', 'min'), C('F'), C('C'), C('G'), C('F'), C('C')],
+      ...[C('A', 'min'), C('Bb'), C('A', 'min'), C('E')],
+      ...[C('D', 'min'), C('A', 'min'), C('E'), C('A', 'min')],
+    ],
+    melody: [
+      // The boats go out.
+      'A5:2 A5:1 B5:1 C6:2 B5:2 A5:2 G#5:2 A5:4',
+      'E5:2 E5:1 F5:1 G#5:2 A5:2 B5:2 C6:2 E6:4',
+      'F6:2 E6:2 D6:2 C6:2 D6:3 A5:3 D6:2',
+      'C6:2 B5:2 A5:2 E5:2 A5:6 r:2',
+      'A5:2 C6:2 F6:2 E6:2 D6:2 C6:2 A5:4',
+      'B5:2 D6:2 G6:2 F6:2 E6:2 D6:2 B5:4',
+      'G#5:2 B5:2 E6:2 D6:2 C6:2 B5:2 G#5:4',
+      'A5:3 C6:3 E5:2 A5:6 r:2',
+      // The festa.
+      'E6:3 E6:1 G6:4 E6:2 C6:2 G5:4',
+      'D6:3 D6:1 G6:4 D6:2 B5:2 G5:4',
+      'C6:2 D6:2 E6:4 A5:2 B5:2 C6:4',
+      'F6:3 E6:1 D6:2 C6:2 A5:4 F5:4',
+      'G5:2 C6:2 E6:4 G6:3 E6:1 C6:4',
+      'D6:2 E6:2 F6:2 D6:2 B5:4 G5:4',
+      'A5:2 C6:2 F6:4 E6:2 D6:2 A5:4',
+      'C6:6 G5:2 C6:4 r:4',
+      // Evening on the harbour.
+      'E6:4 D6:2 C6:2 B5:2 C6:2 A5:4',
+      'A#5:2 D6:2 F6:4 D6:2 A#5:2 F5:4',
+      'E5:2 A5:2 C6:4 B5:2 A5:2 E5:4',
+      'E6:3 D6:3 B5:2 G#5:4 E5:4',
+      'F5:2 A5:2 D6:4 F6:2 E6:2 D6:4',
+      'E6:2 C6:2 A5:4 C6:2 B5:2 A5:4',
+      'G#5:2 A5:2 B5:2 C6:2 D6:2 B5:2 G#5:4',
+      'A5:3 E5:3 G#5:2 A5:4 r:4',
+    ],
+    bass: 'r---f---r---f-o-',
+    bassVel: 0.85,
+    comp: '..x...x...x...x.',
+    drums: {
+      kick: 'x.......x.......',
+      snare: '....o.......o.o.',
+      hat: '..x...x...x...x.',
+      fill: '....x.x.x.xxx.x.',
     },
     arp: false,
     leadOctave: 5,

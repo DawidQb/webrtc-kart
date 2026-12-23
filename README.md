@@ -8,7 +8,9 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
   spring lap through the city and down into an old quarry), Pigeon World (an old town square at
   ten times life size, full of strutting, cooing and flying pigeons, collared doves, nests and
   spilled grain), Baltic (the pier and beach of Sopot at true scale, where a sunny first lap ends
-  in a storm that floods the road) and three real towns at true
+  in a storm that floods the road), Malta (twenty sights of Malta, Gozo and Comino in their
+  order, from morning to the fireworks of a festa; on the second lap the Azure Window falls) and
+  three real towns at true
   scale, built from open map data ([sources](scripts/real-map/README.md)): Żywiec (one 5.3 km lap
   from the Rynek to Sporysz and Grojec and back through the castle park), Kielce (one 8 km lap
   down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria

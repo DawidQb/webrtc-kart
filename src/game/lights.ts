@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { Mood } from '../tracks/track-mesh';
 import type { TrackTheme } from '../tracks/types';
 
+/** How far from what it lights the sun stands (m). */
+const REACH = Math.hypot(60, 100, 40);
+
 /** Sun + sky light. The sun's shadow box follows a focus point to keep shadows sharp. */
 export class Lighting {
   readonly sun: THREE.DirectionalLight;
@@ -19,7 +22,7 @@ export class Lighting {
     this.sun = light
       ? new THREE.DirectionalLight(light.sun, light.intensity)
       : new THREE.DirectionalLight(night ? 0xaab8ff : 0xfff3e0, night ? 1.3 : 2.2);
-    if (light) this.offset.set(...light.dir).setLength(this.offset.length());
+    if (light) this.offset.set(...light.dir).setLength(REACH);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const c = this.sun.shadow.camera;
@@ -36,6 +39,7 @@ export class Lighting {
     this.sun.color.setHex(m.sun);
     this.sun.intensity = m.sunlight;
     this.hemi.intensity = m.skylight;
+    if (m.dir) this.offset.set(...m.dir).setLength(REACH);
   }
 
   focus(p: THREE.Vector3): void {

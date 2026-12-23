@@ -3,7 +3,7 @@ import { mulberry32 } from '../../util/rng';
 import { Kit } from '../kit';
 import type { Track } from '../track';
 import { flat } from '../track-mesh';
-import { laneTable } from './ground';
+import { laneTable } from '../soup';
 import { BREAKERS, landHeight, offshore, swell, WAVE_DIR, type Sea, type Weather } from './sea';
 
 /** Something that lives by the sea: moved every frame. */

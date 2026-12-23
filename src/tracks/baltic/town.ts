@@ -4,7 +4,7 @@ import { arch, Kit } from '../kit';
 import type { Track } from '../track';
 import { flat } from '../track-mesh';
 import data from './data.json';
-import { laneTable, Soup } from './ground';
+import { laneTable, Soup } from '../soup';
 import { landHeight, offshore } from './sea';
 
 /** The town's ground, just under the paving of the square. */

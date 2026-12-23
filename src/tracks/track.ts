@@ -27,7 +27,14 @@ export interface Placed {
   yaw: number;
 }
 
-/** What moves, floods or sweeps the road during a race (all in metres; see baltic/sea.ts). */
+/** A boulder lying on the road (metres). */
+export interface Rock {
+  x: number;
+  z: number;
+  r: number;
+}
+
+/** What moves, floods, sweeps or blocks the road during a race (metres; see baltic/sea.ts). */
 export interface Conditions {
   /** How much higher than `Track.groundHeight` the road is here now (a pontoon on the swell). */
   lift(p: Projection): number;
@@ -35,6 +42,33 @@ export interface Conditions {
   depth(p: Projection): number;
   /** Sideways push of a wave washing over the road (m/s², x and z), or null. */
   push(p: Projection): { x: number; z: number } | null;
+  /** What lies on the road now and has to be driven round. */
+  rocks?(): readonly Rock[];
+}
+
+/** Something heard at a place: a wave coming down, a gun, a firework, a cliff falling. */
+export interface Noise {
+  sound: 'crash' | 'gun' | 'bell' | 'firework' | 'collapse';
+  x: number;
+  z: number;
+}
+
+/**
+ * A track's surroundings that take part in the race: they change as it goes on, the same way on
+ * both devices of an online race.
+ */
+export interface World extends Conditions {
+  /** Race clock (s). */
+  readonly time: number;
+  reset(): void;
+  /** How much of the race (0..1) its leader has driven, and the first of the people in it. */
+  advance(time: number, leader: number, human: number): void;
+  /** May the road move up and down here (so things lying on it move too)? */
+  moves(p: Projection): boolean;
+  /** What to tell the player now, once: a message key. */
+  readonly news: 'sea.clouds' | 'sea.storm' | 'malta.window' | null;
+  /** What has been heard since `before` (race clock). */
+  noises(before: number): Noise[];
 }
 
 /** The second way round part of the lap (see DetourDef), sampled like the lap itself. */

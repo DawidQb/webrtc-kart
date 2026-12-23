@@ -14,7 +14,7 @@ export class Masonry {
   private chunk!: Chunk;
   private readonly c = new THREE.Color();
 
-  constructor(private readonly size = 170) {
+  constructor(private readonly size = 260) {
     this.goto(0, 0);
   }
 

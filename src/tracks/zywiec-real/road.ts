@@ -211,7 +211,7 @@ export const SECTIONS: Section[] = [
   },
 ];
 
-const CHUNK = 120;
+const CHUNK = 300;
 
 /** Collects strips lofted along the lap, split into stretches the camera can cull. */
 class Lofts {

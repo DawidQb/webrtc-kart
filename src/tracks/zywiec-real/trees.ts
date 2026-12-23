@@ -260,10 +260,10 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
     quad(v(0, 0.975, 0), v(0, 0, 0.035), v(0, 0.06 * aspect, 0), v(0, 1, 0), 1.1);
   } else {
     const mid = s.from + (1 - s.from) * 0.48;
-    const N = 46;
+    const N = 38;
     for (let k = 0; k < N; k++) {
       // Even spread over a ball; the first few fill the dark inside.
-      const inner = k < 9;
+      const inner = k < 7;
       const w = 1 - (2 * (k + 0.5)) / N;
       const a = k * 2.399963 + rnd() * 0.6;
       const f = inner ? 0.35 : 0.72 + rnd() * 0.18;
@@ -281,7 +281,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
       if (right.lengthSq() < 0.01) right.set(1, 0, 0);
       right.normalize();
       const up = face.clone().cross(right);
-      const size = (0.15 + rnd() * 0.07) * (inner ? 1.25 : 1);
+      const size = (0.165 + rnd() * 0.07) * (inner ? 1.25 : 1);
       const shade = inner ? 0.6 : 0.95 + 0.45 * Math.max(0, h * 0.9 + rnd() * 0.25);
       quad(
         c,
@@ -366,6 +366,18 @@ function drawSpray(
   }
 }
 
+/** Small round trees in tubs on the Rynek. */
+const SQUARE_TREES = [
+  [-5, -68],
+  [1, -69],
+  [7, -68],
+  [11, -52],
+  [12, -36],
+  [-9, -45],
+  [-10, -35],
+  [2, -34],
+];
+
 const TILE = 512;
 
 export function buildTrees(
@@ -386,7 +398,8 @@ export function buildTrees(
       names.forEach((k, i) => {
         drawSpray(c, i * TILE, TILE, TILE, SPECIES[k], 500 + i);
         c.fillStyle = SPECIES[k].trunk;
-        c.fillRect(i * TILE, TILE + 4, TILE * 0.07, TILE * 0.12);
+        // (Narrower than the sprays' margin, or bits of bark would float at their corners.)
+        c.fillRect(i * TILE, TILE + 4, TILE * 0.048, TILE * 0.12);
       }),
     { repeat: false, fallback: 0x3f6230 },
   );
@@ -409,6 +422,13 @@ export function buildTrees(
   });
   // Leaves let light through and never go black on the shaded side; crowns are darker inside.
   material.onBeforeCompile = (s) => {
+    // One draw for all species of a map square: each tree brings its picture's number.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float picture;')
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>\nvMapUv.x += picture / ${names.length.toFixed(1)};`,
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <normal_fragment_begin>',
@@ -430,12 +450,20 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
 #include <alphatest_fragment>`,
       );
   };
-  const { count, pos, kind, size } = loadTrees();
+  const map = loadTrees();
+  // The trimmed little trees on the Rynek,.
+  const extra: [number, number, Kind, number][] = [
+    ...SQUARE_TREES.map(([x, z]): [number, number, Kind, number] => [x, z, 'lime', 24]),
+  ];
+  const count = map.count + extra.length;
+  const pos = [...map.pos, ...extra.flatMap(([x, z]) => [x, z])];
+  const kind = [...map.kind, ...extra.map((e) => names.indexOf(e[2]))];
+  const size = [...map.size, ...extra.map((e) => e[3])];
   const rnd = mulberry32(88);
   // Nothing grows up through the footbridge's arches.
   const clear = [PLACES.footFrom * t.length - 8, PLACES.footTo * t.length + 8];
   // Map squares, so that only the trees in view are drawn.
-  const lists = new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>();
+  const lists = new Map<string, { m: THREE.Matrix4; c: THREE.Color; kind: number }[]>();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < count; i++) {
@@ -449,8 +477,8 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     const d = Math.hypot(x - at.x, z - at.z);
     const near = d < 48;
     const k = (size[i] / 100) * (0.9 + rnd() * 0.2);
-    const cell = near ? 130 : 420;
-    const key = `${name}:${near ? 'near' : 'far'}:${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+    const cell = near ? 200 : 420;
+    const key = `${near ? name : 'all'}:${near ? 'near' : 'far'}:${Math.floor(x / cell)},${Math.floor(z / cell)}`;
     let l = lists.get(key);
     if (!l) lists.set(key, (l = []));
     q.setFromAxisAngle(up, rnd() * Math.PI);
@@ -462,31 +490,35 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
         new THREE.Vector3(s.width * k * (0.9 + rnd() * 0.2), s.height * k, s.width * k),
       ),
       c: new THREE.Color(shade * (0.96 + rnd() * 0.12), shade, shade * (0.88 + rnd() * 0.12)),
+      kind: kind[i],
     });
   }
   const geos = new Map<string, THREE.BufferGeometry>();
+  const card = cards(3, 0, names.length);
   const meshes: THREE.InstancedMesh[] = [];
   for (const [key, list] of lists) {
     const [name, range] = key.split(':');
-    const g = `${name}:${range}`;
-    if (!geos.has(g))
-      geos.set(
-        g,
-        range === 'near'
-          ? leafyTree(SPECIES[name as Kind], names.indexOf(name as Kind), names.length, 77)
-          : cards(3, names.indexOf(name as Kind), names.length),
-      );
-    const im = new THREE.InstancedMesh(
-      geos.get(g)!,
-      range === 'near' ? leaves : material,
-      list.length,
-    );
+    const near = range === 'near';
+    let geo: THREE.BufferGeometry;
+    if (near) {
+      if (!geos.has(name))
+        geos.set(
+          name,
+          leafyTree(SPECIES[name as Kind], names.indexOf(name as Kind), names.length, 77),
+        );
+      geo = geos.get(name)!;
+    } else {
+      geo = card.clone();
+      const pictures = Float32Array.from(list, (l) => l.kind);
+      geo.setAttribute('picture', new THREE.InstancedBufferAttribute(pictures, 1));
+    }
+    const im = new THREE.InstancedMesh(geo, near ? leaves : material, list.length);
     list.forEach(({ m, c }, i) => {
       im.setMatrixAt(i, m);
       im.setColorAt(i, c);
     });
     im.name = `trees ${key}`;
-    im.castShadow = range === 'near';
+    im.castShadow = near;
     im.receiveShadow = false;
     meshes.push(im);
   }

@@ -337,6 +337,29 @@ track_line = shapely.LineString(line)
 clip = ring.buffer(WALL + 0.5)
 castle_gate = shapely.box(-160, 20, -132, 42)
 blob, landmarks, bpolys = [], {}, []
+STREETS = OLD_ROAD.union(track_line)
+shapely.prepare(STREETS)
+
+
+def front_of(p, me):
+    """Direction of the wall that looks onto the street (free in front, and nearest to it)."""
+    c = np.asarray(shapely.geometry.polygon.orient(p.simplify(0.8), 1).exterior.coords)[:, :2]
+    best, out = 1e9, None
+    for a, b in zip(c, c[1:]):
+        d = b - a
+        ln = np.hypot(*d)
+        if ln < 4.5:
+            continue
+        mid = (a + b) / 2 + np.array([d[1], -d[0]]) / ln * 2.2
+        pt = shapely.Point(mid)
+        if any(k != me for k in tree.query(pt, predicate="intersects")):
+            continue
+        s = STREETS.distance(pt) - 0.12 * ln
+        if s < best:
+            best, out = s, math.atan2(d[1], d[0]) % math.pi
+    return out
+
+
 stats = {}
 for bi, r in enumerate(all_b):
     g = r["g"]
@@ -368,7 +391,7 @@ for bi, r in enumerate(all_b):
         aspect = la / max(lb, 1)
         palace = r["name"] == "Pałac Habsburgów w Żywcu"
         if palace:
-            t, fl = "tenement", 3
+            t, fl = "tenement", 2
         elif cl in ("church", "chapel", "cathedral") or (r["name"] or "").startswith("Kaplica"):
             t = "church"
         elif cl in ("industrial", "warehouse") or (full > 1500 and cl not in ("school", "apartments", "residential", "public", "hospital", "retail", "supermarket", "commercial", "office") and not in_centre):
@@ -413,17 +436,14 @@ for bi, r in enumerate(all_b):
             roof = 2
         if t == "tenement":
             # Town houses in rows: the ridge runs along the street.
-            np_ = shapely.shortest_line(p, OLD_ROAD)
-            q = np.asarray(np_.coords)
-            v = q[1] - q[0]
-            if np.hypot(*v) > 0.3:
-                st = (math.atan2(v[1], v[0]) + math.pi / 2) % math.pi
-                ang = min((ang % math.pi, (ang + math.pi / 2) % math.pi), key=lambda a: abs(math.sin(a - st)))
+            front = front_of(p, bi)
+            if front is not None:
+                ang = front
         # Roofs seen from the satellite: reddish or grey (only where a roof fills a pixel).
         rgb = sat_at(cx, cz)
         red = float(rgb[0]) / max(1.0, float(rgb[1] + rgb[2]) / 2)
         light = float(rgb.mean())
-        tone = 1 if (red > 1.22) else 2 if (light > 150) else 0
+        tone = 2 if palace else 1 if gate or red > 1.22 else 2 if light > 150 else 0
         look = 6 if palace else int(rng.integers(0, 32))
         stats[t] = stats.get(t, 0) + 1
         bpolys.append(p)

@@ -16,8 +16,8 @@ const WALLS: Record<Building['type'], number[]> = {
     0xe8ddd0, 0xd8a878, 0xf0f0ec, 0xe3cfc2, 0xcfd6da,
   ],
   tenement: [
-    0xe9cf98, 0xe3b79a, 0xd9c7a4, 0xbfcaa8, 0xe8dcc0, 0xd49f86, 0xefe3c6, 0xb9c4c9, 0xe5c57c,
-    0xd8b1a4, 0xcfd0c4, 0xe9d8b8,
+    0xeadcb4, 0xe2c3ab, 0xd6cdb8, 0xc9cdb6, 0xe9e2cd, 0xd9b5a2, 0xf0ebdc, 0xc3cace, 0xe3d09a,
+    0xddc3b8, 0xd0d0c8, 0xeee3c8,
   ],
   block: [0xf0e4c4, 0xe9d2ab, 0xdfe3d6, 0xf2ead6, 0xe6d9c6, 0xd8e0e0, 0xeccfa8],
   industrial: [0xd7dadb, 0xc3cace, 0xb4c0c8, 0xdcd8cc, 0xaeb7ae],
@@ -31,7 +31,7 @@ const CASTLE_LEVEL = (terrain: RealTerrain) => terrain.heightAt(-146, 31) + 0.1;
 /** The passage through the castle wing: height of the arch's springing and of its crown. */
 const GATE = [3.4, 6.2];
 
-const RED_ROOFS = [0xa8452f, 0x9a3f2c, 0xb5533a, 0x8f3a2a, 0xa04a34];
+const RED_ROOFS = [0xc06041, 0xb0563c, 0xcb6f4a, 0xa64c39, 0xb96448];
 const DARK_ROOFS = [0x5b4a42, 0x4a4b4e, 0x6b3c30, 0x55565a, 0x70554a, 0x7a3b2d, 0x46403c];
 const FLAT_ROOFS = [0x77766f, 0x8a8880, 0x6a6b6c, 0x9a978d];
 
@@ -109,12 +109,20 @@ function building(
   const heights = ring.map(([x, z]) => terrain.heightAt(x, z));
   const low = Math.min(...heights);
   const y0 = b.castle ? CASTLE_LEVEL(terrain) : (low + Math.max(...heights)) / 2 + 0.1;
-  const s = SHAPES[b.type];
+  // The New Castle: two high storeys in cream under low grey roofs with rows of chimneys.
+  const palace = b.castle && b.tone === 2;
+  const s = palace ? { ...SHAPES.tenement, floor: 4.6, bay: 3.4, pitch: 0.42 } : SHAPES[b.type];
   const log = b.type === 'house' && b.look === 7 && b.floors === 1;
-  const wall = log ? 0xd9c4a8 : WALLS[b.type][b.look % WALLS[b.type].length];
+  const wall = b.castle
+    ? palace
+      ? 0xefe3cd
+      : 0xf1ecdd
+    : log
+      ? 0xd9c4a8
+      : WALLS[b.type][b.look % WALLS[b.type].length];
   const red = b.tone === 1 || (b.tone === 0 && (b.look * 7) % 10 < (b.type === 'tenement' ? 6 : 4));
   const roofs = b.roof === 'flat' ? FLAT_ROOFS : red ? RED_ROOFS : DARK_ROOFS;
-  const roof = roofs[b.look % roofs.length];
+  const roof = palace ? 0x9eacb4 : roofs[b.look % roofs.length];
   const raised = b.type === 'house' ? 0.5 : 0;
   // The passage through the castle wing: its walls start above the road.
   const clear = b.gate ? GATE[1] : 0;
@@ -353,7 +361,7 @@ function building(
   }
   const over = b.part ? Math.min(0.35, s.eaves) : s.eaves;
   const outer = grow(ring, over);
-  const layer: LayerName = (red || b.look % 3) && b.type !== 'shed' ? 'tiles' : 'sheet';
+  const layer: LayerName = !palace && (red || b.look % 3) && b.type !== 'shed' ? 'tiles' : 'sheet';
   const slope = Math.hypot(1, pitch);
   const surface = (
     piece: P2[],
@@ -434,16 +442,28 @@ function building(
       );
     }
   }
+  // Dormers along the roof of the gate wing.
+  if (b.castle && !palace)
+    for (let u = -hu + 3; u < hu - 2; u += 5.5)
+      for (const sv of [1, -1]) {
+        const v = sv * hv * 0.55;
+        const [x, z] = [mx + u * ux - v * uz, mz + u * uz + v * ux];
+        const y = top + rise(x, z);
+        m.box(x, y - 0.5, z, [1.5, 1.35, 1.6], b.angle, 'plaster', 0x4a3a30);
+        m.box(x, y + 0.85, z, [1.9, 0.12, 2], b.angle, 'tiles', roof);
+      }
   // Chimneys through the ridge.
   if (b.type !== 'shed' && b.type !== 'church' && hv > 2) {
-    const count = b.type === 'tenement' && hu > 7 ? 2 : 1;
+    const count = palace ? Math.round(hu / 3) : b.type === 'tenement' && hu > 7 ? 2 : 1;
     for (let k = 0; k < count; k++) {
-      const u = (rnd() * 0.5 + (k ? 0.15 : -0.65)) * Math.max(0, hu - 1);
+      const u = palace
+        ? ((k + 0.5) / count - 0.5) * 2 * hu
+        : (rnd() * 0.5 + (k ? 0.15 : -0.65)) * Math.max(0, hu - 1);
       const v = (rnd() - 0.5) * 1.4;
       const x = mx + u * ux - v * uz;
       const z = mz + u * uz + v * ux;
       const y = top + rise(x, z);
-      const brick = b.look % 2 ? 0x9a5a44 : 0xd2cabb;
+      const brick = palace || b.look % 2 ? 0x9a5a44 : 0xd2cabb;
       m.box(x, y - 0.6, z, [0.75, 1.9, 0.55], b.angle, 'stone', brick, 1.6);
       m.box(x, y + 1.3, z, [0.95, 0.12, 0.75], b.angle, 'concrete', 0x8c8880);
     }

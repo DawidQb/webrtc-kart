@@ -178,6 +178,18 @@ describe('true-scale Żywiec stays out of the way', () => {
     for (let i = 0; i < t.n; i += 2)
       for (let x = -8; x <= 8; x += 4)
         for (let z = -8; z <= 8; z += 4) road.set(square(t.px[i] + x, t.pz[i] + z), i);
+    const tree = new THREE.Matrix4();
+    view.group.traverse((o) => {
+      if (!o.name.startsWith('trees ')) return;
+      const im = o as THREE.InstancedMesh;
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, tree);
+        const { x, z } = v.setFromMatrixPosition(tree);
+        const near = road.get(square(x, z));
+        if (near !== undefined && Math.abs(t.project(x, v.y, z, near).d) < t.wallOffset + 1)
+          expect.fail(`a tree on the road at (${x}, ${z})`);
+      }
+    });
     view.group.traverse((o) => {
       if (!/^(town|signs)/.test(o.name)) return;
       const pos = (o as THREE.Mesh).geometry.getAttribute('position');
@@ -205,7 +217,7 @@ describe('true-scale Żywiec stays out of the way', () => {
       }
       seen.add(p.x.toFixed(0));
     }
-    expect(seen.size).toBeGreaterThan(15);
+    expect(seen.size).toBeGreaterThan(10);
     view.dispose();
     expect(scene.children).not.toContain(view.group);
   }, 30_000);

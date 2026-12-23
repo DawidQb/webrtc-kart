@@ -1,24 +1,26 @@
 import * as THREE from 'three';
 import { Kit } from '../kit';
 import type { Track } from '../track';
+import { LANDMARK_SITES } from './data';
+import type { LayerName, Masonry } from './masonry';
 import {
   bellTower,
   chineseHouse,
   coCathedral,
-  florianFountain,
+  florian,
   oldCastle,
+  TONES,
   townHall,
-} from '../zywiec-landmarks';
-import { LANDMARK_SITES } from './data';
-import type { LayerName, Masonry } from './masonry';
+} from './monuments';
 import { BRIDGES, type RealTerrain } from './terrain';
 
 /** Which surface a landmark's colour is made of. */
 function surfaceOf(hex: number): LayerName {
   const c = new THREE.Color(hex);
   const { h, s, l } = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
-  if (hex === 0x364352) return 'concrete'; // window panes: dark and even
-  if ((h < 0.05 || h > 0.97) && s > 0.35 && l < 0.5) return 'tiles';
+  if (hex === TONES.shingle) return 'tiles';
+  if (hex === TONES.glass || hex === TONES.iron || hex === TONES.dome) return 'sheet';
+  if ((h < 0.06 || h > 0.97) && s > 0.35 && l < 0.55) return 'tiles';
   if (h > 0.35 && h < 0.5 && s > 0.15) return 'sheet'; // green copper
   if (s < 0.14 && l > 0.3 && l < 0.8) return 'stone';
   return 'plaster';
@@ -52,42 +54,36 @@ export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void
   };
   const site = (name: string) => LANDMARK_SITES[name];
 
-  // The town hall closes the east side of the Rynek; its yard wing stands behind the front.
+  /** The turn that makes a model's front (-z) face (dx, dz). */
+  const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
+
+  // The town hall closes the east side of the Rynek and looks west across it.
   {
     const [x, z, a] = site('Urząd Miejski w Żywcu');
-    const out = [Math.cos(a), Math.sin(a)]; // towards the square
-    place(townHall, x + out[0] * 6, z + out[1] * 6, Math.PI / 2 + (Math.PI - a), [1, 1.02, 1]);
-    const y = terrain.heightAt(x, z);
-    m.box(x - out[0] * 7.6, y - 0.5, z - out[1] * 7.6, [12, 10.4, 24], a, 'public', 0xeab0b2, 10);
-    m.box(x - out[0] * 7.6, y + 9.9, z - out[1] * 7.6, [12.6, 0.3, 24.6], a, 'bitumen', 0x8a4a3c);
+    place(townHall, x, z, facing(Math.cos(a), Math.sin(a)), [1, 1, 1]);
   }
   {
     const [x, z, a] = site('Konkatedra Narodzenia Najświętszej Maryi Panny');
-    place(coCathedral, x + 3, z, Math.PI - a, [1.12, 1.06, 1.25]);
+    place(coCathedral, x, z, facing(Math.cos(a), Math.sin(a)), [1, 1, 1]);
   }
   {
     const [x, z] = site('Dzwonnica');
     // It stands right on the street, which is a little wider here than in Żywiec: step back.
     const s = t.project(x, 0, z);
-    const half = 3.9 * 1.25;
-    const p = t.pointAt(s.s, Math.sign(s.d) * Math.max(Math.abs(s.d), t.wallOffset + half + 0.4));
-    place(bellTower, p.x, p.z, p.yaw, [1.25, 1.12, 1.25]);
+    const p = t.pointAt(s.s, Math.sign(s.d) * Math.max(Math.abs(s.d), t.wallOffset + 6.9));
+    place(bellTower, p.x, p.z, p.yaw, [1, 1, 1]);
   }
   {
-    const [x, z, a] = site('Stary Zamek w Żywcu');
-    // Two steps back from the drive, which is wider here than the real path.
-    const p = t.project(x, 0, z);
-    const q = t.pointAt(p.s, p.d + Math.sign(p.d) * 2.2);
-    place(oldCastle, q.x, q.z, -a, [1.55, 1.05, 1.4], 0.3);
+    // The castle's front runs along the drive, 9 m from its middle.
+    const n = [0.872, 0.49];
+    place(oldCastle, -199.5 - n[0] * 0.6, 41 - n[1] * 0.6, facing(n[0], n[1]), [1, 1, 1], 0.4);
   }
   {
     const [x, z] = site('Domek Chiński');
-    place(chineseHouse, x, z, 0.3, [0.85, 0.9, 0.85], -0.25);
-    // Its island.
-    const y = terrain.heightAt(x, z);
-    m.box(x, y - 2, z, [13, 2.35, 13], 0.3, 'stone', 0xb9b2a5);
+    place(chineseHouse, x, z, 0.3, [0.9, 0.95, 0.9], -0.2);
   }
-  place(florianFountain, 1, -57, 0, [1.1, 1.1, 1.1], 0.05);
+  place(florian, 1, -56, Math.PI / 2, [1, 1, 1], 0.05);
+  townName(m, terrain, 14, -48);
 
   amphitheatre(m, terrain);
   papalCross(m, terrain);
@@ -103,59 +99,77 @@ function amphitheatre(m: Masonry, terrain: RealTerrain): void {
   const ground = terrain.heightAt(cx, cz);
   const at = (u: number, v: number): [number, number] => [cx + u * c - v * s, cz + u * s + v * c];
   m.goto(cx, cz);
-  const A = 32;
-  const B = 24;
-  const peaks: [number, number][] = [
-    [-13, 0],
-    [13, 0],
-  ];
-  // The edge dips between its anchors, the cloth sweeps up to the two mast heads.
-  const N = 64;
-  const R = 14;
-  const point = (r: number, k: number): [number, number, number] => {
-    const th = (k / N) * Math.PI * 2;
-    const scallop = 1 - 0.07 * r * (0.5 + 0.5 * Math.cos(th * 10));
-    const u = Math.cos(th) * A * r * scallop;
-    const v = Math.sin(th) * B * r * scallop;
-    let h = 6.2 + (1 - r) * 3 - 1.4 * r * Math.cos(th * 10) * r;
-    for (const [pu, pv] of peaks) h += 16.5 * Math.exp(-Math.hypot((u - pu) * 1.05, v - pv) / 5.6);
-    const [x, z] = at(u, v);
-    return [x, ground + h, z];
-  };
-  for (let i = 0; i < R; i++)
+  const A = 35;
+  const B = 25;
+  const N = 52;
+  const Q = [0.045, 0.09, 0.15, 0.23, 0.33, 0.45, 0.6, 0.78, 1];
+  // Two cones side by side, each drawn up from its half of the oval; they meet in a valley.
+  for (const [side, top] of [
+    [-1, 21],
+    [1, 23.5],
+  ]) {
+    const pu = side * 12.5;
+    const rim = (k: number): [number, number, number] => {
+      const th = (k / N) * Math.PI * 2;
+      const [du, dv] = [Math.cos(th), Math.sin(th)];
+      // Out to the oval, or to the middle line between the peaks.
+      const qa = (du / A) ** 2 + (dv / B) ** 2;
+      const qb = (2 * pu * du) / A ** 2;
+      const qc = (pu / A) ** 2 - 1;
+      let r = (-qb + Math.sqrt(qb * qb - 4 * qa * qc)) / (2 * qa);
+      const middle = -pu / du;
+      if (middle > 0 && middle < r) r = middle;
+      const [u, v] = [pu + du * r, dv * r];
+      // The edge: a stiff rim, lower on the hillside, and the valley over the middle.
+      const e = 4.6 - 1.4 * (v / B) + (r === middle ? 4.4 * (1 - (v / B) ** 2 * 1.02) : 0);
+      return [u, v, e];
+    };
+    const point = (q: number, k: number): [number, number, number] => {
+      const [u, v, e] = rim(k);
+      const [x, z] = at(pu + (u - pu) * q, v * q);
+      return [x, ground + e + (top - e) * (1 - q) ** 2.5, z];
+    };
+    for (let i = 0; i < Q.length - 1; i++)
+      for (let k = 0; k < N; k++) {
+        const p = [point(Q[i], k), point(Q[i + 1], k), point(Q[i + 1], k + 1), point(Q[i], k + 1)];
+        // (Seams run up to the peaks: every other strip a shade darker.)
+        m.face(
+          p.reverse(),
+          p.map((c) => [c[0] / 14, c[2] / 14]),
+          'plaster',
+          k % 2 ? 0xf3f1ec : 0xe6e4de,
+          1.05,
+        );
+      }
     for (let k = 0; k < N; k++) {
-      const p = [
-        point(i / R, k),
-        point((i + 1) / R, k),
-        point((i + 1) / R, k + 1),
-        point(i / R, k + 1),
-      ];
-      const face = i ? p : p.slice(1);
-      // (Seen from above, u → v turns clockwise: reverse to face up.)
-      m.face(
-        [...face].reverse(),
-        face.map((q) => [q[0] / 9, q[2] / 9]),
-        'concrete',
-        0xffffff,
-        1.08,
+      const [a0, b0] = [rim(k), rim(k + 1)];
+      if (Math.abs(a0[0]) < 0.01 && Math.abs(b0[0]) < 0.01) continue;
+      const [p, q] = [point(1, k), point(1, k + 1)];
+      beam(m, p, q, [0.5, 0.5], 'sheet', 0x8f989d);
+      if (k % 4 === 0)
+        m.box(p[0], ground - 1.5, p[2], [0.3, p[1] - ground + 1.5, 0.3], a, 'sheet', 0x59626a);
+    }
+    // The steel lantern on the tip.
+    const [x, z] = at(pu, 0);
+    for (let k = 0; k < 8; k++) {
+      const th = (k / 8) * Math.PI * 2;
+      beam(
+        m,
+        [x + Math.cos(th) * 1.25, ground + top - 1.9, z + Math.sin(th) * 1.25],
+        [x, ground + top + 2.6, z],
+        [0.12, 0.12],
+        'sheet',
+        0x5a6d7c,
       );
     }
-  // Masts, edge struts and their stays.
-  for (const [u, v] of peaks) {
-    const [x, z] = at(u, v);
-    m.box(x, ground, z, [0.5, 25.5, 0.5], a, 'sheet', 0xd9dcde);
-  }
-  for (let k = 0; k < 10; k++) {
-    const th = ((k + 0.5) / 10) * Math.PI * 2;
-    const [x, z] = at(Math.cos(th) * A, Math.sin(th) * B);
-    m.box(x, terrain.heightAt(x, z) - 0.5, z, [0.34, 9.4, 0.34], a, 'sheet', 0xc9cdd0);
+    m.box(x, ground, z, [0.55, top - 1, 0.55], a, 'sheet', 0xd9dcde);
   }
   // Rows of seats in a fan, facing the stage at the +u end.
   for (let row = 0; row < 11; row++) {
     const r = 12 + row * 2.1;
     for (let k = -5; k <= 5; k++) {
       const th = Math.PI + k * 0.13;
-      const [x, z] = at(17 + Math.cos(th) * r, Math.sin(th) * r);
+      const [x, z] = at(13 + Math.cos(th) * r, Math.sin(th) * r);
       m.box(
         x,
         ground - 0.4,
@@ -167,10 +181,11 @@ function amphitheatre(m: Masonry, terrain: RealTerrain): void {
       );
     }
   }
-  const [sx, sz] = at(23, 0);
-  m.box(sx, ground - 0.4, sz, [10, 1.6, 20], a, 'wood', 0x6b6560);
-  const [bx, bz] = at(28.5, 0);
-  m.box(bx, ground - 0.4, bz, [1, 8, 22], a, 'sheet', 0x3b4248);
+  // The stage with its dark back wall, under the lower cone.
+  const [sx, sz] = at(20, 0);
+  m.box(sx, ground - 0.4, sz, [9, 1.6, 18], a, 'wood', 0x7a6a58);
+  const [bx, bz] = at(25, 0);
+  m.box(bx, ground - 0.4, bz, [0.6, 5, 18], a, 'sheet', 0x4a5258);
 }
 
 /** The steel cross on Mały Grojec, from the papal visit of 1995. */
@@ -182,35 +197,6 @@ function papalCross(m: Masonry, terrain: RealTerrain): void {
   m.box(x, y - 0.5, z, [3.4, 1.1, 3.4], a, 'stone', 0xb0aba0);
   m.box(x, y, z, [0.75, 17, 0.75], a, 'sheet', 0xdfe3e5);
   m.box(x, y + 11.6, z, [7.4, 0.75, 0.75], a, 'sheet', 0xdfe3e5);
-}
-
-/** Boxes strung along the lap: `f` gives each stretch's offset, height and size. */
-function along(
-  m: Masonry,
-  t: Track,
-  s0: number,
-  s1: number,
-  step: number,
-  part: (k: number) => {
-    d: number;
-    h: number;
-    next: number;
-    size: [number, number];
-    hex: number;
-    layer: LayerName;
-  },
-): void {
-  const n = Math.round((s1 - s0) / step);
-  for (let i = 0; i < n; i++) {
-    const k0 = i / n;
-    const q = part(k0 + 0.5 / n);
-    const a = t.pointAt(s0 + (i / n) * (s1 - s0), q.d);
-    const b = t.pointAt(s0 + ((i + 1) / n) * (s1 - s0), q.d);
-    const h0 = part(k0).h;
-    const h1 = part((i + 1) / n).h;
-    m.goto(a.x, a.z);
-    beam(m, [a.x, a.y + h0, a.z], [b.x, b.y + h1, b.z], q.size, q.layer, q.hex);
-  }
 }
 
 /** A straight beam (width × height) between two points. */
@@ -256,85 +242,146 @@ export function beam(
   }
 }
 
-/** Most Sporyski (1935): concrete arches under the deck, strengthened with steel ones. */
+/**
+ * Most Sporyski: a road bridge hung from two broad white steel arches that stand on either
+ * side of the carriageway, tied together overhead.
+ */
 function archBridge(m: Masonry, t: Track): void {
-  const s0 = BRIDGES.sporyski.from * t.length;
-  const s1 = BRIDGES.sporyski.to * t.length;
-  const spans = 3;
-  for (let i = 0; i < spans; i++) {
-    const a = s0 + ((s1 - s0) * i) / spans;
-    const b = s0 + ((s1 - s0) * (i + 1)) / spans;
-    const rise = (k: number) => -1.2 - 3.6 * (2 * k - 1) ** 2;
-    for (const d of [-6.4, -2.2, 2.2, 6.4])
-      along(m, t, a, b, 1.7, (k) => ({
-        d,
-        h: rise(k),
-        next: 0,
-        size: [0.9, 0.7],
-        hex: 0xb9b5aa,
-        layer: 'concrete',
-      }));
-    for (const d of [-7.4, 7.4])
-      along(m, t, a, b, 1.7, (k) => ({
-        d,
-        h: rise(k) + 0.1,
-        next: 0,
-        size: [0.35, 0.5],
-        hex: 0x5f7f95,
-        layer: 'sheet',
-      }));
-    // Spandrel columns from the arches up to the deck.
-    for (let k = 1; k < 9; k++)
-      for (const d of [-6.4, 6.4]) {
-        const p = t.pointAt(a + ((b - a) * k) / 9, d);
-        const h = rise(k / 9);
-        m.goto(p.x, p.z);
-        m.box(p.x, p.y + h, p.z, [0.5, -h - 0.7, 0.5], -p.yaw, 'concrete', 0xb9b5aa);
-      }
-    if (i) {
-      const p = t.pointAt(a, 0);
-      m.goto(p.x, p.z);
-      m.box(p.x, p.y - 11, p.z, [16.4, 10.2, 1.7], -p.yaw, 'stone', 0xa8a49a);
-    }
+  const { from, to } = BRIDGES.sporyski;
+  const mid = ((from + to) / 2) * t.length;
+  tiedArches(m, t, mid - 34, mid + 34, {
+    rise: 12.4,
+    out: 1,
+    lean: 0.6,
+    size: [0.95, 1.25],
+    hex: 0xe9ecec,
+    rods: 11,
+    rod: 0.12,
+    braces: [0.3, 0.42, 0.5, 0.58, 0.7],
+  });
+  // Stone abutments and the piers where the arches land.
+  for (const s of [mid - 35, mid + 35]) {
+    const p = t.pointAt(s, 0);
+    m.goto(p.x, p.z);
+    m.box(p.x, p.y - 11, p.z, [2 * t.wallOffset + 4, 10.3, 2.6], -p.yaw, 'stone', 0xb7b2a6);
   }
 }
 
-/** The footbridge to the amphitheatre (2023): a Langer arch, the deck hung on steel rods. */
+/** The footbridge to the amphitheatre (2023): a slender Langer arch, 68 m from bank to bank. */
 function footbridge(m: Masonry, t: Track): void {
-  const mid = ((BRIDGES.footbridge.from + BRIDGES.footbridge.to) / 2) * t.length;
-  const half = 68.25 / 2;
-  const s0 = mid - half;
-  const s1 = mid + half;
-  const rise = 10.5;
-  const h = (k: number) => 0.2 + rise * (1 - (2 * k - 1) ** 2);
-  const w = t.wallOffset + 0.65;
-  // The two arches lean towards each other at the top.
-  const off = (k: number) => w - 1.7 * (1 - (2 * k - 1) ** 2);
-  const n = 26;
+  const { from, to } = BRIDGES.footbridge;
+  const mid = ((from + to) / 2) * t.length;
+  tiedArches(m, t, mid - 68.25 / 2, mid + 68.25 / 2, {
+    rise: 10.5,
+    out: 0.65,
+    lean: 1.7,
+    size: [0.55, 0.62],
+    hex: 0xeceff0,
+    rods: 13,
+    rod: 0.08,
+    braces: [0.3, 0.42, 0.58, 0.7],
+  });
+}
+
+interface Arches {
+  rise: number;
+  /** How far outside the barriers they stand, and how much they lean in at the top (m). */
+  out: number;
+  lean: number;
+  size: [number, number];
+  hex: number;
+  rods: number;
+  rod: number;
+  /** Where the cross-ties are, as fractions of the span. */
+  braces: number[];
+}
+
+/** Two parabolic arches beside the road from s0 to s1, with ties, hangers and braces. */
+function tiedArches(m: Masonry, t: Track, s0: number, s1: number, o: Arches): void {
+  const up = (k: number) => 1 - (2 * k - 1) ** 2;
+  const w = t.wallOffset + o.out;
+  const on = (k: number, d: number, h: number) => {
+    const p = t.pointAt(s0 + k * (s1 - s0), d);
+    return [p.x, p.y + h, p.z];
+  };
+  const crown = (k: number, sd: number) => on(k, sd * (w - o.lean * up(k)), 0.1 + o.rise * up(k));
+  const n = 28;
   for (const sd of [-1, 1]) {
     for (let i = 0; i < n; i++) {
-      const [k0, k1] = [i / n, (i + 1) / n];
-      const a = t.pointAt(s0 + k0 * (s1 - s0), sd * off(k0));
-      const b = t.pointAt(s0 + k1 * (s1 - s0), sd * off(k1));
-      m.goto(a.x, a.z);
-      beam(m, [a.x, a.y + h(k0), a.z], [b.x, b.y + h(k1), b.z], [0.55, 0.62], 'sheet', 0xeceff0);
-      const [c, d] = [
-        t.pointAt(s0 + k0 * (s1 - s0), sd * w),
-        t.pointAt(s0 + k1 * (s1 - s0), sd * w),
-      ];
-      beam(m, [c.x, c.y - 0.1, c.z], [d.x, d.y - 0.1, d.z], [0.4, 0.55], 'sheet', 0xdde1e3);
+      const a = crown(i / n, sd);
+      m.goto(a[0], a[2]);
+      beam(m, a, crown((i + 1) / n, sd), o.size, 'plaster', o.hex);
+      beam(
+        m,
+        on(i / n, sd * w, -0.35),
+        on((i + 1) / n, sd * w, -0.35),
+        [0.5, 0.9],
+        'plaster',
+        o.hex,
+      );
     }
-    for (let i = 1; i < 13; i++) {
-      const k = i / 13;
-      const a = t.pointAt(s0 + k * (s1 - s0), sd * w);
-      const b = t.pointAt(s0 + k * (s1 - s0), sd * off(k));
-      beam(m, [a.x, a.y, a.z], [b.x, b.y + h(k), b.z], [0.08, 0.08], 'sheet', 0xc3c8ca);
+    for (let i = 1; i < o.rods; i++) {
+      const k = i / o.rods;
+      beam(m, on(k, sd * w, 0), crown(k, sd), [o.rod, o.rod], 'sheet', 0xc3c8ca);
     }
   }
-  // Wind braces between the arches.
-  for (const k of [0.3, 0.42, 0.58, 0.7]) {
-    const a = t.pointAt(s0 + k * (s1 - s0), off(k));
-    const b = t.pointAt(s0 + k * (s1 - s0), -off(k));
-    beam(m, [a.x, a.y + h(k), a.z], [b.x, b.y + h(k), b.z], [0.3, 0.3], 'sheet', 0xeceff0);
-  }
+  for (const k of o.braces)
+    beam(m, crown(k, 1), crown(k, -1), [o.size[0] * 0.7, o.size[1] * 0.6], 'plaster', o.hex);
+}
+
+/** The big white letters ŻYWIEC on the Rynek, facing the start. */
+function townName(m: Masonry, terrain: RealTerrain, x: number, z: number): void {
+  // Strokes on a 2 × 3 grid (x across, y up).
+  const letters: [number, number, number, number][][] = [
+    [
+      [0, 3, 2, 3],
+      [2, 3, 0, 0],
+      [0, 0, 2, 0],
+      [0.8, 3.75, 1.2, 3.75],
+    ],
+    [
+      [0, 3, 1, 1.5],
+      [2, 3, 1, 1.5],
+      [1, 1.5, 1, 0],
+    ],
+    [
+      [0, 3, 0.5, 0],
+      [0.5, 0, 1, 2.2],
+      [1, 2.2, 1.5, 0],
+      [1.5, 0, 2, 3],
+    ],
+    [[1, 0, 1, 3]],
+    [
+      [0.2, 0, 0.2, 3],
+      [0.2, 3, 1.9, 3],
+      [0.2, 1.5, 1.6, 1.5],
+      [0.2, 0, 1.9, 0],
+    ],
+    [
+      [2, 2.6, 1.4, 3],
+      [1.4, 3, 0.5, 2.9],
+      [0.5, 2.9, 0.1, 2],
+      [0.1, 2, 0.1, 1],
+      [0.1, 1, 0.5, 0.1],
+      [0.5, 0.1, 1.4, 0],
+      [1.4, 0, 2, 0.4],
+    ],
+  ];
+  m.goto(x, z);
+  const y = terrain.heightAt(x, z);
+  m.box(x, y - 0.3, z, [1.1, 0.75, 11.4], 0, 'plaster', 0xf4f4f1);
+  letters.forEach((strokes, i) => {
+    // Read from the west: left is north.
+    const z0 = z - 5.2 + i * 1.8;
+    for (const [x0, y0, x1, y1] of strokes)
+      for (const d of [0])
+        beam(
+          m,
+          [x + d, y + 0.68 + y0 * 0.62, z0 + x0 * 0.6],
+          [x + d, y + 0.68 + y1 * 0.62, z0 + x1 * 0.6 + (x0 === x1 ? 0.001 : 0)],
+          [0.42, 0.34],
+          'plaster',
+          0xffffff,
+        );
+  });
 }

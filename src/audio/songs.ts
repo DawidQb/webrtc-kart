@@ -1,7 +1,7 @@
 import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
-export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln';
+export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
@@ -81,7 +81,7 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 /** Note names for chord roots in authoring: C4 = 60. */
-const N = { C: 48, D: 50, E: 52, F: 53, 'F#': 54, G: 55, A: 57, B: 59 } as const;
+const N = { C: 48, D: 50, E: 52, F: 53, 'F#': 54, G: 55, A: 57, Bb: 58, B: 59 } as const;
 
 const PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -565,6 +565,61 @@ export const SONGS: Record<SongId, Song> = {
   // floor, bouncing octave bass, bright 16th-note arps, and a written hook: verse (the hook
   // over I–V–vi–IV), a higher, bouncier chorus, then the verse again, its last bar running
   // down into the top of the loop.
+  // A pigeon's strut across the square: an oompah bass, off-beat chords and a cooing tune, whose
+  // hook is the collared dove's own call (short, LONG, short). 112 bpm, 24 bars (51 s).
+  pigeons: build({
+    id: 'pigeons',
+    bpm: 112,
+    seed: 3131,
+    key: 5,
+    scale: MAJOR,
+    chords: [
+      ...[C('F'), C('F'), C('C'), C('C'), C('G', 'min'), C('C'), C('F'), C('C')],
+      ...[C('Bb'), C('F'), C('G', 'min'), C('D', 'min'), C('Bb'), C('F'), C('G'), C('C')],
+      ...[C('F'), C('F'), C('C'), C('C'), C('G', 'min'), C('C'), C('F'), C('F')],
+    ],
+    melody: [
+      // Coo-COOO-coo, and a few quick steps.
+      'A5:2 C6:5 A5:2 r:7',
+      'F5:1 r:1 G5:1 r:1 A5:1 r:1 F5:1 r:1 C5:3 r:5',
+      'G5:2 A#5:5 G5:2 r:7',
+      'E5:1 r:1 F5:1 r:1 G5:1 r:1 E5:1 r:1 C5:3 r:5',
+      'D5:2 G5:5 D5:2 r:3 F5:2 G5:2',
+      'A5:1 r:1 G5:1 r:1 F5:1 r:1 E5:1 r:1 G5:3 r:1 E5:3 r:1',
+      'F5:2 A5:5 C6:2 r:3 A5:2 F5:2',
+      'G5:3 r:1 E5:3 r:1 C5:3 r:5',
+      // Off it flies.
+      'D6:4 C6:2 A#5:2 F5:4 A#5:4',
+      'C6:4 A5:2 F5:2 A5:6 r:2',
+      'A#5:4 A5:2 G5:2 D5:4 G5:4',
+      'A5:4 G5:2 F5:2 D5:6 r:2',
+      'D6:4 C6:2 A#5:2 F5:4 A#5:4',
+      'C6:4 D6:2 C6:2 A5:6 r:2',
+      'B5:3 A5:3 G5:2 B5:3 D6:3 B5:2',
+      'C6:2 r:2 G5:2 r:2 E5:2 r:2 C5:2 r:2',
+      // Down again, among the crumbs.
+      'A5:2 C6:5 A5:2 r:3 C6:1 r:1 C6:1 r:1',
+      'F5:1 r:1 G5:1 r:1 A5:1 r:1 F5:1 r:1 C5:3 r:5',
+      'G5:2 A#5:5 G5:2 r:3 A#5:1 r:1 A#5:1 r:1',
+      'E5:1 r:1 F5:1 r:1 G5:1 r:1 E5:1 r:1 C5:3 r:5',
+      'D5:2 G5:5 A#5:2 r:3 A5:2 G5:2',
+      'E5:1 r:1 G5:1 r:1 A#5:1 r:1 G5:1 r:1 C6:3 r:1 E5:3 r:1',
+      'F5:2 A5:5 F5:2 r:3 C5:2 E5:2',
+      'F5:2 r:2 C5:2 r:2 F5:4 r:4',
+    ],
+    bass: 'r-r-f-..o-o-f-r-',
+    bassVel: 0.8,
+    comp: '..x...x...x...x.',
+    drums: {
+      kick: 'x.......x.......',
+      snare: '....x.......x..o',
+      hat: 'x.o.x.o.x.o.x.oo',
+      fill: '....x.x.....x.xx',
+    },
+    arp: true,
+    leadOctave: 5,
+    leadDensity: 0,
+  }),
   kielce: build({
     id: 'kielce',
     bpm: 124,

@@ -483,13 +483,17 @@ table.results tr.me td {
   padding-block: 0.6rem;
 }
 .track-cards {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   width: 100%;
 }
+@media (min-width: 760px) {
+  .track-cards {
+    grid-template-columns: repeat(4, minmax(8rem, 12rem));
+  }
+}
 .track-card {
-  flex: 1 1 8rem;
   height: 110px;
   border-radius: 12px;
   border: 3px solid transparent;
@@ -593,8 +597,32 @@ table.results tr.me td {
       #48494b 100%
     );
 }
+.track-card.pigeons {
+  /* A pigeon's square: morning sky, an egg in its nest, old houses, paving, scattered grain. */
+  background:
+    radial-gradient(circle at 18% 88%, #e3b24e 0 2.5%, transparent 3.5%),
+    radial-gradient(circle at 33% 94%, #f5c62f 0 2.5%, transparent 3.5%),
+    radial-gradient(circle at 88% 90%, #e3b24e 0 2.5%, transparent 3.5%),
+    linear-gradient(180deg, transparent 0 66%, #7a5a3a 66% 82%, transparent 82%) 74% 0 / 46% 100%
+      no-repeat,
+    radial-gradient(ellipse 13% 27% at 60% 54%, #faf4e6 0 97%, transparent 100%),
+    linear-gradient(
+        90deg,
+        #e8c98f 0 17%,
+        #d98f73 17% 34%,
+        #a9c0a0 34% 50%,
+        #e9dcc0 50% 68%,
+        #c7a0a8 68% 84%,
+        #9db8c8 84%
+      )
+      0 56% / 100% 34% no-repeat,
+    linear-gradient(180deg, #6fb3e8 0%, #f6e3cf 60%, #b9b0a4 61%, #a79d90 100%);
+}
 .track-credits {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
+  /* Never what makes the panel wide. */
+  width: 0;
+  min-width: 100%;
   margin: -0.2rem 0 0;
   font-size: 0.7rem;
   opacity: 0.65;
@@ -619,7 +647,6 @@ table.results tr.me td {
   background: #0b1020;
 }
 .loading-screen .track-card {
-  flex: none;
   width: min(420px, 84vw);
   height: 200px;
   border: 0;

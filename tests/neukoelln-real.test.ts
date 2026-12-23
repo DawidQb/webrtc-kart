@@ -19,8 +19,8 @@ const pass = (x: number, z: number) => {
 };
 
 describe('true-scale Neukölln', () => {
-  it('is the last track: one lap of about 9 km through the real district', () => {
-    expect(TRACK_IDS[TRACK_IDS.length - 1]).toBe('neukoelln-real');
+  it('comes last of the true-scale towns: one lap of about 9 km through the real district', () => {
+    expect(TRACK_IDS.indexOf('neukoelln-real')).toBe(TRACK_IDS.indexOf('kielce-real') + 1);
     expect(t.def.laps).toBe(1);
     expect(t.length).toBeGreaterThan(8800);
     expect(t.length).toBeLessThan(9300);

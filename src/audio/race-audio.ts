@@ -3,6 +3,7 @@ import type { KartEvent, KartState } from '../game/kart-physics';
 import { forwardSpeed } from '../game/kart-physics';
 import type { ProgressEvent } from '../game/race';
 import type { AudioEngine } from './engine';
+import { Cooing } from './coo';
 import { SFX } from './sfx';
 import { distanceGain, KartVoice } from './voices';
 
@@ -26,7 +27,16 @@ export class RaceAudio {
   private wentGo = false;
   private readonly lastWall = new Map<string, number>();
 
-  constructor(private readonly a: AudioEngine) {}
+  private readonly cooing: Cooing | null;
+  private lastWings = -1;
+
+  constructor(
+    private readonly a: AudioEngine,
+    /** What is heard round the track all the time. */
+    ambience?: 'pigeons',
+  ) {
+    this.cooing = ambience === 'pigeons' ? new Cooing(a) : null;
+  }
 
   /** Countdown beeps (3, 2, 1) and GO. `remaining` = seconds until GO (<= 0 once racing). */
   countdown(remaining: number): void {
@@ -96,6 +106,17 @@ export class RaceAudio {
     }
   }
 
+  /** Birds taking off at these places: the nearest one is heard, at most four times a second. */
+  wings(places: readonly { x: number; z: number }[], l: Listener): void {
+    const now = this.a.ctx?.currentTime ?? 0;
+    if (!places.length || now - this.lastWings < 0.25) return;
+    const d = Math.min(...places.map((p) => Math.hypot(p.x - l.x, p.z - l.z)));
+    const g = distanceGain(d);
+    if (g < 0.02) return;
+    this.lastWings = now;
+    SFX.wings(this.a, g);
+  }
+
   /** Lap / finish jingles for the local player. */
   playerProgress(events: readonly ProgressEvent[]): void {
     for (const e of events) {
@@ -107,6 +128,7 @@ export class RaceAudio {
   /** Per rendered frame: engines and screeches. */
   frame(racers: readonly AudioRacer[], l: Listener, paused: boolean): void {
     if (!this.a.ready) return;
+    this.cooing?.tick(paused);
     for (const r of racers) {
       let v = this.voices.get(r.id);
       if (!v) {

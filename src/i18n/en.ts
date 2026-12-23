@@ -79,6 +79,7 @@ export const en: Messages = {
   'track.zywiec-real': 'Żywiec Opus 5.6',
   'track.kielce-real': 'Kielce Opus 5.6',
   'track.neukoelln-real': 'Neukölln Opus 5.6',
+  'track.pigeons': 'Pigeon World Opus 5.6',
   'settings.language': 'Language',
   'settings.music': 'Music',
   'settings.sfx': 'Sound effects',

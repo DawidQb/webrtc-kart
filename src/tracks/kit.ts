@@ -178,6 +178,11 @@ export class Kit {
     this.add(g, hex, this.place(x, y, z));
   }
 
+  /** Nothing has been added (since the last build). */
+  get empty(): boolean {
+    return this.parts.length === 0;
+  }
+
   /**
    * Everything merged into one mesh; fine detail (if any) into a second one, its child, that
    * casts no shadow.

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { buildDriver } from './driver-model';
+import { DEFAULT_DRIVER, type DriverId } from './drivers';
 import { driftTier, type KartState } from './kart-physics';
 
 export const KART_COLORS = [
@@ -15,7 +17,7 @@ export const KART_COLORS = [
 const SPARK_COLORS = [0, 0x40c4ff, 0xff9100];
 
 /**
- * Procedural low-poly kart with driver, wheels, drift sparks and boost flame.
+ * Procedural low-poly kart (painted `color`) with its driver, wheels, drift sparks and boost flame.
  * Local +z is forward, +x is the driver's left.
  */
 export class KartView {
@@ -31,7 +33,7 @@ export class KartView {
   private sparkCursor = 0;
   private ghost = false;
 
-  constructor(color: number) {
+  constructor(color: number, driver: DriverId = DEFAULT_DRIVER) {
     const mat = (c: number, extra: THREE.MeshStandardMaterialParameters = {}) => {
       const m = new THREE.MeshStandardMaterial({ color: c, flatShading: true, ...extra });
       this.disposables.push(m);
@@ -47,7 +49,6 @@ export class KartView {
     const paint = mat(color);
     const dark = mat(0x263238);
     const metal = mat(0x9e9e9e, { metalness: 0.6, roughness: 0.4 });
-    const skin = mat(0xffcc80);
 
     // Chassis: tapered tub + nose + side pods.
     const tub = new THREE.BoxGeometry(1.3, 0.35, 2.2);
@@ -77,12 +78,11 @@ export class KartView {
     const pipe = new THREE.CylinderGeometry(0.1, 0.12, 0.4, 6);
     pipe.rotateX(Math.PI / 2);
     mesh(pipe, metal, this.body).position.set(0, 0.55, -1.25);
-    // Seat, driver, helmet, steering wheel.
+    // Seat, driver, steering wheel.
     mesh(new THREE.BoxGeometry(0.6, 0.6, 0.15), dark, this.body).position.set(0, 0.75, -0.45);
-    mesh(new THREE.BoxGeometry(0.55, 0.55, 0.45), paint, this.body).position.set(0, 0.85, -0.2);
-    mesh(new THREE.IcosahedronGeometry(0.3, 1), skin, this.body).position.set(0, 1.3, -0.15);
-    const helmet = new THREE.SphereGeometry(0.33, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    mesh(helmet, paint, this.body).position.set(0, 1.35, -0.17);
+    const figure = buildDriver(driver);
+    this.body.add(figure.object);
+    this.disposables.push(...figure.disposables);
     const wheel = new THREE.TorusGeometry(0.18, 0.04, 4, 10);
     mesh(wheel, dark, this.body).position.set(0, 0.85, 0.35);
 

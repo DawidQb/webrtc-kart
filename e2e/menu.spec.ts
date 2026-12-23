@@ -20,9 +20,15 @@ test('profile and language survive a reload', async ({ page }) => {
   await page.goto('./');
   await page.fill('.name-input', 'Zosia');
   await page.press('.name-input', 'Tab');
+  await page.locator('.driver-current').click();
+  await page.locator('.driver-card[data-driver="dragon"]').click();
+  // Portraits are drawn from the 3D models.
+  await expect(page.locator('.driver-card img[src^="data:image/png"]')).toHaveCount(12);
+  await page.getByRole('button', { name: 'OK' }).click();
   await page.locator('.lang-flag[data-lang="eo"]').click();
   await page.reload();
   await expect(page.locator('.name-input')).toHaveValue('Zosia');
+  await expect(page.locator('.driver-current')).toContainText('Vavela Drako');
   await expect(page.getByRole('button', { name: 'Vetkuro kontraŭ AI' })).toBeVisible();
 });
 

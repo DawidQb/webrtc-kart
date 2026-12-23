@@ -9,6 +9,7 @@ import { TRACK_DEFS } from '../tracks';
 import { TRACK_IDS } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
+import { driverPortrait } from './driver-portrait';
 import { trackCredits } from './track-credits';
 
 export interface NetApi {
@@ -16,7 +17,7 @@ export interface NetApi {
   join(code: string): Connection;
   /** Same-browser signaling (dev mode). */
   local: boolean;
-  /** This player's name and colour (sent in `hello`). */
+  /** This player's name, driver and colour (sent in `hello`). */
   me(): PlayerInfo;
   /** Initial race settings when hosting. */
   settings(): RaceSettings;
@@ -204,6 +205,7 @@ export class MultiplayerPanel {
         'li',
         { class: `lobby-player${isMe ? ' me' : ''}` },
         h('span', { class: 'swatch', style: `background:${hex(p.color)}` }),
+        driverPortrait(p.driver),
         h('span', { class: 'name' }, p.name, isMe ? ` ${t('mp.you')}` : ''),
         isHost ? h('span', { class: 'badge host' }, t('mp.host')) : '',
         readyText

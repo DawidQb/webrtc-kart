@@ -4,11 +4,12 @@
  *  - `events` channel: JSON events, reliable and ordered.
  * Both carry PROTOCOL_VERSION; peers on different versions refuse to play together.
  */
+import { DRIVER_IDS, type DriverId } from '../game/drivers';
 import type { ItemKind } from '../game/items';
 import type { Difficulty } from '../settings';
 import { TRACK_IDS, type TrackId } from '../tracks/types';
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // ---------------------------------------------------------------- state (binary)
 
@@ -145,8 +146,8 @@ export interface ResultEntry {
 /** Every event, keyed by `t`. `v` is added on the wire. */
 export type GameEvent =
   /** First message after connecting: protocol check + player info. */
-  | { t: 'hello'; protocol: number; name: string; color: number }
-  | { t: 'player'; name: string; color: number }
+  | { t: 'hello'; protocol: number; name: string; driver: DriverId; color: number }
+  | { t: 'player'; name: string; driver: DriverId; color: number }
   | { t: 'settings'; settings: RaceSettings }
   | { t: 'ready'; ready: boolean }
   | { t: 'rematch' }
@@ -198,6 +199,7 @@ const nullable =
 const slot = isInt(0, 3);
 const kind = oneOf('turbo', 'oil', 'puck');
 const color = isInt(0, 7);
+const driver = oneOf(...DRIVER_IDS);
 const time = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) < 3600;
 const obj =
   (shape: Record<string, Check>): Check =>
@@ -205,8 +207,8 @@ const obj =
     !!v && typeof v === 'object' && Object.entries(shape).every(([k, c]) => c((v as never)[k]));
 
 const SCHEMA: Record<EventType, Record<string, Check>> = {
-  hello: { protocol: isInt(0, 1e6), name: isStr(24), color },
-  player: { name: isStr(24), color },
+  hello: { protocol: isInt(0, 1e6), name: isStr(24), driver, color },
+  player: { name: isStr(24), driver, color },
   settings: {
     settings: obj({
       track: oneOf(...TRACK_IDS),

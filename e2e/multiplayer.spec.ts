@@ -189,7 +189,7 @@ test('closing the host tab mid-race: the guest takes over the bots and finishes'
   // The guest finished with a time; the host, who disconnected, is DNF and last.
   expect(rows.some((r) => /Gracz\d:\d\d\.\d{3}/.test(r))).toBe(true);
   // Bots that finished after the takeover have honest lap times (a lap here takes ~40 s).
-  for (const r of rows.filter((x) => /Bolek|Zenek/.test(x))) {
+  for (const r of rows.filter((x) => !/Gracz/.test(x))) {
     const best = r.match(/(\d):(\d\d)\.\d{3}$/);
     if (best) expect(Number(best[1]) * 60 + Number(best[2])).toBeGreaterThan(35);
   }

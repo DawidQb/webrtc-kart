@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reloadLang, setLang } from '../src/i18n';
+import { MESSAGES, reloadLang, setLang } from '../src/i18n';
 import { getSettings, reloadSettings } from '../src/settings';
 import { Menu } from '../src/ui/menu';
-import { BOT_NAMES, raceLineup } from '../src/app';
+import { raceLineup } from '../src/app';
+import { DRIVER_IDS } from '../src/game/drivers';
 import { KART_COLORS } from '../src/game/kart-view';
 
 beforeEach(() => {
@@ -61,15 +62,24 @@ describe('Menu', () => {
     m.dispose();
   });
 
-  it('edits the profile name and colour', () => {
+  it('edits the profile name, driver and kart colour', () => {
     const m = new Menu({ startRace: vi.fn() });
     const input = m.el.querySelector<HTMLInputElement>('.name-input')!;
     input.value = '   Super Kierowca 3000  ';
     input.dispatchEvent(new Event('change'));
     expect(getSettings().name).toBe('Super Kierow');
+    m.el.querySelector<HTMLButtonElement>('.driver-current')!.click();
+    expect(m.el.querySelectorAll('.driver-card')).toHaveLength(DRIVER_IDS.length);
+    const jukac = () => m.el.querySelector<HTMLButtonElement>('[data-driver=jukac]')!;
+    jukac().click();
+    expect(getSettings().driver).toBe('jukac');
+    expect(jukac().getAttribute('aria-checked')).toBe('true');
+    expect(m.el.querySelector('.driver-about')!.textContent).toContain('Żywiec');
     m.el.querySelectorAll<HTMLButtonElement>('.color')[5].click();
     expect(getSettings().color).toBe(5);
     expect(m.el.querySelectorAll('.color')[5].classList.contains('active')).toBe(true);
+    button(m.el, 'OK').click();
+    expect(m.el.querySelector('.driver-current .driver-name')!.textContent).toBe('Jukac');
     m.dispose();
   });
 
@@ -143,12 +153,18 @@ describe('Menu', () => {
 });
 
 describe('raceLineup', () => {
-  it('player first with profile name, bots never share the player colour', () => {
-    localStorage.setItem('wk.settings', JSON.stringify({ name: 'Ola', color: 1 }));
+  it('player first with profile name, bots are other drivers in other colours', () => {
+    localStorage.setItem('wk.settings', JSON.stringify({ name: 'Ola', driver: 'witch', color: 1 }));
     reloadSettings();
     const l = raceLineup(3);
-    expect(l[0]).toMatchObject({ name: 'Ola', color: KART_COLORS[1], control: 'player' });
-    expect(l.slice(1).map((r) => r.name)).toEqual(BOT_NAMES.slice(0, 3));
+    expect(l[0]).toMatchObject({
+      name: 'Ola',
+      driver: 'witch',
+      color: KART_COLORS[1],
+      control: 'player',
+    });
+    expect(new Set(l.map((r) => r.driver)).size).toBe(4);
+    for (const r of l.slice(1)) expect(r.name).toBe(MESSAGES.pl[`driver.${r.driver!}`]);
     expect(new Set(l.map((r) => r.color)).size).toBe(4);
   });
 

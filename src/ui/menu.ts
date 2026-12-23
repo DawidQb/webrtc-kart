@@ -1,4 +1,5 @@
 import { onLangChange, t, type MessageKey } from '../i18n';
+import { DRIVER_IDS } from '../game/drivers';
 import { KART_COLORS } from '../game/kart-view';
 import { TRACK_DEFS } from '../tracks';
 import { TRACK_IDS, type TrackId } from '../tracks/types';
@@ -11,13 +12,14 @@ import {
   type Difficulty,
 } from '../settings';
 import { h } from './dom';
+import { driverPortrait } from './driver-portrait';
 import { formatTime } from '../game/race';
 import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
 import { MultiplayerPanel, type NetApi } from './multiplayer';
 import { trackCredits } from './track-credits';
 
-export type MenuPage = 'main' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
+export type MenuPage = 'main' | 'driver' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
 
 export interface RaceChoice {
   /** Defaults to a race against the AI. */
@@ -36,7 +38,7 @@ export interface MenuCallbacks {
 const TRACKS = TRACK_IDS;
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-/** Main menu, race setup and settings, rendered into one overlay. Re-renders on language change. */
+/** Main menu, driver choice, race setup and settings, rendered into one overlay. Re-renders on language change. */
 export class Menu {
   readonly el = h('div', { class: 'overlay menu' });
   private page: MenuPage = 'main';
@@ -70,7 +72,9 @@ export class Menu {
             ? this.timeTrialPage()
             : this.page === 'multiplayer'
               ? this.multiplayerPage()
-              : this.settingsPage();
+              : this.page === 'driver'
+                ? this.driverPage()
+                : this.settingsPage();
     this.el.appendChild(page);
     page.querySelector<HTMLElement>('[data-autofocus]')?.focus();
   }
@@ -120,25 +124,14 @@ export class Menu {
       updateSettings({ name: cleanName(name.value) });
       name.value = getSettings().name;
     });
-    const colors = h(
-      'div',
-      { class: 'colors', role: 'radiogroup', 'aria-label': t('profile.color') },
-      ...KART_COLORS.map((c, i) => {
-        const b = h('button', {
-          type: 'button',
-          class: `color${i === s.color ? ' active' : ''}`,
-          role: 'radio',
-          'aria-checked': String(i === s.color),
-          'aria-label': `${t('profile.color')} ${i + 1}`,
-          style: `background:${hex(c)}`,
-        });
-        b.addEventListener('click', () => {
-          updateSettings({ color: i });
-          this.render();
-        });
-        return b;
-      }),
+    const driver = h(
+      'button',
+      { type: 'button', class: 'driver-current' },
+      driverPortrait(s.driver),
+      h('span', { class: 'driver-name' }, t(`driver.${s.driver}` as MessageKey)),
+      h('span', { class: 'driver-change' }, t('profile.change')),
     );
+    driver.addEventListener('click', () => this.show('driver'));
     return h(
       'div',
       { class: 'menu-page main' },
@@ -166,7 +159,75 @@ export class Menu {
           { class: 'profile' },
           h('h3', {}, t('profile.title')),
           h('label', {}, h('span', {}, t('profile.name')), name),
+          driver,
+        ),
+      ),
+    );
+  }
+
+  private driverPage(): HTMLElement {
+    const s = getSettings();
+    const drivers = h(
+      'div',
+      { class: 'driver-cards', role: 'radiogroup', 'aria-label': t('profile.title') },
+      ...DRIVER_IDS.map((id) => {
+        const b = h(
+          'button',
+          {
+            type: 'button',
+            class: `driver-card${id === s.driver ? ' active' : ''}`,
+            role: 'radio',
+            'aria-checked': String(id === s.driver),
+            'data-driver': id,
+          },
+          driverPortrait(id),
+          h('span', { class: 'driver-name' }, t(`driver.${id}` as MessageKey)),
+        );
+        b.addEventListener('click', () => {
+          updateSettings({ driver: id });
+          this.render();
+        });
+        return b;
+      }),
+    );
+    const colors = h(
+      'div',
+      { class: 'colors', role: 'radiogroup', 'aria-label': t('profile.color') },
+      ...KART_COLORS.map((c, i) => {
+        const b = h('button', {
+          type: 'button',
+          class: `color${i === s.color ? ' active' : ''}`,
+          role: 'radio',
+          'aria-checked': String(i === s.color),
+          'aria-label': `${t('profile.color')} ${i + 1}`,
+          style: `background:${hex(c)}`,
+        });
+        b.addEventListener('click', () => {
+          updateSettings({ color: i });
+          this.render();
+        });
+        return b;
+      }),
+    );
+    return h(
+      'div',
+      { class: 'menu-page driver' },
+      h(
+        'div',
+        { class: 'panel menu-panel wide' },
+        h('h2', {}, t('profile.title')),
+        drivers,
+        h(
+          'p',
+          { class: 'driver-about', role: 'status' },
+          t(`driver.${s.driver}.about` as MessageKey),
+        ),
+        h('h3', {}, t('profile.color')),
+        h(
+          'div',
+          { class: 'driver-paint' },
           colors,
+          this.button(t('common.ok'), () => this.show('main'), { primary: true }),
         ),
       ),
     );

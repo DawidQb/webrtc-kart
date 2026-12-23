@@ -17,8 +17,8 @@ import { createFakePeer, FakePeer, memoryBus } from './helpers/fake-net';
 
 /** One example of every event type (the test fails if a new type has no example). */
 const EXAMPLES: { [T in EventType]: Extract<GameEvent, { t: T }> } = {
-  hello: { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Zosia', color: 3 },
-  player: { t: 'player', name: 'Grażyna ✨', color: 7 },
+  hello: { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Zosia', driver: 'mermaid', color: 3 },
+  player: { t: 'player', name: 'Grażyna ✨', driver: 'neptune', color: 7 },
   settings: {
     t: 'settings',
     settings: { track: 'neon', powerUps: false, difficulty: 'hard', laps: 3 },
@@ -75,8 +75,10 @@ describe('events', () => {
       { v, t: 'progress', slot: 9, lap: 1, cp: 0 },
       { v, t: 'finish', slot: 0, time: -1, bestLap: null },
       { v, t: 'finish', slot: 0, time: NaN, bestLap: null },
-      { v, t: 'player', name: 'x'.repeat(100), color: 1 },
-      { v, t: 'player', name: 'x', color: 99 },
+      { v, t: 'player', name: 'x'.repeat(100), driver: 'goat', color: 1 },
+      { v, t: 'player', name: 'x', driver: 'goat', color: 99 },
+      { v, t: 'player', name: 'x', driver: 'mario', color: 1 },
+      { v, t: 'player', name: 'x', color: 1 },
       {
         v,
         t: 'settings',
@@ -192,10 +194,14 @@ describe('GameLink', () => {
     const bus = memoryBus();
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const hc = Connection.host(opts);
-    const host = new GameLink(hc, () => ({ name: 'Host', color: 1 }));
+    const host = new GameLink(hc, () => ({ name: 'Host', driver: 'chopin' as const, color: 1 }));
     await vi.advanceTimersByTimeAsync(700);
     const gc = Connection.join(hc.code, opts);
-    const guest = new GameLink(gc, () => ({ name: 'Guest', color: 5 }));
+    const guest = new GameLink(gc, () => ({
+      name: 'Guest',
+      driver: 'archduke' as const,
+      color: 5,
+    }));
     await vi.advanceTimersByTimeAsync(200);
     return { host, guest };
   }
@@ -203,8 +209,8 @@ describe('GameLink', () => {
   it('both sides say hello and learn each other’s name and colour', async () => {
     const { host, guest } = await pair();
     expect(host.ready && guest.ready).toBe(true);
-    expect(host.remote).toEqual({ name: 'Guest', color: 5 });
-    expect(guest.remote).toEqual({ name: 'Host', color: 1 });
+    expect(host.remote).toEqual({ name: 'Guest', driver: 'archduke' as const, color: 5 });
+    expect(guest.remote).toEqual({ name: 'Host', driver: 'chopin' as const, color: 1 });
   });
 
   it('delivers typed events and fresh states; drops stale and invalid ones', async () => {
@@ -232,7 +238,14 @@ describe('GameLink', () => {
 
   it('refuses a peer on another protocol version, on either channel', async () => {
     const { host, guest } = await pair();
-    host.conn.sendEvent({ v: PROTOCOL_VERSION + 1, t: 'hello', protocol: 2, name: 'X', color: 0 });
+    host.conn.sendEvent({
+      v: PROTOCOL_VERSION + 1,
+      t: 'hello',
+      protocol: 2,
+      name: 'X',
+      driver: 'goat',
+      color: 0,
+    });
     await vi.advanceTimersByTimeAsync(1);
     expect(guest.versionMismatch).toBe(true);
     expect(guest.ready).toBe(false);

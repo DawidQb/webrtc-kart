@@ -301,7 +301,7 @@ export function buildBalticScenery(t: Track, group: THREE.Group, disposables: Di
     ...living.map((l) => l.object),
   );
   // These follow the race's own sea (given with every update), so they look it up themselves.
-  const bay = new Bay(shared);
+  const bay = new Bay(shared, t);
   const pontoon = new Pontoon(t, shared);
   const afloat = [boats(shared), breakers(t, shared)];
   group.add(bay.group, pontoon.mesh, ...afloat.map((l) => l.object));

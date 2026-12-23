@@ -33,6 +33,10 @@ for r in load(folder, "building"):
     c = g.centroid
     if not shown.contains(c) or g.area < 45 or r["name"] in TOWN.LANDMARKS:
         continue
+    if (r["level"] or 0) > 0:  # the glazed passage over Parkowa Street, modelled by hand
+        continue
+    if any(g.contains(shapely.Point(p)) for p in [(0, 45), (142, 226)]):  # spa house, church
+        continue
     if square.contains(c) or c.distance(shapely.Point(95, 115)) < 35 and g.area > 1000:
         continue
     for p in polygons(g):

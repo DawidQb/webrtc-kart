@@ -220,6 +220,18 @@ function grandHotel(k: Kit): void {
   });
 }
 
+/** The glazed passage over Parkowa Street, on the first floor (as mapped): the race goes under it. */
+function passage(k: Kit): void {
+  k.box(36, 3.4, 3.4, 0xf0dfae, 0, 4.9);
+  k.box(36.4, 0.35, 4, TILE_DARK, 0, 8.3);
+  k.detail(() => {
+    for (const s of [0, Math.PI])
+      k.at(0, 0, 0, s, () => {
+        for (let x = -16.2; x <= 16.2; x += 2.7) k.box(2.1, 1.7, 0.1, GLASS, x, 5.8, -1.72);
+      });
+  });
+}
+
 /** The Church of the Saviour: red brick, a pointed tower. */
 function church(k: Kit): void {
   const BRICK = 0xa8503a;
@@ -268,14 +280,30 @@ export function landmarks(): { mesh: THREE.Mesh; kit: Kit } {
   put('balneological institute', 91, 118, AXIS + 2.1, institute);
   // Their long sides lie across the axis: the fronts look out to sea.
   put('spa house', -4, 47, AXIS - Math.PI / 2, spaHouse);
-  put('Sheraton', 14, -42, AXIS - Math.PI / 2, (k) => hotel(k, 60, 32, 4, TILE));
+  put('white hotel', 14, -42, AXIS - Math.PI / 2, (k) => hotel(k, 60, 32, 4, TILE));
   put('Grand Hotel', -40, -138, AXIS - Math.PI / 2 + 0.03, grandHotel);
+  put('passage', 69.4, 147.3, 0.58, passage);
   put('church', 143, 228, AXIS + 0.55, church);
   put('Meridian', 515, -231, AXIS, meridian, 2.4);
   put('fountain', 53, 42, AXIS - Math.PI / 2, fountain);
   const mesh = kit.build(flat());
   mesh.name = 'landmarks';
   return { mesh, kit };
+}
+
+/** Does a wall of this house (not only a corner of it) come within `reach` of the road? */
+export function crowds(
+  pts: [number, number][],
+  near: ReturnType<typeof laneTable>,
+  reach: number,
+): boolean {
+  return pts.some(([x, z], i) => {
+    const [u, w] = pts[(i + 1) % pts.length];
+    const n = Math.ceil(Math.hypot(u - x, w - z) / 2);
+    for (let k = 0; k < n; k++)
+      if (near(x + ((u - x) * k) / n, z + ((w - z) * k) / n).d < reach) return true;
+    return false;
+  });
 }
 
 /** The rest of the town on its real footprints: plain houses, tiled roofs. */
@@ -291,7 +319,7 @@ export function houses(t: Track): THREE.Mesh {
     const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
     const cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
     // Kiosks where the race passes have been moved for the day.
-    if (pts.some(([x, z]) => near(x, z).d < t.wallOffset + 3)) continue;
+    if (crowds(pts, near, t.wallOffset + 3)) continue;
     const base = Math.min(TOWN_Y, landHeight(offshore(cx, cz))) - 0.4;
     const top = base + 0.4 + h;
     const wall = WALLS[Math.floor(rnd() * WALLS.length)];

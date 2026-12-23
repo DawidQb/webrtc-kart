@@ -7,7 +7,7 @@ import { createKart, KART, stepKart, wadingSpeed } from '../src/game/kart-physic
 import { getTrack } from '../src/tracks';
 import { PLACES } from '../src/tracks/baltic';
 import data from '../src/tracks/baltic/data.json';
-import { kinds, laneTable } from '../src/tracks/baltic/ground';
+import { Bay, kinds, laneTable } from '../src/tracks/baltic/ground';
 import { buildBalticScenery, flashing, moodOf } from '../src/tracks/baltic/scenery';
 import {
   amplitudes,
@@ -21,7 +21,7 @@ import {
   waveNumber,
   weatherAt,
 } from '../src/tracks/baltic/sea';
-import { landmarks, LIGHTHOUSE } from '../src/tracks/baltic/town';
+import { houses, landmarks, LIGHTHOUSE } from '../src/tracks/baltic/town';
 import { mulberry32 } from '../src/util/rng';
 import { fakeFactory } from './helpers/fake-audio';
 
@@ -84,6 +84,46 @@ describe('Baltic: the map', () => {
     }
     expect(kit.footprints.length).toBeGreaterThan(10);
     mesh.geometry.dispose();
+  });
+
+  it('has no house on the road, not even with a long wall between two far corners', () => {
+    const g = houses(track).geometry;
+    const pos = g.getAttribute('position');
+    const near = laneTable([track, way], 40);
+    const [a, b, c, p] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+    for (let i = 0; i < pos.count; i += 3) {
+      a.fromBufferAttribute(pos, i);
+      b.fromBufferAttribute(pos, i + 1);
+      c.fromBufferAttribute(pos, i + 2);
+      const n = Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 3);
+      for (let u = 0; u <= n; u++)
+        for (let v = 0; u + v <= n; v++) {
+          p.copy(a).multiplyScalar(n - u - v);
+          p.addScaledVector(b, u).addScaledVector(c, v).divideScalar(n);
+          expect(near(p.x, p.z).d).toBeGreaterThan(track.wallOffset);
+        }
+    }
+    g.dispose();
+  });
+
+  it('keeps the sea below the decks in the storm', () => {
+    const s = storm();
+    const bay = new Bay(s, track);
+    const pos = (bay.group.children[0] as THREE.Mesh).geometry.getAttribute('position');
+    const what = kinds(track);
+    const near = laneTable([track], 20);
+    for (const time of [40, 41.3, 43.1, 46]) {
+      bay.update(time, s.weather);
+      let seen = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const { d, i: k } = near(pos.getX(i), pos.getZ(i));
+        if (d > track.wallOffset || !['pier', 'quay', 'pontoon'].includes(what[k])) continue;
+        const p = track.projectionAt((k / track.n) * track.length);
+        expect(pos.getY(i)).toBeLessThan(track.py[k] + s.liftAt(p, time));
+        seen++;
+      }
+      expect(seen).toBeGreaterThan(80);
+    }
   });
 
   it('flashes like the real lighthouse: 0.3 s of light every 4 s', () => {

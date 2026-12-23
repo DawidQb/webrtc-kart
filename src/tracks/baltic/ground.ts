@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../util/rng';
 import { PLACES } from '../baltic';
-import type { Track } from '../track';
+import type { Projection, Track } from '../track';
 import { flat } from '../track-mesh';
 import data from './data.json';
 import { breaking, landHeight, offshore, swell, type Sea, type Weather } from './sea';
@@ -497,7 +497,13 @@ export class Bay {
   private readonly deep = new THREE.Color();
   private readonly shallow = new THREE.Color();
 
-  constructor(private readonly sea: Sea) {
+  /** Where the water passes under a road: it stays below the deck, which floats on it. */
+  private readonly under: { v: number; p: Projection; deck: number }[] = [];
+
+  constructor(
+    private readonly sea: Sea,
+    t: Track,
+  ) {
     const STEP = 8;
     const [x0, x1, z0, z1] = [96, 880, -470, 410];
     const nx = Math.round((x1 - x0) / STEP);
@@ -513,6 +519,14 @@ export class Bay {
         this.cells.push({ x, z, off: offshore(x, z), keep, rim });
         pos.set([x, 0, z], (b * (nx + 1) + a) * 3);
       }
+    const what = kinds(t);
+    const near = laneTable([t], t.wallOffset + STEP * 1.5);
+    this.cells.forEach(({ x, z }, v) => {
+      const { d, i } = near(x, z);
+      if (d > t.wallOffset + STEP * 1.45 || !['quay', 'pontoon', 'landing'].includes(what[i]))
+        return;
+      this.under.push({ v, p: t.projectionAt((i / t.n) * t.length), deck: t.py[i] - 0.3 });
+    });
     for (let b = 0; b < nz; b++)
       for (let a = 0; a < nx; a++) {
         const v = b * (nx + 1) + a;
@@ -582,6 +596,8 @@ export class Bay {
       col[v * 3 + 1] = shallow.g + (deep.g - shallow.g) * f + (0.97 - deep.g) * foam;
       col[v * 3 + 2] = shallow.b + (deep.b - shallow.b) * f + (0.98 - deep.b) * foam;
     });
+    for (const { v, p, deck } of this.under)
+      pos[v * 3 + 1] = Math.min(pos[v * 3 + 1], deck + sea.liftAt(p, time));
     this.near.geometry.getAttribute('position').needsUpdate = true;
     this.near.geometry.getAttribute('color').needsUpdate = true;
     this.far.position.y = w.level - 0.05;

@@ -1,6 +1,6 @@
 """Fetch elevation tiles (Terrain Tiles on AWS) into <out dir>/dem/{near,far}.npz.
 
-Usage: fetch_heights.py <sources dir>
+Usage: fetch_heights.py <town> <sources dir>
 """
 
 import io
@@ -13,8 +13,10 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
 
+from geo import TOWN
+
 TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
-OUT = sys.argv[1] + "/dem"
+OUT = sys.argv[2] + "/dem"
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -41,5 +43,5 @@ def stitch(z, west, south, east, north, name):
     print(name, h.shape, h.min(), h.max())
 
 
-stitch(14, 19.12, 49.61, 19.29, 49.75, "near")
-stitch(11, 18.6, 49.35, 19.85, 49.95, "far")
+stitch(14, *TOWN.NEAR_BOX, "near")
+stitch(11, *TOWN.FAR_BOX, "far")

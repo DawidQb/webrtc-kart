@@ -3,9 +3,9 @@ import { mulberry32 } from '../util/rng';
 
 export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce';
 
-/** The race song for a track: a song id per track id (both Żywiec tracks share one). */
+/** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
-  return id === 'zywiec-real' ? 'zywiec' : id;
+  return id === 'zywiec-real' ? 'zywiec' : id === 'kielce-real' ? 'kielce' : id;
 }
 
 /** How the lead sounds: a plain square, or a bright, nasal fiddle with vibrato. */

@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import type { Track } from '../track';
 import { buildGrass, buildTrees } from './trees';
 import { buildWater, groundMaterial, groundMesh } from './ground';
-import { buildLandmarks } from './landmarks';
 import { Masonry, masonryMaterial } from './masonry';
 import { buildProps } from './props';
 import { buildRoad, roadMaterials } from './road';
 import { buildHorizon, buildSky } from './sky';
 import { buildTerrain } from './terrain';
 import { buildTown } from './town';
+import type { Town } from './spec';
 
-/** The whole of Żywiec round the lap: land, water, streets, houses, landmarks, trees, sky. */
-export function buildZywiecRealScenery(
+/** A whole real town round the lap: land, water, streets, houses, landmarks, trees, sky. */
+export function buildTownScenery(
+  town: Town,
   t: Track,
   group: THREE.Group,
   disposables: { dispose(): void }[],
@@ -25,29 +26,29 @@ export function buildZywiecRealScenery(
     }
   };
   const sun = t.def.theme.light!.dir;
-  const terrain = buildTerrain(t);
+  const terrain = buildTerrain(t, town);
   const sky = buildSky(sun);
-  add(sky.mesh, buildHorizon(sun));
+  add(sky.mesh, buildHorizon(town, sun));
 
-  const ground = groundMaterial(t);
+  const ground = groundMaterial(t, town);
   add(groundMesh(terrain, ground.material));
-  const water = buildWater();
+  const water = buildWater(town);
   add(water.mesh);
 
-  const { materials, textures } = roadMaterials(ground.material);
-  const road = buildRoad(t, materials);
+  const { materials, textures } = roadMaterials(ground.material, town.banners);
+  const road = buildRoad(t, town, materials);
   add(...road.meshes);
   disposables.push(...Object.values(materials), ...textures, ...ground.textures);
 
-  const town = masonryMaterial();
+  const walls = masonryMaterial();
   const masonry = new Masonry();
-  buildTown(masonry, t, terrain);
-  buildLandmarks(masonry, t, terrain);
-  const props = buildProps(masonry, t, terrain, road.extras);
-  add(...masonry.build(town.material), ...props.meshes);
-  disposables.push(town.atlas, ...props.textures);
+  buildTown(masonry, t, town, terrain);
+  town.landmarks(masonry, t, terrain);
+  const props = buildProps(masonry, t, town, terrain, road.extras);
+  add(...masonry.build(walls.material), ...props.meshes);
+  disposables.push(walls.atlas, ...props.textures);
 
-  for (const v of [buildTrees(t, terrain), buildGrass(t, terrain)]) {
+  for (const v of [buildTrees(t, town, terrain), buildGrass(t, town, terrain)]) {
     add(...v.meshes);
     disposables.push(...v.textures);
   }

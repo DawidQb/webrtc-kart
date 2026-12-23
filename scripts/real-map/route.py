@@ -6,33 +6,11 @@ import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter1d
 
-from geo import flags, lines, load
-
-# 'p' = go straight to the point, 's' = follow the streets to the point.
-WAY = [
-    # Rynek: up the west side, round the square, out by the south-east corner.
-    ("p", -21, -62), ("p", -19, -78), ("p", -9, -91), ("p", 6, -92), ("p", 18, -82),
-    ("p", 25, -62), ("p", 32, -40), ("p", 39, -22), ("p", 44, 4), ("p", 45, 26),
-    ("p", 34, 42), ("p", 23, 54), ("p", 20, 68),
-    # Komorowskich to the roundabout, Kopernika to the bridge.
-    ("s", 38, 110), ("s", 348, 868), ("s", 452, 963),
-    ("p", 468, 997), ("p", 492, 1000), ("s", 890, 1225),
-    # Most Sporyski, Sporysz: Sporyska, Podgorska, Poprzeczna, Wspolna, Grojec.
-    ("s", 800, 1340), ("s", 740, 1440), ("s", 741, 1610), ("s", 685, 1620), ("s", 590, 1490),
-    ("s", 712, 1376), ("s", 395, 1420), ("s", 80, 1240), ("s", -24, 1120), ("s", -119, 1002),
-    # Past the amphitheatre, over the footbridge, across the railway into the park.
-    ("s", -173, 853), ("s", -103, 792), ("s", -128, 752), ("s", -104, 722),
-    ("p", -78, 712), ("p", -40, 712), ("p", 0, 722), ("s", 88, 688),
-    # Aleja Lipowa, the pond, the castle garden, the gate, Kosciuszki.
-    ("s", 25, 290), ("s", 2, 241), ("s", -108, 200), ("p", -128, 190), ("p", -150, 172),
-    ("s", -222, 122), ("s", -166, 35), ("s", -136, 31), ("p", -130, 20), ("p", -129, 0),
-    ("p", -118, -13), ("p", -92, -12), ("s", -40, -19), ("p", -28, -24), ("p", -23, -40),
-]
-
+from geo import TOWN, lines, load
 
 def graph(folder):
     adj = {}
-    box = shapely.box(-700, -400, 1300, 1900)
+    box = shapely.box(*TOWN.STREETS)
     for r in load(folder, "segment"):
         if r["subtype"] != "road" or not r["g"].intersects(box):
             continue
@@ -89,7 +67,7 @@ def centre_line(folder, min_radius=13.0):
     """The closed centre line, one point per metre."""
     adj = graph(folder)
     pts = []
-    for kind, x, z in WAY:
+    for kind, x, z in TOWN.WAY:
         if kind == "s" and pts:
             leg = path(adj, pts[-1], (x, z))
             pts += [q for q in leg if math.dist(q, pts[-1]) > 0.5]

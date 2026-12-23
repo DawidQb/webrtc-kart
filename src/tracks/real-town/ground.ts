@@ -2,25 +2,19 @@ import * as THREE from 'three';
 import { terrainMesh } from '../terrain';
 import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
-import {
-  loadBuildings,
-  loadGround,
-  loadRails,
-  loadRoads,
-  loadWater,
-  PLACES,
-  SATELLITE,
-  type Water,
-} from './data';
+import type { Water } from './map';
 import { SKY_GLSL } from './masonry';
+import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 import { blotches, canvas, grain, grey, paint } from './textures';
 
-/** The part of the map painted in detail (m), and its canvas width (px). */
-const MAP = { x: -430, z: -290, w: 1500, h: 2060 };
-const MAP_PX = 2982;
-
-function trace(c: CanvasRenderingContext2D, p: Float32Array, k: number, close: boolean) {
+function trace(
+  c: CanvasRenderingContext2D,
+  MAP: Town['paint'],
+  p: Float32Array,
+  k: number,
+  close: boolean,
+) {
   c.beginPath();
   c.moveTo((p[0] - MAP.x) * k, (p[1] - MAP.z) * k);
   for (let i = 2; i < p.length; i += 2) c.lineTo((p[i] - MAP.x) * k, (p[i + 1] - MAP.z) * k);
@@ -43,7 +37,9 @@ const AREAS: Record<string, string> = {
 };
 
 /** Streets, pavements, car parks, lawns and rails, as seen from above. */
-function paintMap(t: Track): HTMLCanvasElement | null {
+function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
+  const { map, paint: MAP } = town;
+  const MAP_PX = MAP.px;
   const cv = canvas(MAP_PX, Math.round((MAP_PX * MAP.h) / MAP.w));
   if (!cv) return null;
   const { c, el } = cv;
@@ -60,25 +56,32 @@ function paintMap(t: Track): HTMLCanvasElement | null {
     c.lineWidth = width * k;
     c.stroke();
   };
+  if (town.wash) for (const w of [330, 270, 210, 150]) lap(0, 1, w, town.wash);
   for (const w of [46, 38, 30])
-    lap(PLACES.witosa, PLACES.castleGarden + 0.02, w, 'rgba(108,138,64,0.45)');
+    for (const [a, b] of town.green) lap(a, b, w, 'rgba(108,138,64,0.45)');
   const order = 'wfmgicstyzba';
-  const areas = loadGround().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const areas = map.ground().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   for (const { kind, ring } of areas) {
-    trace(c, ring, k, true);
+    trace(c, MAP, ring, k, true);
     c.fillStyle = AREAS[kind] ?? 'rgba(0,0,0,0)';
+    c.fill();
+  }
+  for (const [x, z, r, colour] of town.patches ?? []) {
+    c.beginPath();
+    c.arc((x - MAP.x) * k, (z - MAP.z) * k, r * k, 0, Math.PI * 2);
+    c.fillStyle = colour;
     c.fill();
   }
   // Paved strips round the houses.
   c.strokeStyle = 'rgba(176,170,158,0.55)';
   c.lineWidth = 3.4 * k;
-  for (const b of loadBuildings()) {
-    trace(c, b.ring, k, true);
+  for (const b of map.buildings()) {
+    trace(c, MAP, b.ring, k, true);
     c.stroke();
   }
-  const roads = loadRoads();
+  const roads = map.roads();
   const stroke = (p: Float32Array, w: number, style: string, dash: number[] = []) => {
-    trace(c, p, k, false);
+    trace(c, MAP, p, k, false);
     c.setLineDash(dash.map((d) => d * k));
     c.strokeStyle = style;
     c.lineWidth = w * k;
@@ -90,7 +93,7 @@ function paintMap(t: Track): HTMLCanvasElement | null {
   for (const r of roads)
     if (r.kind === 'r') stroke(r.line, r.width, r.width > 4 ? '#6c6d6f' : '#85837e');
   for (const r of roads) if (r.kind === 'r' && r.width > 6) stroke(r.line, 0.16, '#e6e6e0', [2, 4]);
-  for (const p of loadRails()) {
+  for (const p of map.rails()) {
     stroke(p, 5.4, '#80776a');
     c.lineCap = 'butt';
     stroke(p, 2.5, '#5a5148', [0.35, 0.35]);
@@ -101,8 +104,13 @@ function paintMap(t: Track): HTMLCanvasElement | null {
 }
 
 /** The land: satellite colour far away, the painted map near by, grass blades up close. */
-export function groundMaterial(t: Track): { material: THREE.Material; textures: THREE.Texture[] } {
-  const map = paintMap(t);
+export function groundMaterial(
+  t: Track,
+  town: Town,
+): { material: THREE.Material; textures: THREE.Texture[] } {
+  const MAP = town.paint;
+  const SATELLITE = town.map.satellite;
+  const map = paintMap(t, town);
   const sat = new THREE.Texture();
   sat.colorSpace = THREE.SRGBColorSpace;
   sat.flipY = false;
@@ -194,8 +202,8 @@ export function groundMesh(terrain: RealTerrain, material: THREE.Material): THRE
   return mesh;
 }
 
-/** The Koszarawa, the Soła, the park pond and the lake: rippling, reflecting the sky. */
-export function buildWater(): { mesh: THREE.Mesh; update(time: number): void } {
+/** Rivers, ponds and lakes: rippling, reflecting the sky. */
+export function buildWater(town: Town): { mesh: THREE.Mesh; update(time: number): void } {
   const pos: number[] = [];
   const kind: number[] = [];
   const idx: number[] = [];
@@ -218,7 +226,7 @@ export function buildWater(): { mesh: THREE.Mesh; update(time: number): void } {
       else idx.push(base + a, base + b, base + c);
     }
   };
-  loadWater().forEach(add);
+  town.map.water().forEach(add);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('river', new THREE.Float32BufferAttribute(kind, 1));
@@ -255,8 +263,8 @@ float noise(vec2 p) {
       .replace(
         '#include <opaque_fragment>',
         `vec2 p = vWater.xz;
-// The Koszarawa runs north-west, quick and shallow over its gravel.
-vec2 flow = vec2(-0.78, -0.62) * time * mix(0.15, 1.5, vRiver);
+// The river runs quick and shallow over its gravel.
+vec2 flow = vec2(${town.flow.map((v) => v.toFixed(2)).join(', ')}) * time * mix(0.15, 1.5, vRiver);
 float far = clamp(length(vWater - cameraPosition) / 260.0, 0.0, 1.0);
 float e = 0.12;
 float amp = mix(0.05, 0.15, vRiver) * (1.0 - far * 0.8);

@@ -1,16 +1,21 @@
 """Shared helpers: the local metric frame of the level and access to the downloaded sources.
 
-Frame: x = metres east, z = metres south of the origin (the Rynek), y = metres above BASE.
+Frame: x = metres east, z = metres south of the origin (the main square), y = metres above BASE.
 """
+import importlib
 import math
+import sys
+
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
 
-LAT0, LON0 = 49.6885, 19.2030
+# Every script takes the town as its first argument: towns/<town>.py.
+TOWN = importlib.import_module("towns." + sys.argv[1])
+LAT0, LON0 = TOWN.ORIGIN
 KX = math.cos(math.radians(LAT0)) * 111320.0
 KY = 111200.0
-BASE = 340.0  # metres above sea level at y = 0
+BASE = TOWN.BASE  # metres above sea level at y = 0
 
 
 def to_local(g):

@@ -37,7 +37,7 @@ test('two tabs connect over WebRTC and exchange a test message', async ({ contex
 });
 
 test('lobby: host picks settings, guest gets ready, both start the race', async ({ context }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const { host, guest, errors } = await connect(context);
   await expect(host.locator('.lobby-player')).toHaveCount(2);
   await expect(guest.locator('.lobby-player.me .name')).toContainText('(ty)');
@@ -49,8 +49,9 @@ test('lobby: host picks settings, guest gets ready, both start the race', async 
   await expect(host.locator('.lobby-player .ready.yes')).toHaveText('Gotowy');
   await host.getByRole('button', { name: 'Start!' }).click();
 
+  // Building the race can block a tab for over 30 s on a slow CI machine (software WebGL).
   for (const p of [host, guest]) {
-    await expect(p.locator('.hud')).toBeVisible({ timeout: 30_000 });
+    await expect(p.locator('.hud')).toBeVisible({ timeout: 90_000 });
   }
   expect(errors).toEqual([]);
 });

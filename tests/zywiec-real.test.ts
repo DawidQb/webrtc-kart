@@ -10,19 +10,12 @@ import { decodeEvent, encodeEvent } from '../src/net/protocol';
 import { sanitize } from '../src/settings';
 import { getTrack, TRACK_IDS } from '../src/tracks';
 import { buildTrackView } from '../src/tracks/track-mesh';
-import {
-  LANDMARK_SITES,
-  loadBuildings,
-  loadHorizon,
-  loadTrees,
-  loadWater,
-  HORIZON,
-  PLACES,
-} from '../src/tracks/zywiec-real/data';
-import { BRIDGES, buildTerrain, onBridge } from '../src/tracks/zywiec-real/terrain';
+import { buildTerrain, onBridge } from '../src/tracks/real-town/terrain';
+import { LANDMARK_SITES, MAP, PLACES } from '../src/tracks/zywiec-real/data';
+import { ZYWIEC } from '../src/tracks/zywiec-real/town';
 
 const t = getTrack('zywiec-real');
-const terrain = buildTerrain(t);
+const terrain = buildTerrain(t, ZYWIEC);
 /** The road's centre at a place on the lap. */
 const at = (place: keyof typeof PLACES) => t.pointAt(PLACES[place] * t.length, 0);
 /** Distance from the road's centre line. */
@@ -72,8 +65,8 @@ describe('true-scale Żywiec', () => {
   });
 
   it('crosses the Koszarawa twice, high above the water', () => {
-    const rivers = loadWater().filter((w) => w.kind === 'river');
-    for (const b of Object.values(BRIDGES)) {
+    const rivers = MAP.water().filter((w) => w.kind === 'river');
+    for (const b of Object.values(ZYWIEC.bridges)) {
       const p = t.pointAt(((b.from + b.to) / 2) * t.length, 0);
       let best = Infinity;
       let level = 0;
@@ -89,14 +82,16 @@ describe('true-scale Żywiec', () => {
   });
 
   it('shows the Beskids where they stand', () => {
-    const angle = loadHorizon();
+    const angle = MAP.horizonAngles();
     // Skrzyczne to the west, Żar to the north, Pilsko to the south, Babia Góra south-east.
-    const [w, n, s, e] = ['skrzyczne', 'zar', 'pilsko', 'babia'].map((k) => HORIZON.peaks[k][0]);
+    const [w, n, s, e] = ['skrzyczne', 'zar', 'pilsko', 'babia'].map(
+      (k) => MAP.horizon.peaks[k][0],
+    );
     expect(Math.cos(w)).toBeLessThan(-0.9);
     expect(Math.sin(n)).toBeLessThan(-0.9);
     expect(Math.sin(s)).toBeGreaterThan(0.8);
     expect(Math.cos(e)).toBeGreaterThan(0.8);
-    expect(angle).toHaveLength(HORIZON.az * HORIZON.radii.length);
+    expect(angle).toHaveLength(MAP.horizon.az * MAP.horizon.radii.length);
     // The highest summits stand 3–6° above the horizon.
     expect(Math.max(...angle)).toBeGreaterThan(0.05);
     expect(Math.max(...angle)).toBeLessThan(0.12);
@@ -134,16 +129,16 @@ describe('true-scale Żywiec stays out of the way', () => {
 
   it('the ground meets the road off the bridges (nothing floats)', () => {
     for (let i = 0; i < t.n; i += 5) {
-      if (onBridge(t, i - 12) || onBridge(t, i + 12)) continue; // (nor their ends)
+      if (onBridge(t, ZYWIEC, i - 12) || onBridge(t, ZYWIEC, i + 12)) continue; // (nor their ends)
       const p = t.pointAt(t.sAt(i), 0);
       if (t.py[i] - terrain.heightAt(p.x, p.z) > 0.6) expect.fail(`a gap at sample ${i}`);
     }
   });
 
   it('buildings keep off the road, but for the castle gate', () => {
-    const gates = loadBuildings().filter((b) => b.gate);
+    const gates = MAP.buildings().filter((b) => b.gate);
     expect(gates.length).toBe(1);
-    for (const b of loadBuildings()) {
+    for (const b of MAP.buildings()) {
       if (b.gate || b.dist > 20) continue;
       for (let i = 0; i < b.ring.length; i += 2) {
         const d = off(b.ring[i], b.ring[i + 1]);
@@ -153,7 +148,7 @@ describe('true-scale Żywiec stays out of the way', () => {
   });
 
   it('trees and landmarks keep off the road', () => {
-    const { count, pos } = loadTrees();
+    const { count, pos } = MAP.trees();
     expect(count).toBeGreaterThan(20_000);
     for (let i = 0; i < count; i += 3) {
       const d = off(pos[i * 2], pos[i * 2 + 1]);

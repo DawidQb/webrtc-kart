@@ -1,6 +1,6 @@
-"""Fetch the open map round Żywiec (Overture Maps) into <out dir>/geo/*.parquet.
+"""Fetch the open map round the town (Overture Maps) into <out dir>/geo/*.parquet.
 
-Usage: fetch_map.py <sources dir>
+Usage: fetch_map.py <town> <sources dir>
 """
 
 import os
@@ -12,9 +12,11 @@ import pyarrow.dataset as ds
 import pyarrow.fs as pf
 import pyarrow.parquet as pq
 
+from geo import TOWN
+
 RELEASE = "overturemaps-us-west-2/release/2026-12-16.0"
-WEST, SOUTH, EAST, NORTH = 19.14, 49.63, 19.27, 49.735
-OUT = sys.argv[1] + "/geo"
+WEST, SOUTH, EAST, NORTH = TOWN.MAP_BOX
+OUT = sys.argv[2] + "/geo"
 os.makedirs(OUT, exist_ok=True)
 
 s3 = pf.S3FileSystem(

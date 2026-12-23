@@ -1,6 +1,6 @@
-"""Builds src/tracks/zywiec-real/data.json from open map data. See README.md here.
+"""Builds a town's data.json from open map data. See README.md here.
 
-Usage: build.py <sources dir> <out.json>   (sources: geo/*.parquet, dem/*.npz, sat/*.npz)
+Usage: build.py <town> <sources dir> <out.json>   (sources: geo/*.parquet, dem/*.npz, sat/*.npz)
 """
 import base64
 import io
@@ -15,12 +15,12 @@ from pyproj import Transformer
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 from shapely.ops import split
 
-from geo import BASE, Dem, flags, lines, load, polygons, to_lonlat
+from geo import BASE, KX, KY, LAT0, LON0, TOWN, Dem, flags, lines, load, polygons, to_lonlat
 from route import centre_line
 
-SRC, OUT = sys.argv[1], sys.argv[2]
+SRC, OUT = sys.argv[2], sys.argv[3]
 GEO = SRC + "/geo"
-rng = np.random.default_rng(1268)
+rng = np.random.default_rng(TOWN.SEED)
 HALF, SHOULDER = 5.5, 2.2
 WALL = HALF + SHOULDER
 
@@ -28,7 +28,7 @@ i16 = lambda a: base64.b64encode(np.round(np.asarray(a)).astype("<i2").tobytes()
 u8 = lambda a: base64.b64encode(np.asarray(a).astype(np.uint8).tobytes()).decode()
 
 near, far = Dem(SRC + "/dem/near.npz"), Dem(SRC + "/dem/far.npz")
-near.h = gaussian_filter(near.h, 2.2)  # the surface model has roofs and tree tops in it
+near.h = gaussian_filter(near.h, TOWN.ROOFS)
 
 # --- the lap ------------------------------------------------------------------------------
 line = centre_line(GEO)
@@ -37,18 +37,13 @@ ring = shapely.LinearRing(line)
 corridor = ring.buffer(WALL)
 idx = lambda x, z: int(np.argmin(np.hypot(line[:, 0] - x, line[:, 1] - z)))
 
-# Water levels (m a.s.l.): the Koszarawa falls about 4 m per km down to the Sola.
 waters = load(GEO, "water")
-koszarawa = max(
-    (ln for r in waters if r["name"] == "Koszarawa" for ln in lines(r["g"])),
-    key=lambda ln: ln.length if ln.distance(shapely.Point(300, 1050)) < 200 else 0,
-)
 
 
 def water_level(x, z):
-    """River level: linear along the valley axis (from the lake up to beyond Sporysz)."""
-    k = np.array([[-900, -1500], [-560, -300], [-448, 420], [-137, 820], [815, 1330], [1700, 1950], [2700, 2100]])
-    lv = np.array([342.3, 343.4, 344.6, 346.2, 350.6, 354.8, 360.0])
+    """River level (m a.s.l.): linear along the valley axis."""
+    k = np.array([p[:2] for p in TOWN.RIVER], float)
+    lv = np.array([p[2] for p in TOWN.RIVER])
     best, out = math.inf, 0
     for i in range(len(k) - 1):
         d = k[i + 1] - k[i]
@@ -57,20 +52,17 @@ def water_level(x, z):
         e = math.hypot(x - q[0], z - q[1])
         if e < best:
             best, out = e, lv[i] + (lv[i + 1] - lv[i]) * t
-    # The Sola above the confluence climbs the other valley.
-    if x < -250 and z > 640:
-        out = 344.9 + (z - 640) * 0.0042
-    return out
+    return TOWN.side_valley(x, z, out)
 
 
-BRIDGES = {"sporyski": ((868, 1284), (782, 1367)), "footbridge": ((-101, 790), (-176, 856))}
+BRIDGES = {k: b["ends"] for k, b in TOWN.BRIDGES.items()}
 y = near.at(line[:, 0], line[:, 1]).astype(float)
 for (ax, az), (bx, bz) in BRIDGES.values():
     # The river bed under a bridge is not the road.
     i, j = sorted((idx(ax, az), idx(bx, bz)))
     y[i:j] = np.maximum(y[i:j], np.linspace(y[i], y[j], j - i))
-y = gaussian_filter1d(y, 20, mode="wrap")
-for x, z in ((894, 1244), (-113, 733)):
+y = gaussian_filter1d(y, TOWN.ROAD_SMOOTH, mode="wrap")
+for x, z in TOWN.LEVEL_CROSSINGS:
     # The road meets the rails on the level.
     i = idx(x, z)
     w = np.clip(1.5 - np.abs(np.arange(n) - i) / 40, 0, 1)
@@ -80,13 +72,13 @@ bridge = {}
 for name, (a, b) in BRIDGES.items():
     i, j = sorted((idx(*a), idx(*b)))
     mid = (i + j) // 2
-    deck = max(water_level(*line[mid]) + (6.4 if name == "sporyski" else 4.6), y[mid])
+    deck = max(water_level(*line[mid]) + TOWN.BRIDGES[name]["clear"], y[mid])
     k = np.arange(n)
     span = (j - i) / 2 + 34
     w = np.clip(1 - np.abs(k - mid) / span, 0, 1)
     w = np.minimum(1, w * span / 34)
     w = w * w * (3 - 2 * w)
-    yb = yb * (1 - w) + (deck + (0.5 if name == "footbridge" else 0) * w) * w
+    yb = yb * (1 - w) + (deck + TOWN.BRIDGES[name]["arch"] * w) * w
     bridge[name] = (i, j)
 y = gaussian_filter1d(yb, 9, mode="wrap")
 grade = np.abs(np.roll(y, -10) - np.roll(y, 10)) / 20
@@ -96,30 +88,21 @@ STEP = 11
 keys = np.round(np.arange(0, n, n / round(n / STEP))).astype(int) % n
 points = [[round(line[i, 0], 2), round(y[i] - BASE, 2), round(line[i, 1], 2)] for i in keys]
 
-PLACES = {
-    "rynekTo": (39, -22), "komorowskich": (20, 68), "witosa": (348, 868), "rondo": (468, 992),
-    "kopernika": (500, 1003), "railSporysz": (893, 1246), "bridgeFrom": BRIDGES["sporyski"][0],
-    "bridgeTo": BRIDGES["sporyski"][1], "sporyskaTo": (741, 1600), "grojec": (680, 1378),
-    "climbFrom": (400, 1418), "climbTo": (80, 1240), "amfiteatr": (-105, 1075),
-    "footFrom": BRIDGES["footbridge"][1], "footTo": BRIDGES["footbridge"][0],
-    "railPark": (-114, 733), "witosaPark": (-92, 712), "aleja": (88, 660), "alejaTo": (30, 310),
-    "pond": (-100, 201), "castleGarden": (-216, 126), "gateFrom": (-157, 32), "gateTo": (-136, 30),
-    "kosciuszki": (-118, -13), "rynekFrom": (-36, -22),
-}
-places = {k: round(idx(*p) / n, 5) for k, p in PLACES.items()}
+places = {k: round(idx(*p) / n, 5) for k, p in TOWN.PLACES.items()}
 print(places)
 
 # --- terrain ------------------------------------------------------------------------------
-X0, Z0, X1, Z1, CELL = -640, -480, 1260, 1980, 10
+X0, Z0, X1, Z1, CELL = TOWN.CORE
 gx, gz = np.arange(X0, X1 + 1, CELL), np.arange(Z0, Z1 + 1, CELL)
 GX, GZ = np.meshgrid(gx, gz)
 core = near.at(GX, GZ).astype(float)
-OX0, OZ0, OSTEP, ON = -2700, -2400, 60, 104
+OX0, OZ0, OSTEP, ON = TOWN.OUTER
 ox, oz = np.arange(ON) * OSTEP + OX0, np.arange(ON) * OSTEP + OZ0
 OX, OZ = np.meshgrid(ox, oz)
+W_, S_, E_, N_ = TOWN.NEAR_LIMITS
 # The fine model covers less than the outer square: fade to the coarse one beyond it.
 lon, lat = to_lonlat(OX, OZ)
-edge = np.minimum.reduce([lon - 19.125, 19.285 - lon, lat - 49.615, 49.745 - lat]) / 0.012
+edge = np.minimum.reduce([lon - W_, E_ - lon, lat - S_, N_ - lat]) / 0.012
 w = np.clip(edge, 0, 1)
 outer = near.at(OX, OZ) * w + far.at(OX, OZ) * (1 - w)
 
@@ -129,14 +112,14 @@ for r in waters:
     if not r["g"].intersects(area) or r["class"] in ("swimming_pool", "wastewater", "fountain"):
         continue
     for p in polygons(r["g"].intersection(area)):
-        if p.area < 60:
+        if p.area < 60 or any(q.intersection(p).area > 0.8 * p.area for _, q, _ in water):
             continue
         kind = "r" if r["subtype"] == "river" or r["class"] == "river" else "p"
         if p.area > 1e6:
             kind = "l"
         water.append((kind, p.simplify(0.8), r["name"]))
 print("water", [(k, round(p.area), nm) for k, p, nm in water if p.area > 2000])
-LAKE = 342.3
+LAKE = TOWN.LAKE
 
 
 def level_of(kind, p):
@@ -190,13 +173,15 @@ for q in waterOut:
 
 # --- surroundings: vector ground, painted on a canvas at run time --------------------------
 paint_box = shapely.box(X0, Z0, X1, Z1)
+shapely.prepare(ring)
+drawn = lambda g, soft=False: g.distance(ring) < TOWN.PAINT[soft]
 
 
 def rings(g, tol=0.4):
     out = []
     for p in polygons(g.intersection(paint_box)):
         c = np.asarray(p.simplify(tol).exterior.coords)[:-1, :2]
-        if len(c) > 2 and p.area > 12:
+        if len(c) > 2 and p.area > 12 and drawn(p):
             out.append(i16(c * 10))
     return out
 
@@ -248,6 +233,8 @@ for r in segments:
         # Pavements that belong to the race road are part of it.
         if ln.length > 0 and ln.intersection(corridor).length / ln.length > 0.8:
             continue
+        if not drawn(ln, w <= 3.6):
+            continue
         soft = r["class"] in ("path", "track")
         roads.append([("d" if soft else "f" if w <= 2.4 else "r"), round(w * 10), i16(c * 10)])
         road_polys.append(ln.buffer(w / 2 + 0.6))
@@ -255,9 +242,9 @@ roads_u = shapely.union_all(road_polys)
 print("ground", len(ground), "roads", len(roads), "rails", len(rails))
 
 # --- satellite colour -----------------------------------------------------------------------
-sat = np.load(SRC + "/sat/20260809.npz")
+sat = np.load(SRC + f"/sat/{TOWN.SATELLITE_DAY}.npz")
 sa, sb = sat["a"].astype(np.float32), sat["b"]
-TO_UTM = Transformer.from_crs(4326, 32634, always_xy=True)
+TO_UTM = Transformer.from_crs(4326, TOWN.UTM, always_xy=True)
 
 
 def sat_at(x, z):
@@ -276,12 +263,8 @@ Image.fromarray(img).save(buf, "JPEG", quality=72)
 print("sat jpeg", len(buf.getvalue()))
 
 # --- buildings ------------------------------------------------------------------------------
-# Landmarks modelled by hand (their footprints are left out here).
-HAND = [
-    "Urząd Miejski w Żywcu", "Konkatedra Narodzenia Najświętszej Maryi Panny", "Dzwonnica",
-    "Stary Zamek w Żywcu", "Domek Chiński", "Amfiteatr",
-]
-CENTRE = shapely.Polygon([(-420, -420), (260, -420), (260, 60), (200, 420), (330, 640), (300, 700), (60, 140), (-330, 160), (-420, 60)])
+HAND = TOWN.HAND  # modelled by hand: their footprints are left out here
+CENTRE = shapely.Polygon(TOWN.CENTRE)
 OLD_ROAD = shapely.union_all([ln for r in segments for ln in lines(r["g"]) if r["subtype"] == "road" and r["class"] in ("tertiary", "residential", "living_street", "secondary", "primary", "pedestrian") and r["g"].intersects(CENTRE)])
 types = {"house": 0, "tenement": 1, "block": 2, "industrial": 3, "retail": 4, "shed": 5, "church": 6, "public": 7}
 
@@ -330,12 +313,12 @@ def pieces(p, depth=4):
     return [r for q in cut for r in pieces(q, depth - 1)]
 
 
-bwide = shapely.box(-1500, -1300, 2300, 2900)
+bwide = shapely.box(*TOWN.BUILDINGS)
 all_b = [r for r in load(GEO, "building") if r["g"].intersects(bwide)]
 tree = shapely.STRtree([r["g"] for r in all_b])
 track_line = shapely.LineString(line)
 clip = ring.buffer(WALL + 0.5)
-castle_gate = shapely.box(-160, 20, -132, 42)
+castle_gate = shapely.box(*TOWN.GATE) if TOWN.GATE else shapely.Point()
 blob, landmarks, bpolys = [], {}, []
 STREETS = OLD_ROAD.union(track_line)
 shapely.prepare(STREETS)
@@ -363,18 +346,19 @@ def front_of(p, me):
 stats = {}
 for bi, r in enumerate(all_b):
     g = r["g"]
-    if r["name"] in HAND and (r["name"] != "Dzwonnica" or g.centroid.x < 200):
+    here = next((k for k, at in TOWN.HAND_AT.items() if g.contains(shapely.Point(at))), None)
+    if here or (r["name"] in HAND and TOWN.by_hand(r["name"], g)):
         ang, la, lb, f = rect_of(polygons(g)[0])
         c = g.minimum_rotated_rectangle.centroid
-        landmarks[r["name"]] = [round(v, 2) for v in (c.x, c.y, ang, la, lb)]
+        landmarks[here or r["name"]] = [round(v, 2) for v in (c.x, c.y, ang, la, lb)]
         bpolys.append(g)
         continue
     dist = g.distance(track_line)
-    if dist > 1250:
+    if dist > TOWN.REACH:
         continue
     for p in polygons(g):
         full = p.area
-        if full < (14 if dist < 150 else 40):
+        if full < TOWN.smallest(dist):
             continue
         gate = p.intersects(castle_gate)
         if p.intersects(clip) and not gate:
@@ -389,7 +373,7 @@ for bi, r in enumerate(all_b):
         touching = sum(1 for k in tree.query(g, predicate="dwithin", distance=0.6) if k != bi)
         in_centre = CENTRE.contains(p.centroid)
         aspect = la / max(lb, 1)
-        palace = r["name"] == "Pałac Habsburgów w Żywcu"
+        palace = r["name"] == TOWN.PALACE
         if palace:
             t, fl = "tenement", 2
         elif cl in ("church", "chapel", "cathedral") or (r["name"] or "").startswith("Kaplica"):
@@ -422,6 +406,7 @@ for bi, r in enumerate(all_b):
             fl = 5 if full > 450 else 4
         if t == "tenement":
             fl = min(fl, 4)
+        fl = TOWN.floors(r, t, cx, cz, la, lb, fl)
         # Roof: 0 flat, 1 gable, 2 hip.
         roof = {"house": 1 if rng.random() < 0.72 else 2, "tenement": 1, "block": 0, "industrial": 0, "retail": 0, "church": 1}.get(t, 0)
         if t == "shed":
@@ -488,8 +473,7 @@ verts = np.concatenate([b[7] for b in blob]) * 10
 b_union = shapely.union_all([shapely.make_valid(p) for p in bpolys if p.distance(track_line) < 900])
 nogo = shapely.union_all([b_union.buffer(2.2), roads_u, ring.buffer(WALL + 2.0)] + [p.buffer(1) for _, p, _ in water])
 shapely.prepare(nogo)
-CROSS = shapely.Point(-351, 1261).buffer(16)  # the papal cross on Maly Grojec, in the open
-nogo = nogo.union(CROSS)
+nogo = shapely.union_all([nogo] + [shapely.Point(x, z).buffer(q) for x, z, q in TOWN.OPEN])
 shapely.prepare(nogo)
 soft_nogo = shapely.union_all([ring.buffer(WALL + 2.0)] + [p for _, p, _ in water])
 shapely.prepare(soft_nogo)
@@ -503,14 +487,13 @@ def put(x, z, kind, size, strict=True):
     return True
 
 
-# Aleja Lipowa: the lime avenue, both sides of the straight.
-ia, ib = idx(100, 700), idx(20, 275)
-for i in range(ia, ib, 9):
+# Avenues planted on both sides of the lap.
+for i, kind in ((i, k) for a, b, step, k in TOWN.AVENUES for i in range(idx(*a), idx(*b), step)):
     d = line[(i + 3) % n] - line[i - 3]
     d /= np.hypot(*d)
     for sd in (-1, 1):
         o = (WALL + 1.9 + rng.random() * 0.5) * sd
-        trees.append((line[i, 0] + d[1] * o, line[i, 1] - d[0] * o, 4, 1.0 + rng.random() * 0.25))
+        trees.append((line[i, 0] + d[1] * o, line[i, 1] - d[0] * o, kind, 1.0 + rng.random() * 0.25))
 for r in load(GEO, "land"):
     if r["class"] == "tree" and r["g"].geom_type == "Point" and r["g"].intersects(area):
         put(r["g"].x, r["g"].y, 3, 1.1, False)
@@ -520,11 +503,11 @@ for r in load(GEO, "land"):
                 q = ln.interpolate(s)
                 if q.within(area):
                     put(q.x, q.y, 0, 0.9 + rng.random() * 0.3, False)
-park = shapely.union_all([p for r in load(GEO, "land_use") if r["class"] in ("park",) and r["g"].distance(shapely.Point(0, 450)) < 10 for p in polygons(r["g"])])
+park = shapely.union_all([p for r in load(GEO, "land_use") if r["class"] in ("park",) and any(r["g"].distance(shapely.Point(p)) < 10 for p in TOWN.PARKS) for p in polygons(r["g"])])
 rivers = shapely.union_all([p for k, p, _ in water if k == "r"])
 wood = shapely.STRtree([p for p, _ in forest])
-xs = rng.uniform(OX0 + 700, OX0 + OSTEP * ON - 500, 260000)
-zs = rng.uniform(OZ0 + 900, OZ0 + OSTEP * ON - 300, 260000)
+xs = rng.uniform(TOWN.TREES[0], TOWN.TREES[2], TOWN.TREES[4])
+zs = rng.uniform(TOWN.TREES[1], TOWN.TREES[3], TOWN.TREES[4])
 pts = shapely.points(xs, zs)
 dt = shapely.distance(pts, track_line)
 rgbs = sat_at(xs, zs)
@@ -538,7 +521,7 @@ hn = near.at(xs, zs)
 taken = {}
 for i in np.argsort(dt):
     d = dt[i]
-    if d > 1500:
+    if d > TOWN.TREES[5]:
         break
     # Spacing grows with the distance from the road: what you drive past is dense.
     gap = 5.2 if d < 90 else 7.5 if d < 260 else 12 if d < 600 else 19
@@ -553,16 +536,16 @@ for i in np.argsort(dt):
     kind = 3 if in_park[i] else 2 if near_river[i] else 0
     if kind == 0:
         u = rng.random()
-        # Spruce and fir take over up on the Grojec hills.
-        kind = 1 if u < (0.42 if hn[i] > 395 else 0.16) else 5 if u > 0.88 else 0
+        # Conifers take over higher up.
+        kind = 1 if u < (0.42 if hn[i] > TOWN.CONIFERS_ABOVE else 0.16) else 5 if u > 0.88 else 0
     if put(xs[i], zs[i], kind, 0.75 + rng.random() * 0.5):
         taken[k] = 1
 trees.sort(key=lambda t: t[2])
 print("trees", len(trees), np.bincount([t[2] for t in trees]))
 
 # --- the horizon ----------------------------------------------------------------------------
-CX, CZ = 330.0, 760.0
-eye = BASE + 16
+CX, CZ, up = TOWN.EYE
+eye = BASE + up
 AZ = 720
 radii_m = np.geomspace(2500, 46000, 34)
 th = np.arange(AZ) / AZ * 2 * math.pi
@@ -577,15 +560,12 @@ print("horizon", np.degrees(pan.max()), "at", np.unravel_index(pan.argmax(), pan
 
 
 def bearing(lat, lon, h):
-    from geo import KX, KY, LAT0, LON0
     dx, dz = (lon - LON0) * KX - CX, -(lat - LAT0) * KY - CZ
     d = math.hypot(dx, dz)
     return [round(math.atan2(dz, dx), 4), round(math.atan2(h - eye - d * d / 14.6e6, d), 5), round(d)]
 
 
-peaks = {"skrzyczne": bearing(49.68444, 19.03028, 1257), "zar": bearing(49.78722, 19.22861, 761),
-         "babia": bearing(49.57333, 19.52944, 1725), "pilsko": bearing(49.52806, 19.31611, 1557),
-         "romanka": bearing(49.56389, 19.24361, 1366)}
+peaks = {k: bearing(*v) for k, v in TOWN.PEAKS.items()}
 print(peaks)
 
 data = {
@@ -602,7 +582,7 @@ data = {
     "buildings": {"count": len(blob), "meta": u8(meta), "verts": i16(verts)},
     "landmarks": landmarks,
     "trees": {"count": len(trees), "pos": i16(np.array([t[:2] for t in trees]) * 10), "kind": u8([t[2] for t in trees]), "size": u8([t[3] * 100 for t in trees])},
-    "horizon": {"cx": CX, "cz": CZ, "az": AZ, "radii": [round(q) for q in radii_m], "angle": i16(pan * 60000), "peaks": peaks},
+    "horizon": {"cx": CX, "cz": CZ, **({} if up == 16 else {"eye": up}), "az": AZ, "radii": [round(q) for q in radii_m], "angle": i16(pan * 60000), "peaks": peaks},
     "satellite": {"x": OX0, "z": OZ0, "size": OSTEP * ON, "jpeg": base64.b64encode(buf.getvalue()).decode()},
 }
 with open(OUT, "w") as f:

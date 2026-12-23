@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import type { Track } from '../track';
-import { mulberry32 } from '../../util/rng';
-import { loadRails, PLACES } from './data';
-import { beam } from './landmarks';
-import type { Masonry } from './masonry';
+import { beam, type Masonry } from './masonry';
 import type { RoadExtras } from './road';
+import type { Sign, Town, TrainRun } from './spec';
 import type { RealTerrain } from './terrain';
 import { paint } from './textures';
 
@@ -12,12 +10,12 @@ import { paint } from './textures';
 export function buildProps(
   m: Masonry,
   t: Track,
+  town: Town,
   terrain: RealTerrain,
   extras: RoadExtras,
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[]; update(time: number): void } {
   const meshes: THREE.Mesh[] = [];
   const textures: THREE.Texture[] = [];
-  const rnd = mulberry32(1945);
   const len = t.length;
 
   // Fence and guardrail posts.
@@ -64,16 +62,14 @@ export function buildProps(
     for (let s = from * len + step / 2, i = 0; s < to * len; s += step, i++) fn(s, i);
   };
   const o = t.wallOffset + 0.5;
-  square(m, terrain);
-  each(0, PLACES.komorowskich, 20, (s, i) => lantern(s, i % 2 ? o : -o));
-  each(PLACES.rynekFrom, 1, 20, (s, i) => lantern(s, i % 2 ? o : -o));
-  each(PLACES.kosciuszki, PLACES.rynekFrom, 22, (s, i) => lantern(s, i % 2 ? o : -o));
-  each(PLACES.witosaPark, PLACES.castleGarden, 27, (s, i) => lantern(s + 4.5, i % 2 ? o : -o));
-  each(PLACES.komorowskich, PLACES.bridgeFrom, 34, (s, i) => tall(s, i % 2 ? 1 : -1));
+  for (const { from, to, step, kind, shift = 0 } of town.lamps)
+    each(from, to, step, (s, i) =>
+      kind === 'tall' ? tall(s, i % 2 ? 1 : -1) : lantern(s + shift, i % 2 ? o : -o),
+    );
 
-  // Sporysz and Grojec: concrete poles carrying the low-voltage lines (and lamps).
+  // Concrete poles carrying the low-voltage lines.
   let last: { x: number; y: number; z: number; yaw: number } | null = null;
-  each(PLACES.bridgeTo + 0.004, PLACES.climbTo + 0.03, 33, (s) => {
+  const pole = (s: number) => {
     const p = t.pointAt(s, -(t.wallOffset + 1.1));
     m.goto(p.x, p.z, true);
     m.box(p.x, p.y - 1, p.z, [0.3, 9.4, 0.24], -p.yaw, 'concrete', 0xc6c2b8);
@@ -94,153 +90,26 @@ export function buildProps(
         }
       }
     last = top;
-  });
+  };
+  for (const [a, b] of town.poles) {
+    last = null;
+    each(a, b, 33, pole);
+  }
 
-  railway(m, terrain);
-  for (const [f, name] of [
-    [PLACES.railSporysz, 'Sporysz'],
-    [PLACES.railPark, 'Park'],
-  ] as const)
-    levelCrossing(m, t, f * len, name === 'Sporysz');
-  const signs = buildSigns(m, t);
+  railway(m, town, terrain);
+  for (const f of town.crossings) levelCrossing(m, t, f * len, f === town.crossings[0]);
+  const signs = buildSigns(m, t, town.signs);
   meshes.push(...signs.meshes);
   textures.push(...signs.textures);
-  for (const [f, sd] of [
-    [0.0835, -1],
-    [0.168, 1],
-    [0.2685, -1],
-    [0.3355, 1],
-    [0.404, -1],
-  ])
-    busStop(m, t, f * len, sd);
-  // The island of the Rybarski roundabout: a low planted mound.
-  {
-    const [x, z] = [479, 976];
-    const y = terrain.heightAt(x, z);
-    m.goto(x, z);
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
-      m.box(
-        x + Math.cos(a) * 7,
-        y - 0.4,
-        z + Math.sin(a) * 7,
-        [0.5, 0.85, 3.2],
-        a,
-        'concrete',
-        0xd2cfc6,
-      );
-    }
-    for (let k = 0; k < 60; k++) {
-      const a = rnd() * Math.PI * 2;
-      const r = Math.sqrt(rnd()) * 6.2;
-      const tone = [0xb8323c, 0xe2b93b, 0x4e7a35, 0x3f6a2f, 0xd9d3e4][Math.floor(rnd() * 5)];
-      m.box(
-        x + Math.cos(a) * r,
-        y - 0.2,
-        z + Math.sin(a) * r,
-        [0.9, 0.7 + (6 - r) * 0.12, 0.9],
-        rnd() * 3,
-        'bitumen',
-        tone,
-        2,
-      );
-    }
-  }
-  const train = buildTrain(terrain);
-  meshes.push(train.mesh);
-  return { meshes, textures, update: train.update };
+  for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd);
+  const trains = town.trains.map((run) => buildTrain(town, terrain, run));
+  meshes.push(...trains.map((v) => v.mesh));
+  return { meshes, textures, update: (time) => trains.forEach((v) => v.update(time)) };
 }
 
-/** The Rynek's furniture: parasols, benches, bright flower tubs and five-armed lamps. */
-function square(m: Masonry, terrain: RealTerrain): void {
-  const y = (x: number, z: number) => terrain.heightAt(x, z);
-  m.goto(5, -55, true);
-  // Café parasols over tables, along the north edge.
-  for (const [x, z] of [
-    [2, -73],
-    [-2, -71],
-    [6, -72],
-    [-6, -32],
-    [-2, -31],
-    [2, -30],
-    [6, -30],
-    [10, -31],
-  ]) {
-    const g = y(x, z);
-    m.box(x, g, z, [0.08, 2.5, 0.08], 0, 'wood', 0x8a6a4a);
-    m.box(x, g, z, [1, 0.74, 1], 0.4, 'wood', 0x6b4a34);
-    const [r, top] = [1.75, g + 2.95];
-    for (let k = 0; k < 8; k++) {
-      const [a, b] = [k, k + 1].map((q) => (q / 8) * Math.PI * 2);
-      const p = [
-        [x, top, z],
-        [x + Math.cos(b) * r, g + 2.3, z + Math.sin(b) * r],
-        [x + Math.cos(a) * r, g + 2.3, z + Math.sin(a) * r],
-      ];
-      const uv = [
-        [0.1, 0.2],
-        [0, 0],
-        [0.2, 0],
-      ];
-      m.face(p, uv, 'plaster', 0xf6f1e4);
-      m.face([p[0], p[2], p[1]], uv, 'plaster', 0xb9b3a4);
-    }
-  }
-  for (const [x, z, a] of [
-    [-9, -58, 1.57],
-    [-10, -50, 1.57],
-    [5, -67, 0.2],
-    [10, -60, 1.57],
-    [4, -38, 0.1],
-  ]) {
-    const g = y(x, z);
-    m.box(x, g + 0.4, z, [2, 0.08, 0.5], a, 'wood', 0x9a7450);
-    m.box(
-      x + Math.sin(a) * -0.25,
-      g + 0.55,
-      z + Math.cos(a) * 0.25,
-      [2, 0.45, 0.06],
-      a,
-      'wood',
-      0x9a7450,
-    );
-    for (const s of [-0.8, 0.8])
-      m.box(x + Math.cos(a) * s, g, z + Math.sin(a) * s, [0.08, 0.42, 0.5], a, 'sheet', 0x25292b);
-  }
-  [0xd8342f, 0xf0c22c, 0x3f9b46, 0xe8762b, 0xd8342f, 0xf0c22c].forEach((hex, i) => {
-    const [x, z] = [-3 + (i % 3) * 1.7, i < 3 ? -47.5 : -65];
-    const g = y(x, z);
-    m.box(x, g, z, [0.95, 1, 0.95], 0.4 * i, 'plaster', hex);
-    m.box(x, g + 1, z, [1.1, 0.5, 1.1], i, 'bitumen', 0x5d8a3c, 1);
-  });
-  // Cast-iron lamps with four lanterns on arms and one on top.
-  for (const [x, z] of [
-    [-8, -64],
-    [9, -66],
-    [14, -41],
-    [-10, -40],
-  ]) {
-    const g = y(x, z);
-    const iron = 0x1f2426;
-    m.box(x, g, z, [0.5, 0.7, 0.5], 0, 'sheet', iron);
-    m.box(x, g + 0.7, z, [0.16, 4.6, 0.16], 0, 'sheet', iron);
-    for (const [dx, dz, h] of [
-      [0.9, 0, 4],
-      [-0.9, 0, 4],
-      [0, 0.9, 4],
-      [0, -0.9, 4],
-      [0, 0, 5.2],
-    ]) {
-      if (dx || dz) beam(m, [x, g + 4.6, z], [x + dx, g + h, z + dz], [0.07, 0.07], 'sheet', iron);
-      m.box(x + dx, g + h, z + dz, [0.32, 0.5, 0.32], 0, 'plaster', 0xf7f1dc);
-      m.box(x + dx, g + h + 0.5, z + dz, [0.44, 0.14, 0.44], 0, 'sheet', iron);
-    }
-  }
-}
-
-/** Line 97: two rails on sleepers along the surveyed track. */
-function railway(m: Masonry, terrain: RealTerrain): void {
-  for (const line of loadRails()) {
+/** The railway: two rails on sleepers along the surveyed track. */
+function railway(m: Masonry, town: Town, terrain: RealTerrain): void {
+  for (const line of town.map.rails()) {
     for (let i = 0; i < line.length - 2; i += 2) {
       const [ax, az, bx, bz] = line.subarray(i, i + 4);
       const l = Math.hypot(bx - ax, bz - az);
@@ -322,137 +191,11 @@ function busStop(m: Masonry, t: Track, s: number, sd: number): void {
 
 // --- signs -------------------------------------------------------------------------------------
 
-interface Sign {
-  /** Lap fraction, side (+1 = left), size in metres. */
-  at: number;
-  side: number;
-  w: number;
-  h: number;
-  y: number;
-  bg: string;
-  fg: string;
-  text: string[];
-  round?: boolean;
-}
-
-/** Real Polish signs: district and river names, direction boards, street names, monuments. */
-const SIGNS: Sign[] = [
-  {
-    at: 0.048,
-    side: -1,
-    w: 2.2,
-    h: 0.5,
-    y: 2.6,
-    bg: '#1d4f91',
-    fg: '#fff',
-    text: ['ul. KOMOROWSKICH'],
-  },
-  {
-    at: 0.03,
-    side: 1,
-    w: 1.9,
-    h: 0.75,
-    y: 2.5,
-    bg: '#6b4a2f',
-    fg: '#fff',
-    text: ['Konkatedra', 'Rynek'],
-  },
-  {
-    at: 0.214,
-    side: -1,
-    w: 3.4,
-    h: 2,
-    y: 2.5,
-    bg: '#1f7a45',
-    fg: '#fff',
-    text: ['KORBIELÓW 24 ↑', 'JELEŚNIA 11 ↑', '← CENTRUM'],
-  },
-  {
-    at: 0.262,
-    side: -1,
-    w: 2.2,
-    h: 0.5,
-    y: 2.6,
-    bg: '#1d4f91',
-    fg: '#fff',
-    text: ['ul. KOPERNIKA'],
-  },
-  {
-    at: 0.324,
-    side: -1,
-    w: 3.2,
-    h: 1.5,
-    y: 2.5,
-    bg: '#1f7a45',
-    fg: '#fff',
-    text: ['SPORYSZ →', 'PRZYŁĘKÓW 5 →'],
-  },
-  { at: 0.3435, side: -1, w: 2.1, h: 0.6, y: 2.3, bg: '#1d4f91', fg: '#fff', text: ['Koszarawa'] },
-  {
-    at: 0.374,
-    side: -1,
-    w: 2.6,
-    h: 0.8,
-    y: 2.4,
-    bg: '#2e7d4f',
-    fg: '#fff',
-    text: ['ŻYWIEC', 'Sporysz'],
-  },
-  { at: 0.39, side: 1, w: 2.2, h: 0.5, y: 2.6, bg: '#1d4f91', fg: '#fff', text: ['ul. SPORYSKA'] },
-  { at: 0.51, side: -1, w: 2, h: 0.5, y: 2.6, bg: '#1d4f91', fg: '#fff', text: ['ul. GROJEC'] },
-  {
-    at: 0.66,
-    side: 1,
-    w: 2.4,
-    h: 0.9,
-    y: 2.3,
-    bg: '#6b4a2f',
-    fg: '#fff',
-    text: ['Amfiteatr', 'Pod Grojcem ↑'],
-  },
-  {
-    at: 0.62,
-    side: 1,
-    w: 1.8,
-    h: 0.8,
-    y: 2.1,
-    bg: '#e9dfc4',
-    fg: '#26543a',
-    text: ['Mały Grojec', '422 m  →'],
-  },
-  {
-    at: 0.775,
-    side: 1,
-    w: 2.4,
-    h: 0.9,
-    y: 2.3,
-    bg: '#6b4a2f',
-    fg: '#fff',
-    text: ['Park Zamkowy', 'Domek Chiński'],
-  },
-  {
-    at: 0.812,
-    side: -1,
-    w: 2.2,
-    h: 0.5,
-    y: 2.6,
-    bg: '#1d4f91',
-    fg: '#fff',
-    text: ['ALEJA LIPOWA'],
-  },
-  {
-    at: 0.944,
-    side: 1,
-    w: 2.2,
-    h: 0.8,
-    y: 2.3,
-    bg: '#6b4a2f',
-    fg: '#fff',
-    text: ['Stary Zamek', 'Muzeum Miejskie'],
-  },
-];
-
-function buildSigns(m: Masonry, t: Track): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
+function buildSigns(
+  m: Masonry,
+  t: Track,
+  SIGNS: Sign[],
+): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
   const rows = SIGNS.length;
   const RH = 128;
   const W = 512;
@@ -533,16 +276,17 @@ function buildSigns(m: Masonry, t: Track): { meshes: THREE.Mesh[]; textures: THR
 
 // --- the train ---------------------------------------------------------------------------------
 
-/**
- * A regional electric train on line 97. It runs between the two level crossings, along the
- * Koszarawa, calling at the Żywiec Amfiteatr halt, and never reaches the race road.
- */
-function buildTrain(terrain: RealTerrain): {
+/** A regional electric train, there and back along a stretch of line with a halt on it. */
+function buildTrain(
+  town: Town,
+  terrain: RealTerrain,
+  spec: TrainRun,
+): {
   mesh: THREE.InstancedMesh;
   update(time: number): void;
 } {
   // The longest rail line in the map is the main track.
-  const lines = loadRails().map((l) => ({ l, n: l.length / 2 }));
+  const lines = town.map.rails().map((l) => ({ l, n: l.length / 2 }));
   let best: { pts: THREE.Vector3[]; s: number[] } = { pts: [], s: [] };
   for (const { l } of lines) {
     const pts: THREE.Vector3[] = [];
@@ -559,9 +303,9 @@ function buildTrain(terrain: RealTerrain): {
     });
     return best.s[k];
   };
-  const from = nearest(-60, 770) + 40;
-  const to = nearest(860, 1236) - 60;
-  const halt = nearest(312, 978);
+  const from = nearest(...spec.from) + spec.trim[0];
+  const to = nearest(...spec.to) - spec.trim[1];
+  const halt = nearest(...spec.halt);
   const at = (s: number) => {
     let i = 1;
     while (i < best.s.length - 1 && best.s[i] < s) i++;

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Kit } from '../kit';
 import type { Track } from '../track';
-import { LANDMARK_SITES } from './data';
-import type { LayerName, Masonry } from './masonry';
+import { LANDMARK_SITES, PLACES } from './data';
+import { beam, type LayerName, type Masonry } from '../real-town/masonry';
 import {
   bellTower,
   chineseHouse,
@@ -12,7 +12,8 @@ import {
   TONES,
   townHall,
 } from './monuments';
-import { BRIDGES, type RealTerrain } from './terrain';
+import type { RealTerrain } from '../real-town/terrain';
+import { rondo, square } from './furniture';
 
 /** Which surface a landmark's colour is made of. */
 function surfaceOf(hex: number): LayerName {
@@ -85,6 +86,8 @@ export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void
   place(florian, 1, -56, Math.PI / 2, [1, 1, 1], 0.05);
   townName(m, terrain, 14, -48);
 
+  square(m, terrain);
+  rondo(m, terrain);
   amphitheatre(m, terrain);
   papalCross(m, terrain);
   archBridge(m, t);
@@ -199,55 +202,12 @@ function papalCross(m: Masonry, terrain: RealTerrain): void {
   m.box(x, y + 11.6, z, [7.4, 0.75, 0.75], a, 'sheet', 0xdfe3e5);
 }
 
-/** A straight beam (width × height) between two points. */
-export function beam(
-  m: Masonry,
-  a: number[],
-  b: number[],
-  [w, h]: [number, number],
-  layer: LayerName,
-  hex: number,
-): void {
-  const d = b.map((v, i) => v - a[i]);
-  const l = Math.hypot(...d) || 1;
-  const flat = Math.hypot(d[0], d[2]);
-  // Sideways (level), and "up" at right angles to the beam.
-  const s = flat > 1e-4 ? [-d[2] / flat, 0, d[0] / flat] : [1, 0, 0];
-  const u = [
-    (s[1] * d[2] - s[2] * d[1]) / -l,
-    (s[2] * d[0] - s[0] * d[2]) / -l,
-    (s[0] * d[1] - s[1] * d[0]) / -l,
-  ];
-  const at = (p: number[], i: number, j: number) =>
-    p.map((v, k) => v + s[k] * i * (w / 2) + u[k] * j * (h / 2));
-  const ring = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ];
-  for (let k = 0; k < 4; k++) {
-    const [p, q] = [ring[k], ring[(k + 1) % 4]];
-    m.face(
-      [at(a, p[0], p[1]), at(a, q[0], q[1]), at(b, q[0], q[1]), at(b, p[0], p[1])],
-      [
-        [0, 0],
-        [0.1, 0],
-        [0.1, l / 4],
-        [0, l / 4],
-      ],
-      layer,
-      hex,
-    );
-  }
-}
-
 /**
  * Most Sporyski: a road bridge hung from two broad white steel arches that stand on either
  * side of the carriageway, tied together overhead.
  */
 function archBridge(m: Masonry, t: Track): void {
-  const { from, to } = BRIDGES.sporyski;
+  const { bridgeFrom: from, bridgeTo: to } = PLACES;
   const mid = ((from + to) / 2) * t.length;
   tiedArches(m, t, mid - 34, mid + 34, {
     rise: 12.4,
@@ -269,7 +229,7 @@ function archBridge(m: Masonry, t: Track): void {
 
 /** The footbridge to the amphitheatre (2023): a slender Langer arch, 68 m from bank to bank. */
 function footbridge(m: Masonry, t: Track): void {
-  const { from, to } = BRIDGES.footbridge;
+  const { footFrom: from, footTo: to } = PLACES;
   const mid = ((from + to) / 2) * t.length;
   tiedArches(m, t, mid - 68.25 / 2, mid + 68.25 / 2, {
     rise: 10.5,

@@ -1,5 +1,5 @@
 import type { TrackDef } from './types';
-import { LAP, PLACES } from './zywiec-real/data';
+import { MAP, PLACES } from './zywiec-real/data';
 
 /**
  * Żywiec as it is: one long lap of the real town at true scale, on a summer afternoon.
@@ -9,11 +9,11 @@ import { LAP, PLACES } from './zywiec-real/data';
  * amphitheatre → the footbridge → the castle park with its lime avenue (Aleja Lipowa) and the
  * Chinese House → through the gate of the castle → Kościuszki → back on the Rynek.
  *
- * The centre line follows the real streets (see scripts/zywiec-map); x is east, z is south.
+ * The centre line follows the real streets (see scripts/real-map); x is east, z is south.
  */
 export const zywiecReal: TrackDef = {
   id: 'zywiec-real',
-  points: LAP,
+  points: MAP.lap,
   // Real streets are narrow: as narrow as four karts can race on.
   halfWidth: 5.5,
   shoulder: 2.2,

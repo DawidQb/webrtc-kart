@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import { buildKielceScenery } from './kielce-scenery';
+import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 import type { TrackId } from './types';
@@ -26,6 +27,11 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     kielce: { build: buildKielceScenery, ownGround: true },
     'zywiec-real': {
       build: (t, g, d) => buildTownScenery(ZYWIEC, t, g, d),
+      ownGround: true,
+      ownRoad: true,
+    },
+    'kielce-real': {
+      build: (t, g, d) => buildTownScenery(KIELCE, t, g, d),
       ownGround: true,
       ownRoad: true,
     },

@@ -14,6 +14,7 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
       const lengths: Partial<Record<TrackId, [number, number]>> = {
         kielce: [1450, 1750],
         'zywiec-real': [5000, 5600],
+        'kielce-real': [7800, 8200],
       };
       const [min, max] = lengths[id] ?? [800, 1250];
       expect(t.length).toBeGreaterThan(min);

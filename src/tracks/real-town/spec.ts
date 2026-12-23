@@ -43,6 +43,22 @@ export interface Sign {
   round?: boolean;
 }
 
+/** Lettering on a building: where its middle is, and which way it faces (x, z). */
+export interface Lettering {
+  x: number;
+  z: number;
+  /** Height above the ground at `ground` (or below the letters). */
+  up: number;
+  ground?: [x: number, z: number];
+  face: [dx: number, dz: number];
+  w: number;
+  h: number;
+  /** Radius of the round wall it follows. */
+  bend?: number;
+  fg: string;
+  text: string;
+}
+
 /** A stretch of the lap, as fractions of it. */
 export type Stretch = [from: number, to: number];
 
@@ -78,11 +94,26 @@ export interface Town {
   /** Trees that are not in the map (x, z, kind, size in %), and where none may stand. */
   trees: [number, number, TreeKind, number][];
   treeless: Stretch[];
-  lamps: { from: number; to: number; step: number; kind: 'lantern' | 'tall'; shift?: number }[];
+  lamps: {
+    from: number;
+    to: number;
+    step: number;
+    kind: 'lantern' | 'tall' | 'crook';
+    shift?: number;
+  }[];
   /** Low-voltage lines on poles. */
   poles: Stretch[];
   busStops: [at: number, side: 1 | -1][];
+  /** Old log houses among the small ones, as in the highlands. */
+  logHouses?: boolean;
+  /** Wrought-iron balconies on the town houses along the race. */
+  balconies?: boolean;
+  /** Paved ground that the map doesn't show: x, z, radius (m), CSS colour. */
+  patches?: [x: number, z: number, r: number, colour: string][];
+  /** A tint for the ground between houses in a dense city (CSS colour). */
+  wash?: string;
   signs: Sign[];
+  letters?: Lettering[];
   /** Race banners: background, lettering, words. */
   banners: [string, string, string][];
   trains: TrainRun[];

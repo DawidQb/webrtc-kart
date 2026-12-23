@@ -92,6 +92,29 @@ export function buildTown(m: Masonry, t: Track, town: Town, terrain: RealTerrain
   for (const b of town.map.buildings()) building(m, t, town, terrain, b, rnd);
 }
 
+/** An iron balcony on the wall a → b, `d` along it (the wall's outside is on its left). */
+function balcony(m: Masonry, a: P2, b: P2, d: number, y: number): void {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  const turn = Math.atan2(dz, dx);
+  const box = (u: number, h: number, out: number, size: [number, number, number], iron = true) =>
+    m.box(
+      a[0] + dx * (d + u) - dz * out,
+      y + h,
+      a[1] + dz * (d + u) + dx * out,
+      size,
+      turn,
+      iron ? 'sheet' : 'concrete',
+      iron ? 0x23262a : 0xcfc8ba,
+    );
+  m.goto(a[0] + dx * d, a[1] + dz * d, true);
+  box(0, -0.06, 0.45, [2.1, 0.16, 0.95], false);
+  for (const h of [0.12, 0.92]) box(0, h, 0.88, [2.05, 0.06, 0.05]);
+  for (let k = -4; k <= 4; k++) box(k * 0.25, 0.1, 0.88, [0.035, 0.85, 0.035]);
+  for (const u of [-1.02, 1.02]) box(u, 0.1, 0.45, [0.04, 0.88, 0.9]);
+  m.goto(a[0] + dx * d, a[1] + dz * d);
+}
+
 function building(
   m: Masonry,
   t: Track,
@@ -116,7 +139,7 @@ function building(
   // The New Castle: two high storeys in cream under low grey roofs with rows of chimneys.
   const palace = b.castle && b.tone === 2;
   const s = palace ? { ...SHAPES.tenement, floor: 4.6, bay: 3.4, pitch: 0.42 } : SHAPES[b.type];
-  const log = b.type === 'house' && b.look === 7 && b.floors === 1;
+  const log = town.logHouses && b.type === 'house' && b.look === 7 && b.floors === 1;
   const wall = b.castle
     ? palace
       ? 0xefe3cd
@@ -209,6 +232,7 @@ function building(
     if (plain) quad(base + clear, top, 'plaster', [0, len / 6, 0, (top - base) / 6]);
     else {
       let from = 0;
+      let shops = false;
       // Shops at street level in the old town and wherever a town house faces the race.
       if (b.type === 'tenement' && b.dist < 60 && !b.castle) {
         const ex = (p[0] + q[0]) / 2 + ((q[1] - p[1]) / len) * 9;
@@ -220,6 +244,7 @@ function building(
           const u = w0 / 3;
           quad(base, base + s.floor, 'shop', [u, u + bays / 3, r, r + 0.5]);
           from = 1;
+          shops = true;
         }
       }
       if (b.gate) from = 0;
@@ -232,6 +257,20 @@ function building(
           vy(from + (from ? 1 : 0)),
           vy(b.floors + (from ? 1 : 0)),
         ]);
+      if (shops && town.balconies)
+        for (let k = (b.look + i) % 4; k < bays; k += 4) {
+          const d = (k + 0.5) / bays;
+          // Only where there is room for it behind the barrier.
+          const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
+          const free = [-1.1, 1.1].every((u) => {
+            const e = d + u / len;
+            const x = q[0] + (p[0] - q[0]) * e + ox;
+            const z = q[1] + (p[1] - q[1]) * e + oz;
+            return Math.abs(t.project(x, y0, z).d) > t.wallOffset + 0.1;
+          });
+          if (free)
+            for (let f = 1; f < b.floors; f++) balcony(m, q, p, d * len, base + f * s.floor);
+        }
       if (top > base + b.floors * s.floor + 0.05)
         quad(base + b.floors * s.floor, top, 'plaster', [0, len / 6, 0, 0.1]);
     }

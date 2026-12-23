@@ -74,11 +74,13 @@ def side_valley(x, z, level):
 
 # --- buildings ---
 BUILDINGS = -1500, -1300, 2300, 2900
+DETAIL = 0.4, 12  # ground: simplified to (m), smallest area (m2)
 REACH = 1250  # how far from the lap
 HAND = [
     "Urząd Miejski w Żywcu", "Konkatedra Narodzenia Najświętszej Maryi Panny", "Dzwonnica",
     "Stary Zamek w Żywcu", "Domek Chiński", "Amfiteatr",
 ]
+OUTLINES = []  # whose exact outlines the game needs
 HAND_AT = {}  # the same, by a point inside the footprint
 CENTRE = [(-420, -420), (260, -420), (260, 60), (200, 420), (330, 640), (300, 700), (60, 140), (-330, 160), (-420, 60)]
 GATE = -160, 20, -132, 42  # the castle wing the road goes through
@@ -87,6 +89,10 @@ PALACE = "Pałac Habsburgów w Żywcu"
 
 def by_hand(name, g):
     return name != "Dzwonnica" or g.centroid.x < 200
+
+
+def kind(r, guess, area, x, z):
+    return guess
 
 
 def floors(r, kind, x, z, length, width, guess):
@@ -99,6 +105,7 @@ def smallest(dist):
 
 # --- trees ---
 OPEN = [(-351, 1261, 16)]  # nothing grows here: the papal cross on Maly Grojec
+MAPPED = 9999, [3]  # trees mapped one by one: how far from the lap, and their kinds
 AVENUES = [((100, 700), (20, 275), 9, 4)]  # Aleja Lipowa, the lime avenue
 PARKS = [(0, 450)]
 TREES = -2000, -1500, 3040, 3540, 260000, 1500  # x0, z0, x1, z1, tries, reach

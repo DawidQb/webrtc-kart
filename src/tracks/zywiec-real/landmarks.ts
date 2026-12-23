@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit } from '../kit';
+import type { Kit } from '../kit';
 import type { Track } from '../track';
 import { LANDMARK_SITES, PLACES } from './data';
 import { beam, type LayerName, type Masonry } from '../real-town/masonry';
@@ -12,6 +12,7 @@ import {
   TONES,
   townHall,
 } from './monuments';
+import { facing, standKit } from '../real-town/place';
 import type { RealTerrain } from '../real-town/terrain';
 import { rondo, square } from './furniture';
 
@@ -35,28 +36,8 @@ export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void
     turn: number,
     scale: [number, number, number],
     sink = 0.2,
-  ) => {
-    const k = new Kit();
-    build(k);
-    const r = 9;
-    const y = Math.min(
-      ...[-r, 0, r].flatMap((a) => [-r, 0, r].map((b) => terrain.heightAt(x + a, z + b))),
-    );
-    m.goto(x, z);
-    m.kit(
-      k,
-      new THREE.Matrix4().compose(
-        new THREE.Vector3(x, y - sink, z),
-        new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn),
-        new THREE.Vector3(...scale),
-      ),
-      surfaceOf,
-    );
-  };
+  ) => standKit(m, terrain, build, surfaceOf, [x, z], turn, scale, sink);
   const site = (name: string) => LANDMARK_SITES[name];
-
-  /** The turn that makes a model's front (-z) face (dx, dz). */
-  const facing = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 
   // The town hall closes the east side of the Rynek and looks west across it.
   {

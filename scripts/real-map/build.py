@@ -177,11 +177,11 @@ shapely.prepare(ring)
 drawn = lambda g, soft=False: g.distance(ring) < TOWN.PAINT[soft]
 
 
-def rings(g, tol=0.4):
+def rings(g, tol=TOWN.DETAIL[0]):
     out = []
     for p in polygons(g.intersection(paint_box)):
         c = np.asarray(p.simplify(tol).exterior.coords)[:-1, :2]
-        if len(c) > 2 and p.area > 12 and drawn(p):
+        if len(c) > 2 and p.area > TOWN.DETAIL[1] and drawn(p):
             out.append(i16(c * 10))
     return out
 
@@ -319,7 +319,7 @@ tree = shapely.STRtree([r["g"] for r in all_b])
 track_line = shapely.LineString(line)
 clip = ring.buffer(WALL + 0.5)
 castle_gate = shapely.box(*TOWN.GATE) if TOWN.GATE else shapely.Point()
-blob, landmarks, bpolys = [], {}, []
+blob, landmarks, outlines, bpolys = [], {}, {}, []
 STREETS = OLD_ROAD.union(track_line)
 shapely.prepare(STREETS)
 
@@ -352,6 +352,9 @@ for bi, r in enumerate(all_b):
         c = g.minimum_rotated_rectangle.centroid
         landmarks[here or r["name"]] = [round(v, 2) for v in (c.x, c.y, ang, la, lb)]
         bpolys.append(g)
+        if (here or r["name"]) in TOWN.OUTLINES:
+            c = np.asarray(polygons(g)[0].simplify(0.15).exterior.coords)[:-1, :2]
+            outlines[here or r["name"]] = i16(c * 10)
         continue
     dist = g.distance(track_line)
     if dist > TOWN.REACH:
@@ -394,6 +397,9 @@ for bi, r in enumerate(all_b):
             t = "public"
         else:
             t = "house"
+        t = TOWN.kind(r, t, full, cx, cz)
+        if t is None:
+            continue
         if fl is None:
             u = rng.random()
             fl = {
@@ -473,7 +479,8 @@ verts = np.concatenate([b[7] for b in blob]) * 10
 b_union = shapely.union_all([shapely.make_valid(p) for p in bpolys if p.distance(track_line) < 900])
 nogo = shapely.union_all([b_union.buffer(2.2), roads_u, ring.buffer(WALL + 2.0)] + [p.buffer(1) for _, p, _ in water])
 shapely.prepare(nogo)
-nogo = shapely.union_all([nogo] + [shapely.Point(x, z).buffer(q) for x, z, q in TOWN.OPEN])
+opened = shapely.union_all([shapely.Point(x, z).buffer(q) for x, z, q in TOWN.OPEN])
+nogo = shapely.union_all([nogo, opened])
 shapely.prepare(nogo)
 soft_nogo = shapely.union_all([ring.buffer(WALL + 2.0)] + [p for _, p, _ in water])
 shapely.prepare(soft_nogo)
@@ -496,7 +503,9 @@ for i, kind in ((i, k) for a, b, step, k in TOWN.AVENUES for i in range(idx(*a),
         trees.append((line[i, 0] + d[1] * o, line[i, 1] - d[0] * o, kind, 1.0 + rng.random() * 0.25))
 for r in load(GEO, "land"):
     if r["class"] == "tree" and r["g"].geom_type == "Point" and r["g"].intersects(area):
-        put(r["g"].x, r["g"].y, 3, 1.1, False)
+        x, z = r["g"].x, r["g"].y
+        if track_line.distance(r["g"]) < TOWN.MAPPED[0] and not opened.contains(r["g"]):
+            put(x, z, TOWN.MAPPED[1][int(abs(x * 7 + z * 3)) % len(TOWN.MAPPED[1])], 1.1, False)
     if r["class"] == "tree_row":
         for ln in lines(r["g"]):
             for s in np.arange(0, ln.length, 7):
@@ -581,6 +590,7 @@ data = {
     "rails": rails,
     "buildings": {"count": len(blob), "meta": u8(meta), "verts": i16(verts)},
     "landmarks": landmarks,
+    **({"outlines": outlines} if outlines else {}),
     "trees": {"count": len(trees), "pos": i16(np.array([t[:2] for t in trees]) * 10), "kind": u8([t[2] for t in trees]), "size": u8([t[3] * 100 for t in trees])},
     "horizon": {"cx": CX, "cz": CZ, **({} if up == 16 else {"eye": up}), "az": AZ, "radii": [round(q) for q in radii_m], "angle": i16(pan * 60000), "peaks": peaks},
     "satellite": {"x": OX0, "z": OZ0, "size": OSTEP * ON, "jpeg": base64.b64encode(buf.getvalue()).decode()},

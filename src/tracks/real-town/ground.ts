@@ -56,6 +56,7 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
     c.lineWidth = width * k;
     c.stroke();
   };
+  if (town.wash) for (const w of [330, 270, 210, 150]) lap(0, 1, w, town.wash);
   for (const w of [46, 38, 30])
     for (const [a, b] of town.green) lap(a, b, w, 'rgba(108,138,64,0.45)');
   const order = 'wfmgicstyzba';
@@ -63,6 +64,12 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
   for (const { kind, ring } of areas) {
     trace(c, MAP, ring, k, true);
     c.fillStyle = AREAS[kind] ?? 'rgba(0,0,0,0)';
+    c.fill();
+  }
+  for (const [x, z, r, colour] of town.patches ?? []) {
+    c.beginPath();
+    c.arc((x - MAP.x) * k, (z - MAP.z) * k, r * k, 0, Math.PI * 2);
+    c.fillStyle = colour;
     c.fill();
   }
   // Paved strips round the houses.

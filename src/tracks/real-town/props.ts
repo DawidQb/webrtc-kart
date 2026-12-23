@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Track } from '../track';
 import { beam, type Masonry } from './masonry';
 import type { RoadExtras } from './road';
-import type { Sign, Town, TrainRun } from './spec';
+import type { Lettering, Sign, Town, TrainRun } from './spec';
 import type { RealTerrain } from './terrain';
 import { paint } from './textures';
 
@@ -58,13 +58,36 @@ export function buildProps(
     beam(m, [p.x, p.y + 8.5, p.z], [e.x, e.y + 8.9, e.z], [0.09, 0.09], 'sheet', steel);
     m.box(e.x, e.y + 8.84, e.z, [0.95, 0.12, 0.34], -p.yaw, 'plaster', 0xe9ecec);
   };
+  // Sienkiewicza's lamps: a tall post that ends in a big scroll, with a lantern hanging from it.
+  const crook = (s: number, sd: number) => {
+    const o = t.wallOffset + 0.4;
+    const p = t.pointAt(s, sd * o);
+    m.goto(p.x, p.z, true);
+    m.box(p.x, p.y - 0.4, p.z, [0.42, 1.3, 0.42], -p.yaw, 'sheet', 0x34403d);
+    m.box(p.x, p.y + 0.9, p.z, [0.15, 5.2, 0.15], -p.yaw, 'sheet', 0x34403d);
+    // The scroll, in the plane across the street.
+    const at = (k: number) => {
+      const a = Math.PI - k * 0.62;
+      const r = k < 6 ? 0.85 : 0.85 - (k - 5) * 0.14;
+      const q = t.pointAt(s, sd * (o - 0.85 - Math.cos(a) * r));
+      return [q.x, p.y + 6.1 + Math.sin(a) * r, q.z];
+    };
+    for (let k = 0; k < 9; k++) beam(m, at(k), at(k + 1), [0.08, 0.08], 'sheet', 0x34403d);
+    const [x, y, z] = at(5);
+    m.box(x, y - 0.75, z, [0.34, 0.5, 0.34], -p.yaw, 'plaster', 0xfff3d0);
+    m.box(x, y - 0.25, z, [0.46, 0.16, 0.46], -p.yaw, 'sheet', 0x34403d);
+  };
   const each = (from: number, to: number, step: number, fn: (s: number, i: number) => void) => {
     for (let s = from * len + step / 2, i = 0; s < to * len; s += step, i++) fn(s, i);
   };
   const o = t.wallOffset + 0.5;
   for (const { from, to, step, kind, shift = 0 } of town.lamps)
     each(from, to, step, (s, i) =>
-      kind === 'tall' ? tall(s, i % 2 ? 1 : -1) : lantern(s + shift, i % 2 ? o : -o),
+      kind === 'tall'
+        ? tall(s, i % 2 ? 1 : -1)
+        : kind === 'crook'
+          ? crook(s, i % 2 ? 1 : -1)
+          : lantern(s + shift, i % 2 ? o : -o),
     );
 
   // Concrete poles carrying the low-voltage lines.
@@ -98,7 +121,7 @@ export function buildProps(
 
   railway(m, town, terrain);
   for (const f of town.crossings) levelCrossing(m, t, f * len, f === town.crossings[0]);
-  const signs = buildSigns(m, t, town.signs);
+  const signs = buildSigns(m, t, terrain, town.signs, town.letters ?? []);
   meshes.push(...signs.meshes);
   textures.push(...signs.textures);
   for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd);
@@ -194,30 +217,41 @@ function busStop(m: Masonry, t: Track, s: number, sd: number): void {
 function buildSigns(
   m: Masonry,
   t: Track,
+  terrain: RealTerrain,
   SIGNS: Sign[],
+  letters: Lettering[],
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
-  const rows = SIGNS.length;
+  const rows = SIGNS.length + letters.length;
   const RH = 128;
   const W = 512;
   const map = paint(
     W,
     RH * rows,
     (c) =>
-      SIGNS.forEach((s, i) => {
+      [...SIGNS, ...letters].forEach((s, i) => {
         const y = i * RH;
-        c.fillStyle = s.fg;
-        c.fillRect(0, y, W, RH);
-        c.fillStyle = s.bg;
-        c.beginPath();
-        c.roundRect(6, y + 5, W - 12, RH - 10, 14);
-        c.fill();
+        if ('bg' in s) {
+          c.fillStyle = s.fg;
+          c.fillRect(0, y, W, RH);
+          c.fillStyle = s.bg;
+          c.beginPath();
+          c.roundRect(6, y + 5, W - 12, RH - 10, 14);
+          c.fill();
+        } else {
+          // Too faint to be drawn, but it keeps the letters' edges from going dark.
+          c.fillStyle = s.fg;
+          c.globalAlpha = 0.3;
+          c.fillRect(0, y, W, RH);
+          c.globalAlpha = 1;
+        }
         c.fillStyle = s.fg;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         // Letters keep their shape whatever the board's proportions.
         const squash = (W / RH) * (s.h / s.w);
-        const line = (RH - 16) / s.text.length;
-        s.text.forEach((text, k) => {
+        const lines = typeof s.text === 'string' ? [s.text] : s.text;
+        const line = (RH - 16) / lines.length;
+        lines.forEach((text, k) => {
           let size = line * 0.82;
           do c.font = `700 ${(size -= 1)}px system-ui, sans-serif`;
           while (c.measureText(text).width * squash > W - 44);
@@ -263,12 +297,38 @@ function buildSigns(
       );
     }
   });
+  letters.forEach((s, i) => {
+    const row = SIGNS.length + i;
+    const y = terrain.heightAt(...(s.ground ?? [s.x, s.z])) + s.up;
+    const l = Math.hypot(...s.face);
+    const [nx, nz] = s.face.map((v) => v / l);
+    // Letters run from the left to the right of somebody looking at the wall.
+    const n = s.bend ? 14 : 1;
+    for (let k = 0; k <= n; k++) {
+      const u = (k / n - 0.5) * s.w;
+      const a = s.bend ? u / s.bend : 0;
+      const [side, back] = s.bend ? [Math.sin(a) * s.bend, (1 - Math.cos(a)) * s.bend] : [u, 0];
+      const x = s.x + nz * side - nx * back;
+      const z = s.z - nx * side - nz * back;
+      const v = pos.length / 3;
+      pos.push(x, y, z, x, y + s.h, z);
+      uv.push(k / n, 1 - (row + 1) / rows, k / n, 1 - row / rows);
+      if (k < n) idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
+    }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(
+    g,
+    new THREE.MeshLambertMaterial({
+      map,
+      side: THREE.DoubleSide,
+      alphaTest: letters.length ? 0.45 : 0,
+    }),
+  );
   mesh.name = 'signs';
   mesh.castShadow = true;
   return { meshes: [mesh], textures: [map] };

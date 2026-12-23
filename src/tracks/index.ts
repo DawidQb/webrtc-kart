@@ -1,5 +1,6 @@
 import { coastal } from './coastal';
 import { kielce } from './kielce';
+import { kielceReal } from './kielce-real';
 import { neon } from './neon';
 import { Track } from './track';
 import { zywiec } from './zywiec';
@@ -12,6 +13,7 @@ export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = {
   zywiec,
   kielce,
   'zywiec-real': zywiecReal,
+  'kielce-real': kielceReal,
 };
 
 const cache = new Map<TrackId, Track>();

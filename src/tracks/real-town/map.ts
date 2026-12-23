@@ -18,6 +18,7 @@ export interface RawMap {
   rails: string[];
   buildings: { count: number; meta: string; verts: string };
   landmarks: Record<string, [number, number, number, number, number]>;
+  outlines?: Record<string, string>;
   trees: { count: number; pos: string; kind: string; size: string };
   horizon: {
     cx: number;
@@ -126,6 +127,11 @@ export class TownMap<Place extends string = string> {
   /** Landmarks: centre x, z, turn of the long side, length, width of the real footprint. */
   get landmarks() {
     return this.data.landmarks;
+  }
+  /** The exact outline of a landmark (only some have one). */
+  outline(name: string): [x: number, z: number][] {
+    const c = coords(this.data.outlines?.[name] ?? '');
+    return Array.from({ length: c.length / 2 }, (_, i) => [c[i * 2], c[i * 2 + 1]]);
   }
   get horizon() {
     return this.data.horizon;

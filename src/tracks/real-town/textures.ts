@@ -111,6 +111,9 @@ export const LAYER = {
   stone: 13,
   public: 14,
   concrete: 15,
+  perforated: 16,
+  curtain: 17,
+  glazing: 18,
 } as const;
 
 const SIZE = 512;
@@ -136,6 +139,18 @@ class Layer {
   shade(x: number, y: number, w: number, h: number, a: number) {
     this.c.fillStyle = a > 0 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${-a})`;
     this.c.fillRect(x, y, w, h);
+  }
+
+  dot(x: number, y: number, r: number, colour: string) {
+    for (const [c, fill] of [
+      [this.c, colour],
+      [this.m, '#808080'],
+    ] as const) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.arc(x, y, r, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 
   plaster(v = 232, amp = 7) {
@@ -425,6 +440,44 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
     blotches(l.c, SIZE, SIZE, 60, [12, 100], (r) => grey(r() < 0.6 ? 90 : 250, 0.12), 21);
     for (let y = 0; y < SIZE; y += 128) l.shade(0, y, SIZE, 2, 0.14);
     grain(l.c, SIZE, SIZE, 12, 22);
+  },
+  // Metal cladding pierced with groups of round holes, dark behind (3 × 3 panels).
+  perforated: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(226), 'tint');
+    const p = SIZE / 3;
+    for (let row = 0; row < 3; row++)
+      for (let col = 0; col < 3; col++) {
+        const [x, y] = [col * p, row * p];
+        for (let k = 0; k < 9; k++) {
+          // Three sizes of holes, turned from panel to panel.
+          const [u, v] = [(k % 3) + 0.5, Math.floor(k / 3) + 0.5];
+          const r = [20, 11, 15, 8, 21, 10, 14, 9, 18][(k + row * 2 + col) % 9];
+          l.dot(x + (u * p) / 3, y + (v * p) / 3, r, '#26221d');
+          if (r < 12) l.dot(x + (u * p) / 3 + 17, y + (v * p) / 3 + 15, 6, '#26221d');
+        }
+        l.shade(x, y, p, 2, 0.2);
+        l.shade(x, y, 2, p, 0.2);
+      }
+  },
+  // A curtain wall: milky glass in black steel, one bay wide and one floor high.
+  curtain: (l) => {
+    l.rect(0, 0, SIZE, SIZE, '#1c1f22', 'own');
+    for (let row = 0; row < 4; row++)
+      for (let col = 0; col < 5; col++) {
+        const [x, y] = [34 + col * 90, 12 + row * 124];
+        l.rect(x, y, 84, 118, grey(228 + l.rnd() * 16), 'tint');
+        l.shade(x, y, 84, 30, -0.12);
+        l.shade(x + 41, y, 2, 118, 0.12);
+      }
+  },
+  // Clear shop glass from floor to ceiling, lit from inside here and there.
+  glazing: (l) => {
+    l.rect(0, 0, SIZE, SIZE, '#3a3f43', 'own');
+    for (let col = 0; col < 4; col++) {
+      l.rect(5 + col * 128, 6, 118, 130, '#2b343b', 'glass');
+      l.rect(5 + col * 128, 144, 118, 362, '#222a31', 'glass');
+      if (l.rnd() < 0.5) l.rect(14 + col * 128, 300, 60 + l.rnd() * 40, 200, '#d9c9a4', 'own');
+    }
   },
 };
 

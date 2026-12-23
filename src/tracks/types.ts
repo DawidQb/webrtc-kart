@@ -1,5 +1,12 @@
 /** Every track, in menu order. */
-export const TRACK_IDS = ['coastal', 'neon', 'zywiec', 'kielce', 'zywiec-real'] as const;
+export const TRACK_IDS = [
+  'coastal',
+  'neon',
+  'zywiec',
+  'kielce',
+  'zywiec-real',
+  'kielce-real',
+] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
 export function isTrackId(x: unknown): x is TrackId {

@@ -289,6 +289,7 @@ export const ZYWIEC: Town = {
   },
   paint: { x: -430, z: -290, w: 1500, h: 2060, px: 2982 },
   sections: SECTIONS,
+  logHouses: true,
   bridges: {
     sporyski: { from: P.bridgeFrom, to: P.bridgeTo, deep: 0.95 },
     footbridge: { from: P.footFrom, to: P.footTo, deep: 0.6 },

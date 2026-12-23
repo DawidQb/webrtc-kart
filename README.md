@@ -5,9 +5,11 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
 
 - **Tracks**: Coastal Circuit (a seaside circuit with a jump), Neon City (a night-time
   figure-8 with a bridge), Żywiec (an autumn mountain town, with a dam crossing), Kielce (a
-  spring lap through the city and down into an old quarry) and the true-scale Żywiec: one
-  5.3 km lap of the real town, from the Rynek to Sporysz and Grojec and back through the castle
-  park, built from open map data ([sources](scripts/real-map/README.md)).
+  spring lap through the city and down into an old quarry) and two real towns at true
+  scale, built from open map data ([sources](scripts/real-map/README.md)): Żywiec (one 5.3 km lap
+  from the Rynek to Sporysz and Grojec and back through the castle park) and Kielce (one 8 km lap
+  down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria
+  Echo back to the Rynek).
 - **Driving**: drifting with two-stage mini-turbos, boost pads, jumps, kart bumping.
 - **Power-ups** (can be switched off): turbo, oil slick, homing puck.
 - **AI**: easy, normal or hard.
@@ -79,17 +81,17 @@ when Supabase is configured, add `?signal=local`.
 
 Useful URL parameters (development and tests):
 
-| Parameter                            | Effect                                           |
-| ------------------------------------ | ------------------------------------------------ |
-| `?race=1`, `?race=tt`                | Skip the menu: race vs AI, or Time Trial         |
-| `?track=coastal` / `neon` / `zywiec` | Track for `?race`                                |
-| `?laps=N`                            | Shorter races (also online, on the host)         |
-| `?autoplay=1`                        | The autopilot drives the player                  |
-| `?simspeed=N`                        | Simulate N times faster (slow test machines)     |
-| `?debug=1`                           | Expose `window.__session()` and `window.__audio` |
-| `?signal=local`                      | Same-browser signaling (two tabs)                |
-| `?nobackdrop=1`                      | Don't render the menu's 3D backdrop              |
-| `?cam=x,y,z,yaw,pitch`               | Free camera for looking at a track               |
+| Parameter                          | Effect                                           |
+| ---------------------------------- | ------------------------------------------------ |
+| `?race=1`, `?race=tt`              | Skip the menu: race vs AI, or Time Trial         |
+| `?track=coastal`, `zywiec-real`, … | Track for `?race` (ids: `src/tracks/types.ts`)   |
+| `?laps=N`                          | Shorter races (also online, on the host)         |
+| `?autoplay=1`                      | The autopilot drives the player                  |
+| `?simspeed=N`                      | Simulate N times faster (slow test machines)     |
+| `?debug=1`                         | Expose `window.__session()` and `window.__audio` |
+| `?signal=local`                    | Same-browser signaling (two tabs)                |
+| `?nobackdrop=1`                    | Don't render the menu's 3D backdrop              |
+| `?cam=x,y,z,yaw,pitch`             | Free camera for looking at a track               |
 
 ### Tests
 

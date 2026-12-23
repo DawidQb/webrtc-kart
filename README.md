@@ -4,7 +4,10 @@ An original arcade kart racer for the browser. Race 3 AI karts, chase your own g
 Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC connection.
 
 - **Tracks**: Coastal Circuit (a seaside circuit with a jump), Neon City (a night-time
-  figure-8 with a bridge) and Żywiec (an autumn mountain town, with a dam crossing).
+  figure-8 with a bridge), Żywiec (an autumn mountain town, with a dam crossing), Kielce (a
+  spring lap through the city and down into an old quarry) and the true-scale Żywiec: one
+  5.3 km lap of the real town, from the Rynek to Sporysz and Grojec and back through the castle
+  park, built from open map data ([sources](scripts/zywiec-map/README.md)).
 - **Driving**: drifting with two-stage mini-turbos, boost pads, jumps, kart bumping.
 - **Power-ups** (can be switched off): turbo, oil slick, homing puck.
 - **AI**: easy, normal or hard.

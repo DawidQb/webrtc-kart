@@ -60,7 +60,7 @@ import {
   type Progress,
   type ProgressEvent,
 } from './race';
-import type { RenderContext } from './renderer';
+import { applyView, type RenderContext } from './renderer';
 import type { Difficulty } from '../settings';
 
 export type Controller = (k: KartState, track: Track, dt: number, ctx: AiContext) => KartInput;
@@ -193,7 +193,8 @@ export class RaceSession {
     this.net = opts.net ?? null;
     this.net?.bind(() => this.clock);
     this.sound = opts.audio ? new RaceAudio(opts.audio) : null;
-    this.laps = opts.laps ?? LAPS;
+    this.laps = opts.laps ?? this.track.def.laps ?? LAPS;
+    applyView(rc.camera, this.track.def.theme);
     this.trackView = buildTrackView(this.track, rc.scene);
     this.lights = new Lighting(rc.scene, this.track.def.theme);
     this.chase = new ChaseCam(rc.camera, undefined, undefined, (pos) => this.constrainCamera(pos));

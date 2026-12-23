@@ -11,6 +11,7 @@ import { SIM_DT } from '../src/game/loop';
 import { RaceSession } from '../src/game/session';
 import type { RenderContext } from '../src/game/renderer';
 import type { Difficulty } from '../src/settings';
+import { getTrack } from '../src/tracks';
 import { TRACK_IDS, type TrackId } from '../src/tracks/types';
 import { mulberry32 } from '../src/util/rng';
 
@@ -29,11 +30,13 @@ describe('release matrix: race vs AI', () => {
     for (const powerUps of [true, false])
       for (const difficulty of DIFFICULTIES)
         it(`${track}, power-ups ${powerUps ? 'on' : 'off'}, ${difficulty}`, () => {
+          // The true-scale Żywiec is raced over a single, long lap.
+          const laps = getTrack(track).def.laps ?? 2;
           const s: RaceSession = new RaceSession(document.createElement('div'), fakeRender(), {
             trackId: track,
             difficulty,
             powerUps,
-            laps: 2,
+            laps,
             random: mulberry32(track.length * 7 + DIFFICULTIES.indexOf(difficulty)),
             racers: [
               { id: 'me', name: 'Me', color: 0xff0000, control: 'player' },
@@ -49,7 +52,8 @@ describe('release matrix: race vs AI', () => {
             }),
           });
           let steps = 0;
-          while (s.phase !== 'results' && steps++ < 200 / SIM_DT) s.step(SIM_DT);
+          while (s.phase !== 'results' && steps++ < (laps === 1 ? 420 : 200) / SIM_DT)
+            s.step(SIM_DT);
           expect(s.phase).toBe('results');
           expect(s.items.enabled).toBe(powerUps);
 
@@ -65,7 +69,7 @@ describe('release matrix: race vs AI', () => {
           // Times add up for every finisher: total = sum of laps, best lap = fastest lap.
           for (const r of s.racers.filter((x) => x.progress.finished)) {
             const p = r.progress;
-            expect(p.lapTimes).toHaveLength(2);
+            expect(p.lapTimes).toHaveLength(laps);
             const sum = p.lapTimes.reduce((a, b) => a + b, 0);
             // The clock starts at GO; lap 1 starts when crossing the line from the grid.
             const runUp = p.finishTime! - sum;

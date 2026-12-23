@@ -1,4 +1,4 @@
-import type { RenderContext } from './renderer';
+import { applyView, type RenderContext } from './renderer';
 import { getTrack } from '../tracks';
 import { buildTrackView, type TrackView } from '../tracks/track-mesh';
 import type { TrackId } from '../tracks/types';
@@ -24,6 +24,7 @@ export class MenuBackdrop {
   ) {
     const track = getTrack(trackId);
     this.view = buildTrackView(track, rc.scene);
+    applyView(rc.camera, track.def.theme);
     this.lights = new Lighting(rc.scene, track.def.theme);
     const p = track.gridSlot(0);
     const k = createKart(track, p.x, p.z, p.yaw, p.y);

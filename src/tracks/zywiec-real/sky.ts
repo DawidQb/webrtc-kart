@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { HORIZON, loadHorizon } from './data';
+
+/** Haze colour at the horizon (matches the fog). */
+const HAZE = new THREE.Color(0xbfd0db);
+
+/** A dome that stays round the camera: blue sky, a warm sun, fair-weather cumulus. */
+export function buildSky(sunDir: [number, number, number]): {
+  mesh: THREE.Mesh;
+  update(time: number): void;
+} {
+  const time = { value: 0 };
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+    uniforms: { sun: { value: new THREE.Vector3(...sunDir).normalize() }, time },
+    vertexShader: `varying vec3 vDir;
+void main() {
+  vDir = position;
+  gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+}`,
+    fragmentShader: `uniform vec3 sun;
+uniform float time;
+varying vec3 vDir;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float a = 0.5, s = 0.0;
+  for (int i = 0; i < 6; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }
+  return s;
+}
+void main() {
+  vec3 d = normalize(vDir);
+  float h = max(0.0, d.y);
+  vec3 col = mix(vec3(0.52, 0.63, 0.71), vec3(0.09, 0.225, 0.52), pow(h, 0.5));
+  float m = max(0.0, dot(d, sun));
+  col += vec3(1.0, 0.8, 0.52) * (pow(m, 7.0) * 0.16 + pow(m, 90.0) * 0.3);
+  col += vec3(1.0, 0.95, 0.85) * smoothstep(0.99955, 0.99985, m) * 6.0;
+  if (d.y > 0.015) {
+    // A flat cloud layer, thinning towards the horizon.
+    vec2 p = d.xz / (d.y + 0.09) * 1.05 + vec2(time * 0.0035, 1.7);
+    float n = fbm(p);
+    float cover = smoothstep(0.52, 0.72, n);
+    // Lit from the sun's side: compare with the density a step towards it.
+    float lit = clamp((n - fbm(p + sun.xz * 0.16)) * 3.2 + 0.62, 0.0, 1.0);
+    vec3 cloud = mix(vec3(0.47, 0.53, 0.61), vec3(1.0, 0.96, 0.89), lit);
+    col = mix(col, cloud, cover * 0.93 * smoothstep(0.015, 0.16, d.y));
+  }
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), material);
+  mesh.name = 'sky';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -20;
+  return { mesh, update: (v) => (time.value = v) };
+}
+
+/**
+ * The Beskids as they stand round Żywiec: the surveyed heights from 2.5 to 46 km out, seen
+ * from the town at their true angles (Skrzyczne with its mast to the west, Żar to the north,
+ * Romanka and Pilsko to the south, Babia Góra to the south-east). Drawn behind everything.
+ */
+export function buildHorizon(sunDir: [number, number, number]): THREE.Mesh {
+  const angle = loadHorizon();
+  const { az, radii } = HORIZON;
+  const n = radii.length;
+  const sun = new THREE.Vector3(...sunDir).normalize();
+  const pos = new Float32Array(n * az * 3);
+  const col = new Float32Array(n * az * 3);
+  // Real distance → drawing distance (the order matters, not the size).
+  const reach = (r: number) => 2600 + 2200 * (1 - Math.exp(-(r - radii[0]) / 14000));
+  const real = (i: number, k: number) => {
+    const r = radii[i];
+    const a = (((k % az) + az) % az) / az;
+    return new THREE.Vector3(
+      Math.cos(a * 2 * Math.PI) * r,
+      Math.tan(angle[i * az + (((k % az) + az) % az)]) * r,
+      Math.sin(a * 2 * Math.PI) * r,
+    );
+  };
+  const c = new THREE.Color();
+  const forest = new THREE.Color(0x35512f);
+  const spruce = new THREE.Color(0x27402b);
+  const meadow = new THREE.Color(0x7d9450);
+  const u = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < n; i++)
+    for (let k = 0; k < az; k++) {
+      const p = real(i, k);
+      const q = i * az + k;
+      const s = reach(radii[i]) / radii[i];
+      pos.set([p.x * s, p.y * s, p.z * s], q * 3);
+      // Light on the real slope.
+      u.subVectors(real(i, k + 1), real(i, k - 1));
+      v.subVectors(real(Math.min(n - 1, i + 1), k), real(Math.max(0, i - 1), k));
+      u.cross(v).normalize();
+      if (u.y < 0) u.negate();
+      const light = 0.42 + 0.75 * Math.max(0, u.dot(sun));
+      const high = p.y + radii[i] ** 2 / 14.6e6; // metres above the town
+      const patch = Math.sin(k * 0.61 + i * 2.3) * Math.sin(k * 0.23 - i * 1.7);
+      const wooded = Math.min(1, Math.max(0, (high - 40) / 130 + patch * 0.35));
+      c.copy(meadow).lerp(high > 550 ? spruce : forest, wooded);
+      // Above the tree line on Babia Góra and Pilsko.
+      if (high > 1080) c.lerp(new THREE.Color(0x8c8f72), Math.min(1, (high - 1080) / 120));
+      c.multiplyScalar(light);
+      // Clear summer air: blue haze, thicker with the distance and in the valleys.
+      const haze = 1 - Math.exp(-radii[i] / 15500);
+      const low = Math.exp(-Math.max(0, high) / 220) * 0.22;
+      c.lerp(
+        new THREE.Color(0x8fb0cd).lerp(HAZE, Math.min(1, haze * 0.9 + low)),
+        Math.min(0.96, haze + low),
+      );
+      col.set([c.r, c.g, c.b], q * 3);
+    }
+  const idx: number[] = [];
+  // Far rings first: painted back to front, without the depth buffer.
+  for (let i = n - 2; i >= 0; i--)
+    for (let k = 0; k < az; k++) {
+      const a = i * az + k;
+      const b = i * az + ((k + 1) % az);
+      idx.push(a, b, a + az, b, b + az, a + az);
+    }
+  // Skrzyczne's transmitter mast (87 m), red and white.
+  const extra: number[] = [];
+  const tint: number[] = [];
+  const [th, el, d] = HORIZON.peaks.skrzyczne;
+  const w = 7;
+  const bands = 7;
+  const side = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th));
+  const foot = new THREE.Vector3(Math.cos(th) * d, Math.tan(el) * d - 12, Math.sin(th) * d);
+  const s = reach(d) / d;
+  for (let b = 0; b < bands; b++) {
+    const base = n * az + extra.length / 3;
+    const y0 = (b / bands) * 110;
+    const y1 = ((b + 1) / bands) * 110;
+    for (const [sd, y] of [
+      [-1, y0],
+      [1, y0],
+      [1, y1],
+      [-1, y1],
+    ])
+      extra.push((foot.x + side.x * sd * w) * s, (foot.y + y) * s, (foot.z + side.z * sd * w) * s);
+    c.setHex(b % 2 ? 0xd9dde0 : 0xb07a78);
+    for (let k = 0; k < 4; k++) tint.push(c.r, c.g, c.b);
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...pos, ...extra], 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute([...col, ...tint], 3));
+  g.setIndex(idx);
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    fog: false,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = 'horizon';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  // Far mountains barely move as you cross the town: the rings follow the camera, less a
+  // little parallax.
+  mesh.onBeforeRender = (_r, _s, camera) => {
+    const e = camera.matrixWorld.elements;
+    const k = 0.85;
+    mesh.matrixWorld.makeTranslation(
+      HORIZON.cx + (e[12] - HORIZON.cx) * k,
+      16 + (e[13] - 16) * k,
+      HORIZON.cz + (e[14] - HORIZON.cz) * k,
+    );
+  };
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+  return mesh;
+}

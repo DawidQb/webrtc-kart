@@ -92,8 +92,8 @@ describe('songs', () => {
     ]);
   });
 
-  it('every track races to its own song (one without a song yet borrows Coastal’s)', () => {
-    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id in SONGS ? id : 'coastal');
+  it('every track races to its own song (the two Żywiec tracks share one)', () => {
+    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id === 'zywiec-real' ? 'zywiec' : id);
   });
 
   it('reads written bars: notes in 16ths, rests, sharps and flats', () => {

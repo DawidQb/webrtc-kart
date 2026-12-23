@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { createRenderContext } from './game/renderer';
+import { applyView, createRenderContext } from './game/renderer';
 import { startLoop } from './game/loop';
+import { LAPS } from './game/race';
 import { FreeCam } from './game/free-cam';
 import { Lighting } from './game/lights';
 import { autopilot } from './game/autopilot';
@@ -118,7 +119,12 @@ export function bootstrap(root: HTMLElement): void {
     settings: () => {
       const s = getSettings();
       // ?laps=N (tests) on the host shortens online races too.
-      return { track: s.track, powerUps: s.powerUps, difficulty: s.difficulty, laps: laps ?? 3 };
+      return {
+        track: s.track,
+        powerUps: s.powerUps,
+        difficulty: s.difficulty,
+        laps: laps ?? getTrack(s.track).def.laps ?? LAPS,
+      };
     },
     create: () => Connection.host(netOpts),
     join: (code) => Connection.join(code, netOpts),
@@ -246,6 +252,7 @@ function freeViewer(
 ): void {
   const track = getTrack(trackId ?? 'coastal');
   const view = buildTrackView(track, rc.scene);
+  applyView(rc.camera, track.def.theme);
   const lights = new Lighting(rc.scene, track.def.theme);
   const cam = new FreeCam(rc.camera, rc.renderer.domElement);
   const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);

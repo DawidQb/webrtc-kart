@@ -61,6 +61,8 @@ export class Track {
       true,
       'centripetal',
     );
+    // Long laps have hundreds of points: keep the samples evenly spaced along them too.
+    if (def.points.length > 100) curve.arcLengthDivisions = def.points.length * 12;
     const approx = curve.getLength();
     this.n = Math.max(16, Math.round(approx / SAMPLE_SPACING));
     const pts = curve.getSpacedPoints(this.n).slice(0, this.n);

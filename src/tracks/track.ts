@@ -5,7 +5,7 @@ export type Surface = 'road' | 'offroad';
 
 /** Where a world position sits relative to the track. */
 export interface Projection {
-  /** Segment index (from sample `index` to `index + 1`). */
+  /** Segment index (from sample `index` to `index + 1`); from `Track.n` on, of the detour. */
   index: number;
   /** Distance along the lap, 0..length. */
   s: number;
@@ -25,6 +25,33 @@ export interface Placed {
   z: number;
   /** Yaw (radians): 0 faces +z, rotation.y convention of Three.js. */
   yaw: number;
+}
+
+/** What moves, floods or sweeps the road during a race (all in metres; see baltic/sea.ts). */
+export interface Conditions {
+  /** How much higher than `Track.groundHeight` the road is here now (a pontoon on the swell). */
+  lift(p: Projection): number;
+  /** Depth of the water standing on the road here now. */
+  depth(p: Projection): number;
+  /** Sideways push of a wave washing over the road (m/s², x and z), or null. */
+  push(p: Projection): { x: number; z: number } | null;
+}
+
+/** The second way round part of the lap (see DetourDef), sampled like the lap itself. */
+export interface Detour {
+  readonly n: number;
+  readonly px: Float64Array;
+  readonly py: Float64Array;
+  readonly pz: Float64Array;
+  readonly tx: Float64Array;
+  readonly tz: Float64Array;
+  /** Metres from end to end. */
+  readonly length: number;
+  /** Lap distance where it leaves and where it joins again (from < to). */
+  readonly from: number;
+  readonly to: number;
+  /** Samples at its start / end that overlap the lap's own corridor: here karts can change over. */
+  readonly mouth: readonly [number, number];
 }
 
 const SAMPLE_SPACING = 1; // metres between centre-line samples
@@ -50,6 +77,7 @@ export class Track {
   readonly tz: Float64Array;
   readonly halfWidth: number;
   readonly shoulder: number;
+  readonly detour: Detour | null = null;
   private readonly grid = new Map<string, number[]>();
 
   constructor(def: TrackDef) {
@@ -93,6 +121,83 @@ export class Track {
       this.tz[i] = dz / l;
     }
     this.buildGrid();
+    if (def.detour) {
+      this.detour = this.buildDetour(def.detour.points);
+      const { n, px, pz } = this.detour;
+      for (let k = 0; k < n - 1; k++)
+        this.addToGrid(this.n + k, px[k], pz[k], px[k + 1], pz[k + 1]);
+    }
+  }
+
+  private buildDetour(points: [number, number, number][]): Detour {
+    const first = this.project(...points[0]);
+    const last = this.project(...points[points.length - 1]);
+    // Leave and join along the lap's own direction, so the two roads part gently.
+    const lead = (p: Projection, by: number): Vector3 => {
+      const q = this.pointAt(p.s + by, 0);
+      return new Vector3(q.x, q.y, q.z);
+    };
+    const curve = new CatmullRomCurve3(
+      [
+        lead(first, 0),
+        lead(first, 5),
+        ...points.slice(1, -1).map(([x, y, z]) => new Vector3(x, y, z)),
+        lead(last, -5),
+        lead(last, 0),
+      ],
+      false,
+      'centripetal',
+    );
+    const n = Math.max(16, Math.round(curve.getLength() / SAMPLE_SPACING)) + 1;
+    const pts = curve.getSpacedPoints(n - 1);
+    const px = Float64Array.from(pts, (p) => p.x);
+    const py = Float64Array.from(pts, (p) => p.y);
+    const pz = Float64Array.from(pts, (p) => p.z);
+    const tx = new Float64Array(n);
+    const tz = new Float64Array(n);
+    let length = 0;
+    for (let k = 0; k < n; k++) {
+      const a = Math.max(0, k - 1);
+      const b = Math.min(n - 1, k + 1);
+      const l = Math.hypot(px[b] - px[a], pz[b] - pz[a]) || 1;
+      tx[k] = (px[b] - px[a]) / l;
+      tz[k] = (pz[b] - pz[a]) / l;
+      if (k) length += Math.hypot(px[k] - px[k - 1], py[k] - py[k - 1], pz[k] - pz[k - 1]);
+    }
+    const apart = (k: number) =>
+      Math.abs(this.project(px[k], py[k], pz[k]).d) > 2 * this.wallOffset + 2;
+    let a = 0;
+    while (a < n - 1 && !apart(a)) a++;
+    let b = 0;
+    while (b < n - 1 && !apart(n - 1 - b)) b++;
+    return { n, px, py, pz, tx, tz, length, from: first.s, to: last.s, mouth: [a, b] };
+  }
+
+  /** Is this segment index (a projection's, or a kart's hint) on the detour? */
+  onDetour(index: number): boolean {
+    return index >= this.n;
+  }
+
+  /** Lap distance of detour sample `k`: the detour covers the same stretch of the lap. */
+  private detourS(k: number): number {
+    const d = this.detour!;
+    return d.from + ((d.to - d.from) * k) / (d.n - 1);
+  }
+
+  /** May a kart at this segment index change between the lap and the detour? */
+  private atMouth(index: number): boolean {
+    const d = this.detour;
+    if (!d) return false;
+    if (index >= this.n) {
+      const k = index - this.n;
+      return k <= d.mouth[0] + 2 || k >= d.n - d.mouth[1] - 3;
+    }
+    const s = this.sAt(index);
+    // The lap is the shorter way: as many metres of it (and some) as the mouth is long.
+    return (
+      (s > d.from - 12 && s < d.from + d.mouth[0] + 8) ||
+      (s > d.to - d.mouth[1] - 8 && s < d.to + 12)
+    );
   }
 
   /** Distance along the lap of sample i. */
@@ -148,20 +253,24 @@ export class Track {
   }
 
   private buildGrid(): void {
-    const pad = this.wallOffset + 4;
     for (let i = 0; i < this.n; i++) {
       const j = (i + 1) % this.n;
-      const x0 = Math.min(this.px[i], this.px[j]) - pad;
-      const x1 = Math.max(this.px[i], this.px[j]) + pad;
-      const z0 = Math.min(this.pz[i], this.pz[j]) - pad;
-      const z1 = Math.max(this.pz[i], this.pz[j]) + pad;
-      for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
-        for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
-          const k = `${cx},${cz}`;
-          let list = this.grid.get(k);
-          if (!list) this.grid.set(k, (list = []));
-          list.push(i);
-        }
+      this.addToGrid(i, this.px[i], this.pz[i], this.px[j], this.pz[j]);
+    }
+  }
+
+  private addToGrid(i: number, xa: number, za: number, xb: number, zb: number): void {
+    const pad = this.wallOffset + 4;
+    const x0 = Math.min(xa, xb) - pad;
+    const x1 = Math.max(xa, xb) + pad;
+    const z0 = Math.min(za, zb) - pad;
+    const z1 = Math.max(za, zb) + pad;
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
+      for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        const k = `${cx},${cz}`;
+        let list = this.grid.get(k);
+        if (!list) this.grid.set(k, (list = []));
+        list.push(i);
       }
     }
   }
@@ -175,55 +284,62 @@ export class Track {
     let best = -1;
     let bestScore = Infinity;
     let bestF = 0;
-    const consider = (i: number) => {
-      const j = (i + 1) % this.n;
-      const ax = this.px[i];
-      const az = this.pz[i];
-      const ex = this.px[j] - ax;
-      const ez = this.pz[j] - az;
+    const consider = (index: number) => {
+      const lane = index < this.n ? this : this.detour!;
+      const i = lane === this ? index : index - this.n;
+      const j = lane === this ? (i + 1) % this.n : i + 1;
+      const ax = lane.px[i];
+      const az = lane.pz[i];
+      const ex = lane.px[j] - ax;
+      const ez = lane.pz[j] - az;
       const l2 = ex * ex + ez * ez || 1;
       let f = ((x - ax) * ex + (z - az) * ez) / l2;
       f = f < 0 ? 0 : f > 1 ? 1 : f;
       const qx = ax + ex * f - x;
       const qz = az + ez * f - z;
-      const dy = this.py[i] + (this.py[j] - this.py[i]) * f - y;
+      const dy = lane.py[i] + (lane.py[j] - lane.py[i]) * f - y;
       // Height differences only matter where levels overlap (bridges); small ones are hills.
       const dyPen = Math.abs(dy) > 2.5 ? (Math.abs(dy) - 2.5) * 3 : 0;
       const score = qx * qx + qz * qz + dyPen * dyPen;
       if (score < bestScore) {
         bestScore = score;
-        best = i;
+        best = index;
         bestF = f;
       }
     };
 
-    if (hint >= 0) {
+    if (hint >= this.n) {
+      const last = this.n + this.detour!.n - 2;
+      const from = Math.max(this.n, hint - LOCAL_WINDOW);
+      for (let i = from; i <= Math.min(last, hint + LOCAL_WINDOW); i++) consider(i);
+    } else if (hint >= 0) {
       for (let k = -LOCAL_WINDOW; k <= LOCAL_WINDOW; k++) consider((hint + k + this.n) % this.n);
     }
     const limit = (this.wallOffset + 3) ** 2;
-    if (best < 0 || bestScore > limit) {
+    if (best < 0 || bestScore > limit || (hint >= 0 && this.atMouth(hint))) {
       const cell = this.grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
       if (cell) for (const i of cell) consider(i);
       else for (let i = 0; i < this.n; i++) consider(i);
     }
 
-    const i = best;
-    const j = (i + 1) % this.n;
+    const lane = best < this.n ? this : this.detour!;
+    const i = lane === this ? best : best - this.n;
+    const j = lane === this ? (i + 1) % this.n : i + 1;
     const f = bestF;
-    const cx = this.px[i] + (this.px[j] - this.px[i]) * f;
-    const cz = this.pz[i] + (this.pz[j] - this.pz[i]) * f;
-    const tx = this.tx[i] + (this.tx[j] - this.tx[i]) * f;
-    const tz = this.tz[i] + (this.tz[j] - this.tz[i]) * f;
+    const cx = lane.px[i] + (lane.px[j] - lane.px[i]) * f;
+    const cz = lane.pz[i] + (lane.pz[j] - lane.pz[i]) * f;
+    const tx = lane.tx[i] + (lane.tx[j] - lane.tx[i]) * f;
+    const tz = lane.tz[i] + (lane.tz[j] - lane.tz[i]) * f;
     const tl = Math.hypot(tx, tz) || 1;
     const ux = tx / tl;
     const uz = tz / tl;
     // The driver's left (facing along the tangent, +y up) is (tz, -tx).
     const d = (x - cx) * uz + (z - cz) * -ux;
     return {
-      index: i,
-      s: this.wrapS(this.sAt(i) + f * (this.length / this.n)),
+      index: best,
+      s: this.wrapS(lane === this ? this.sAt(i) + f * (this.length / this.n) : this.detourS(i + f)),
       d,
-      centerY: this.py[i] + (this.py[j] - this.py[i]) * f,
+      centerY: lane.py[i] + (lane.py[j] - lane.py[i]) * f,
       tx: ux,
       tz: uz,
       halfWidth: this.halfWidth,
@@ -233,6 +349,7 @@ export class Track {
   /** Ground height including ramps. */
   groundHeight(p: Projection): number {
     let y = p.centerY;
+    if (this.onDetour(p.index)) return y;
     for (const r of this.def.ramps) {
       const s0 = r.at * this.length;
       const into = this.deltaS(p.s, s0);
@@ -249,6 +366,7 @@ export class Track {
 
   /** Is this point on a boost pad? */
   onBoostPad(p: Projection): boolean {
+    if (this.onDetour(p.index)) return false;
     for (const b of this.def.boostPads) {
       const into = this.deltaS(p.s, b.at * this.length);
       if (
@@ -262,24 +380,28 @@ export class Track {
     return false;
   }
 
-  /** World position at lap distance `s` with lateral offset `d` (+ = left). */
-  pointAt(s: number, d = 0): Placed {
+  /** The projection of the point at lap distance `s` (on the lap itself, not the detour). */
+  projectionAt(s: number, d = 0): Projection {
+    const p = this.pointAt(s, d);
+    return this.project(p.x, p.y, p.z, this.index(s));
+  }
+
+  /**
+   * World position at lap distance `s` with lateral offset `d` (+ = left); on the detour if
+   * `detour` is set and it covers that part of the lap.
+   */
+  pointAt(s: number, d = 0, detour = false): Placed {
     const sw = this.wrapS(s);
+    const way = this.detour;
+    if (detour && way && sw >= way.from && sw < way.to) {
+      const k = ((sw - way.from) / (way.to - way.from)) * (way.n - 1);
+      const i = Math.min(way.n - 2, Math.floor(k));
+      return placeOn(way, i, i + 1, k - i, d);
+    }
     const fi = sw / (this.length / this.n);
     const i = Math.floor(fi) % this.n;
     const j = (i + 1) % this.n;
-    const f = fi - Math.floor(fi);
-    const tx0 = this.tx[i] + (this.tx[j] - this.tx[i]) * f;
-    const tz0 = this.tz[i] + (this.tz[j] - this.tz[i]) * f;
-    const tl = Math.hypot(tx0, tz0) || 1;
-    const tx = tx0 / tl;
-    const tz = tz0 / tl;
-    return {
-      x: this.px[i] + (this.px[j] - this.px[i]) * f + tz * d,
-      y: this.py[i] + (this.py[j] - this.py[i]) * f,
-      z: this.pz[i] + (this.pz[j] - this.pz[i]) * f - tx * d,
-      yaw: Math.atan2(tx, tz),
-    };
+    return placeOn(this, i, j, fi - Math.floor(fi), d);
   }
 
   /** Index (0..CHECKPOINT_COUNT-1) of the checkpoint section containing lap distance s. */
@@ -304,7 +426,7 @@ export class Track {
     for (const row of this.def.itemRows) {
       for (let k = 0; k < row.count; k++) {
         const d = (k - (row.count - 1) / 2) * ((this.halfWidth * 1.4) / Math.max(1, row.count - 1));
-        out.push(this.pointAt(row.at * this.length, d));
+        out.push(this.pointAt(row.at * this.length, d, row.detour));
       }
     }
     return out;
@@ -326,4 +448,25 @@ export class Track {
     const area2 = Math.abs((bx - ax) * (cz - az) - (bz - az) * (cx - ax));
     return area2 < 1e-9 ? Infinity : (ab * bc * ca) / (2 * area2);
   }
+}
+
+/** The point a fraction `f` of the way from sample i to sample j, `d` metres to its left. */
+function placeOn(
+  lane: Pick<Track, 'px' | 'py' | 'pz' | 'tx' | 'tz'>,
+  i: number,
+  j: number,
+  f: number,
+  d: number,
+): Placed {
+  const tx0 = lane.tx[i] + (lane.tx[j] - lane.tx[i]) * f;
+  const tz0 = lane.tz[i] + (lane.tz[j] - lane.tz[i]) * f;
+  const tl = Math.hypot(tx0, tz0) || 1;
+  const tx = tx0 / tl;
+  const tz = tz0 / tl;
+  return {
+    x: lane.px[i] + (lane.px[j] - lane.px[i]) * f + tz * d,
+    y: lane.py[i] + (lane.py[j] - lane.py[i]) * f,
+    z: lane.pz[i] + (lane.pz[j] - lane.pz[i]) * f - tx * d,
+    yaw: Math.atan2(tx, tz),
+  };
 }

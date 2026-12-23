@@ -1,4 +1,4 @@
-import type { Track } from '../tracks/track';
+import type { Conditions, Track } from '../tracks/track';
 import type { KartState } from './kart-physics';
 
 export type ItemKind = 'turbo' | 'oil' | 'puck';
@@ -112,6 +112,8 @@ export class ItemSystem {
   pucks: Puck[] = [];
   readonly held = new Map<string, Holding | null>();
   private nextId: number;
+  /** What the sea is doing to the road: pucks ride on the pontoon like everybody else. */
+  sea: Conditions | null = null;
 
   constructor(
     private readonly track: Track,
@@ -238,10 +240,11 @@ export class ItemSystem {
         p.d += Math.max(-step * 0.5, Math.min(step * 0.5, wantD - p.d));
         const lim = this.track.halfWidth;
         p.d = Math.max(-lim, Math.min(lim, p.d));
-        const pt = this.track.pointAt(p.s, p.d);
+        const pt = this.track.pointAt(p.s, p.d, !!target && this.track.onDetour(target.kart.hint));
         p.x = pt.x;
         p.z = pt.z;
-        p.y = pt.y + 0.5;
+        const lift = this.sea?.lift(this.track.projectionAt(p.s)) ?? 0;
+        p.y = pt.y + lift + 0.5;
       }
       // Anyone in its way gets hit (not the thrower).
       for (const r of racers) {

@@ -8,6 +8,7 @@ export const TRACK_IDS = [
   'kielce-real',
   'neukoelln-real',
   'pigeons',
+  'baltic',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -37,6 +38,16 @@ export interface PadDef {
 export interface ItemRowDef {
   at: number;
   count: number;
+  /** On the detour instead of the lap itself (`at` is still a fraction of the lap). */
+  detour?: boolean;
+}
+
+/**
+ * A second way round part of the lap: it leaves the lap at its first point and joins it again
+ * at its last one (both must lie on the lap, at the lap's height). As wide as the lap.
+ */
+export interface DetourDef {
+  points: [number, number, number][];
 }
 
 export interface TrackTheme {
@@ -85,14 +96,17 @@ export interface TrackDef {
   boostPads: PadDef[];
   itemRows: ItemRowDef[];
   theme: TrackTheme;
+  detour?: DetourDef;
   /** Lap ranges (fractions, from < to) drawn as cobblestones. Visual only: drives like road. */
   paved?: [number, number][];
   /** Laps in a race (default 3): one is enough for a very long lap. */
   laps?: number;
   /** Who made the map data the track is built from (names, the same in every language). */
   credits?: string;
-  /** Seed for scenery placement. */
   /** Sounds that belong to the place, heard throughout the race. */
-  ambience?: 'pigeons';
+  ambience?: 'pigeons' | 'sea';
+  /** The sea takes part in the race: the weather worsens lap by lap, and it floods the shore. */
+  sea?: boolean;
+  /** Seed for scenery placement. */
   seed: number;
 }

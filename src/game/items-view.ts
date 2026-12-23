@@ -62,7 +62,8 @@ export class ItemsView {
     scene.add(this.group);
   }
 
-  update(now: number, time: number): void {
+  /** `lift`: how far the road at (x, y, z) has risen since something was left there. */
+  update(now: number, time: number, lift?: (x: number, y: number, z: number) => number): void {
     this.items.boxes.forEach((b, i) => {
       const g = this.boxes[i];
       const active = b.respawnAt <= now;
@@ -85,7 +86,7 @@ export class ItemsView {
         return m;
       },
       this.group,
-      (m, o) => m.position.set(o.x, o.y + 0.05, o.z),
+      (m, o) => m.position.set(o.x, o.y + 0.05 + (lift?.(o.x, o.y, o.z) ?? 0), o.z),
     );
     sync(
       this.puckMeshes,

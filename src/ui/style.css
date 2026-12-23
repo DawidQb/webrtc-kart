@@ -488,9 +488,16 @@ table.results tr.me td {
   gap: 0.75rem;
   width: 100%;
 }
+/* An odd card at the end fills its row. */
+.track-cards .track-card:last-child:nth-child(odd) {
+  grid-column: span 2;
+}
 @media (min-width: 760px) {
   .track-cards {
-    grid-template-columns: repeat(4, minmax(8rem, 12rem));
+    grid-template-columns: repeat(3, minmax(8rem, 17rem));
+  }
+  .track-cards .track-card:last-child:nth-child(odd) {
+    grid-column: auto;
   }
 }
 .track-card {
@@ -626,6 +633,32 @@ table.results tr.me td {
   margin: -0.2rem 0 0;
   font-size: 0.7rem;
   opacity: 0.65;
+}
+.track-card.baltic {
+  /* The pier at Sopot: sky, storm cloud on the right, the sea, white railings, the beach. */
+  background:
+    linear-gradient(180deg, transparent 0 20%, #b5452c 20% 30%, #f7f5ef 30% 62%, transparent 62%)
+      12% 0 / 7% 100% no-repeat,
+    repeating-linear-gradient(90deg, #ffffff 0 2px, transparent 2px 9px) 0 52% / 100% 12% no-repeat,
+    linear-gradient(
+      180deg,
+      transparent 0 47%,
+      #ffffff 47% 49%,
+      transparent 49% 56%,
+      #a9835e 56% 62%,
+      transparent 62%
+    ),
+    radial-gradient(ellipse 34% 26% at 88% 12%, #55626c 0 60%, transparent 100%),
+    radial-gradient(ellipse 26% 20% at 66% 8%, #7c8a93 0 50%, transparent 100%),
+    linear-gradient(
+      180deg,
+      #7fbce8 0,
+      #d6ecf8 42%,
+      #1f6f9f 42%,
+      #5fb7bd 72%,
+      #ffffff 73%,
+      #ecd9ac 76%
+    );
 }
 .track-card.active {
   border-color: #ff5533;

@@ -51,6 +51,13 @@ export class Minimap {
         else p.lineTo(x, y);
       }
       p.closePath();
+      const way = track.detour;
+      if (way)
+        for (let k = 0; k < way.n; k += 4) {
+          const [x, y] = this.map(way.px[k], way.pz[k]);
+          if (k === 0) p.moveTo(x, y);
+          else p.lineTo(x, y);
+        }
       this.outline = p;
       // Bridges: the raised parts, redrawn on top so the minimap shows which road goes over.
       const bridge = new Path2D();

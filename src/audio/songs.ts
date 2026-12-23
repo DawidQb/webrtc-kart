@@ -12,7 +12,9 @@ export function trackSong(id: TrackId): SongId {
 
 /** How the lead sounds: a plain square, or a bright, nasal fiddle with vibrato. */
 export type LeadVoice = 'square' | 'fiddle';
-export type Instrument = 'bass' | 'lead' | 'arp' | 'kick' | 'snare' | 'hat';
+/** `acid`: a squelching techno bass line; `dum` and `tek`: a goblet drum's low and high strokes. */
+export type Instrument =
+  'bass' | 'lead' | 'arp' | 'acid' | 'kick' | 'snare' | 'hat' | 'dum' | 'tek';
 
 export interface NoteEvent {
   inst: Instrument;
@@ -57,7 +59,11 @@ interface SongSpec {
   chords: Chord[];
   /** Bass rhythm for one bar: 'r' root, 'f' fifth, 'o' octave, '-' hold, '.' rest. */
   bass: string;
-  drums: { kick: string; snare: string; hat: string; fill: string };
+  /** How loud the bass is (default 0.9). */
+  bassVel?: number;
+  drums: { kick: string; snare: string; hat: string; fill: string; dum?: string; tek?: string };
+  /** The fill closes every this many bars (default 8). */
+  fillEvery?: number;
   arp: boolean;
   leadOctave: number;
   /** Lead notes per bar (density), for a generated lead. */
@@ -66,6 +72,8 @@ interface SongSpec {
   melody?: string[];
   /** Chord stabs (all three chord tones) on the steps marked 'x', e.g. the off-beats. */
   comp?: string;
+  /** A written acid line, one bar per chord, like `melody`. */
+  acid?: string[];
   leadVoice?: LeadVoice;
 }
 
@@ -150,6 +158,8 @@ function build(spec: SongSpec): Song {
   const bars = spec.chords.length;
   if (spec.melody && spec.melody.length !== bars)
     throw new Error(`${spec.id}: ${spec.melody.length} melody bars for ${bars} chords`);
+  if (spec.acid && spec.acid.length !== bars)
+    throw new Error(`${spec.id}: ${spec.acid.length} acid bars for ${bars} chords`);
   const steps = bars * STEPS_PER_BAR;
   const events: NoteEvent[][] = Array.from({ length: steps }, () => []);
   const push = (step: number, e: NoteEvent) => events[step % steps].push(e);
@@ -167,7 +177,8 @@ function build(spec: SongSpec): Song {
     const chord = spec.chords[bar];
     const tones = chordTones(chord);
     const base = bar * STEPS_PER_BAR;
-    const lastOfSection = bar % 8 === 7;
+    const every = spec.fillEvery ?? 8;
+    const lastOfSection = bar % every === every - 1;
 
     // Bass.
     for (let s = 0; s < 16; s++) {
@@ -177,7 +188,7 @@ function build(spec: SongSpec): Song {
       const m = c === 'r' ? tones[0] - 12 : c === 'f' ? tones[2] - 12 : tones[0];
       let len = 1;
       while (s + len < 16 && spec.bass[s + len] === '-') len++;
-      push(base + s, { inst: 'bass', midi: m, len: Math.max(1, len), vel: 0.9 });
+      push(base + s, { inst: 'bass', midi: m, len: Math.max(1, len), vel: spec.bassVel ?? 0.9 });
     }
 
     // Arpeggio: chord tones up and down in 16ths, an octave above middle.
@@ -200,6 +211,19 @@ function build(spec: SongSpec): Song {
         for (const tone of tones) {
           push(base + s, { inst: 'arp', midi: tone + 12, len: 2, vel: s % 4 === 2 ? 0.9 : 0.6 });
         }
+      }
+    }
+
+    if (spec.acid) {
+      for (const n of parseBar(spec.acid[bar])) {
+        if (n.midi === null) continue;
+        // Accents off the beat, where the kick leaves room.
+        push(base + n.at, {
+          inst: 'acid',
+          midi: n.midi,
+          len: n.len,
+          vel: n.at % 4 === 3 ? 1 : n.at % 4 === 0 ? 0.6 : 0.75,
+        });
       }
     }
 
@@ -234,8 +258,8 @@ function build(spec: SongSpec): Song {
 
     // Drums (with a fill closing every 8 bars).
     const pattern = lastOfSection ? { ...spec.drums, snare: spec.drums.fill } : spec.drums;
-    for (const inst of ['kick', 'snare', 'hat'] as const) {
-      const p = pattern[inst];
+    for (const inst of ['kick', 'snare', 'hat', 'dum', 'tek'] as const) {
+      const p = pattern[inst] ?? '';
       for (let s = 0; s < 16; s++) {
         if (p[s] === 'x') push(base + s, { inst, midi: 0, len: 1, vel: 1 });
         else if (p[s] === 'o') push(base + s, { inst, midi: 0, len: 1, vel: 0.55 });
@@ -245,7 +269,116 @@ function build(spec: SongSpec): Song {
   return { id: spec.id, bpm: spec.bpm, steps, events, leadVoice: spec.leadVoice ?? 'square' };
 }
 
+/** Songs of the same tempo played one after another as one. */
+function medley(parts: Song[]): Song {
+  return {
+    ...parts[0],
+    steps: parts.reduce((n, p) => n + p.steps, 0),
+    events: parts.flatMap((p) => p.events),
+  };
+}
+
 const C = (n: keyof typeof N, q: 'maj' | 'min' = 'maj'): Chord => [N[n], q];
+
+/**
+ * Neukölln, 130 bpm: four bars of techno, four bars of Arabic rhythm, and so on in turn (32 bars,
+ * 59 s), all in E hijaz (E F G♯ A B C D), until the last part plays both at once.
+ */
+function neukoelln(): Song {
+  const part = (p: Pick<SongSpec, 'chords' | 'bass' | 'drums'> & Partial<SongSpec>): Song =>
+    build({
+      id: 'neukoelln',
+      bpm: 130,
+      seed: 1360,
+      key: 4,
+      scale: [0, 1, 4, 5, 7, 8, 10],
+      arp: false,
+      leadOctave: 5,
+      leadDensity: 0,
+      melody: p.chords.map(() => 'r:16'),
+      fillEvery: 4,
+      leadVoice: 'fiddle',
+      ...p,
+    });
+  const home = [C('E'), C('E'), C('F'), C('E')];
+  const club = {
+    kick: 'x...x...x...x...',
+    snare: '....x.......x...',
+    hat: 'o.xoo.xoo.xoo.xo',
+    fill: '....x..x....x.xx',
+  };
+  // The goblet drum's two best known rhythms, with light strokes in between, and a tambourine.
+  const quiet = { kick: '', snare: '', hat: 'o.o.x.o.o.o.x.o.', fill: '............o.ox' };
+  const maqsum = { ...quiet, dum: 'x.......x.......', tek: '..x.o.x...o.x.oo' };
+  const saidi = { ...quiet, dum: 'x.....x.x.......', tek: '..x.o.....o.x.oo' };
+  const offbeat = '..r...r...r...r.';
+  const drone = { bass: 'r-----r-r---..f-', bassVel: 0.5 };
+  const acid = [
+    'E2:1 E2:1 E3:1 E2:1 F2:1 E2:1 G#2:1 E2:1 r:1 E2:1 D3:1 E2:1 F3:1 E3:1 D3:1 B2:1',
+    'E2:1 E2:1 E3:1 E2:1 F2:1 E2:1 G#2:1 A2:1 r:1 G#2:1 F2:1 E2:1 D3:1 E3:1 F3:1 E3:1',
+    'F2:1 F2:1 F3:1 F2:1 G#2:1 F2:1 A2:1 F2:1 r:1 F2:1 C3:1 F2:1 G#3:1 F3:1 E3:1 C3:1',
+    'E2:1 E2:1 E3:1 E2:1 G#2:1 E2:1 B2:1 E2:1 r:1 D3:1 C3:1 B2:1 A2:1 G#2:1 F2:1 E2:1',
+  ];
+  const high = [
+    'E3:1 E2:1 G#3:1 E2:1 F3:1 E2:1 E3:1 B2:1 r:1 E2:1 A3:1 G#3:1 F3:1 E3:1 F3:1 D3:1',
+    'E3:1 E2:1 B3:1 E2:1 A3:1 E2:1 G#3:1 F3:1 r:1 E2:1 G#3:1 E2:1 F3:1 E3:1 D3:1 B2:1',
+    'F3:1 F2:1 C4:1 F2:1 B3:1 F2:1 A3:1 G#3:1 r:1 F2:1 A3:1 F2:1 G#3:1 F3:1 E3:1 C3:1',
+    'E3:1 E2:1 B3:1 E2:1 G#3:1 E2:1 F3:1 E3:1 r:1 D3:1 E3:1 F3:1 G#3:1 A3:1 B3:1 D4:1',
+  ];
+  return medley([
+    part({ chords: home, bass: offbeat, drums: club, acid }),
+    part({
+      chords: home,
+      ...drone,
+      drums: maqsum,
+      melody: [
+        'E5:3 F5:1 G#5:2 F5:2 E5:4 r:2 B4:2',
+        'E5:2 F5:2 G#5:2 A5:2 G#5:1 A5:1 G#5:1 F5:1 E5:4',
+        'F5:3 G#5:1 A5:2 G#5:2 F5:4 r:2 C5:2',
+        'E5:2 D5:2 C5:2 B4:2 E5:6 r:2',
+      ],
+    }),
+    part({ chords: home, bass: offbeat, drums: club, acid: high }),
+    part({
+      chords: [C('D', 'min'), C('A', 'min'), C('F'), C('E')],
+      ...drone,
+      drums: saidi,
+      melody: [
+        'D5:3 E5:1 F5:2 E5:2 D5:4 r:2 A4:2',
+        'C5:2 D5:2 E5:2 C5:2 A4:6 r:2',
+        'F5:2 E5:2 F5:2 G#5:2 A5:1 B5:1 A5:1 G#5:1 F5:4',
+        'E5:3 F5:1 E5:2 D5:2 B4:4 r:4',
+      ],
+    }),
+    // The club again, with stabs on the chords.
+    part({ chords: home, bass: offbeat, drums: club, acid, comp: '...x..x....x..x.' }),
+    part({
+      chords: [C('A', 'min'), C('D', 'min'), C('F'), C('E')],
+      ...drone,
+      drums: maqsum,
+      melody: [
+        'A5:3 A5:3 B5:2 C6:3 B5:3 A5:2',
+        'D6:3 C6:3 A5:2 F5:4 r:4',
+        'C6:3 C6:3 A5:2 F5:3 G#5:3 A5:2',
+        'B5:4 G#5:2 A5:1 G#5:1 E5:4 r:4',
+      ],
+    }),
+    // The goblet drum slips in under the kick…
+    part({ chords: home, bass: offbeat, drums: { ...club, tek: maqsum.tek }, acid: high }),
+    // …and both play together to the end.
+    part({
+      chords: [C('A', 'min'), C('D', 'min'), C('F'), C('E')],
+      bass: offbeat,
+      drums: { ...club, dum: saidi.dum, tek: saidi.tek },
+      melody: [
+        'A5:3 A5:3 B5:2 C6:3 D6:3 E6:2',
+        'F6:3 E6:3 D6:2 A5:4 r:4',
+        'C6:2 B5:2 A5:2 G#5:2 A5:2 G#5:2 F5:4',
+        'G#5:2 A5:2 B5:4 E5:4 r:4',
+      ],
+    }),
+  ]);
+}
 
 export const SONGS: Record<SongId, Song> = {
   // Laid-back menu groove: 96 bpm, 16 bars (40 s).
@@ -483,66 +616,5 @@ export const SONGS: Record<SongId, Song> = {
     leadOctave: 5,
     leadDensity: 0,
   }),
-  // Neukölln: a Berlin club beat at 128 bpm (24 bars, 45 s) under a tune in E hijaz (E F G♯ A
-  // B C D), the scale heard from the shops along Sonnenallee.
-  neukoelln: build({
-    id: 'neukoelln',
-    bpm: 128,
-    seed: 1360,
-    key: 4,
-    scale: [0, 1, 4, 5, 7, 8, 10],
-    chords: [
-      ...[C('E'), C('E'), C('F'), C('E'), C('D', 'min'), C('A', 'min'), C('F'), C('E')],
-      ...[
-        C('A', 'min'),
-        C('D', 'min'),
-        C('F'),
-        C('E'),
-        C('A', 'min'),
-        C('D', 'min'),
-        C('F'),
-        C('E'),
-      ],
-      ...[C('E'), C('E'), C('F'), C('E'), C('D', 'min'), C('A', 'min'), C('F'), C('E')],
-    ],
-    melody: [
-      // Verse: a turning figure round the scale's wide step, F–G♯.
-      'E5:3 F5:1 G#5:2 F5:2 E5:4 r:2 B4:2',
-      'E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:2 E5:4',
-      'F5:3 G#5:1 A5:2 G#5:2 F5:4 r:2 C5:2',
-      'E5:2 D5:2 C5:2 B4:2 E5:6 r:2',
-      'D5:3 E5:1 F5:2 E5:2 D5:4 r:2 A4:2',
-      'C5:2 D5:2 E5:2 C5:2 A4:6 r:2',
-      'F5:2 E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:4',
-      'E5:3 F5:1 E5:2 D5:2 B4:4 r:4',
-      // Chorus.
-      'A5:3 A5:3 B5:2 C6:3 B5:3 A5:2',
-      'D6:3 C6:3 A5:2 F5:4 r:4',
-      'C6:3 C6:3 A5:2 F5:3 G#5:3 A5:2',
-      'B5:4 G#5:4 E5:4 r:4',
-      'A5:3 A5:3 B5:2 C6:3 D6:3 E6:2',
-      'F6:3 E6:3 D6:2 A5:4 r:4',
-      'C6:2 B5:2 A5:2 G#5:2 A5:2 G#5:2 F5:4',
-      'G#5:2 A5:2 B5:4 E6:4 r:4',
-      // Verse again, ending at home.
-      'E5:3 F5:1 G#5:2 F5:2 E5:4 r:2 B4:2',
-      'E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:2 E5:4',
-      'F5:3 G#5:1 A5:2 G#5:2 F5:4 r:2 C5:2',
-      'E5:2 D5:2 C5:2 B4:2 E5:6 r:2',
-      'D5:3 E5:1 F5:2 E5:2 D5:4 r:2 A4:2',
-      'C5:2 D5:2 E5:2 C5:2 A4:6 r:2',
-      'A5:2 G#5:2 F5:2 E5:2 F5:2 E5:2 D5:2 C5:2',
-      'B4:2 C5:2 D5:2 F5:2 E5:4 r:4',
-    ],
-    bass: '..r...r...r..fo.',
-    drums: {
-      kick: 'x...x...x...x...',
-      snare: '....x.......x...',
-      hat: '..o...o...o...ox',
-      fill: '....x..x....x.xx',
-    },
-    arp: true,
-    leadOctave: 5,
-    leadDensity: 0,
-  }),
+  neukoelln: neukoelln(),
 };

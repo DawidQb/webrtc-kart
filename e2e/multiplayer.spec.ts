@@ -37,7 +37,7 @@ test('two tabs connect over WebRTC and exchange a test message', async ({ contex
 });
 
 test('lobby: host picks settings, guest gets ready, both start the race', async ({ context }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   const { host, guest, errors } = await connect(context);
   await expect(host.locator('.lobby-player')).toHaveCount(2);
   await expect(guest.locator('.lobby-player.me .name')).toContainText('(ty)');
@@ -49,8 +49,9 @@ test('lobby: host picks settings, guest gets ready, both start the race', async 
   await expect(host.locator('.lobby-player .ready.yes')).toHaveText('Gotowy');
   await host.getByRole('button', { name: 'Start!' }).click();
 
+  // Building the race can block a tab for over 30 s on a slow CI machine (software WebGL).
   for (const p of [host, guest]) {
-    await expect(p.locator('.hud')).toBeVisible({ timeout: 30_000 });
+    await expect(p.locator('.hud')).toBeVisible({ timeout: 90_000 });
   }
   expect(errors).toEqual([]);
 });
@@ -154,11 +155,11 @@ test('rematch with a track change, several times in a row', async ({ context }) 
 test('closing the guest tab mid-race: the host races on and sees the banner', async ({
   context,
 }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(260_000);
   const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
   await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
   await host.getByRole('button', { name: 'Start!' }).click();
-  await expect(host.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await expect(host.locator('.hud')).toBeVisible({ timeout: 90_000 });
   await host.waitForTimeout(5000);
   await guest.close();
   await expect(host.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {
@@ -173,11 +174,11 @@ test('closing the guest tab mid-race: the host races on and sees the banner', as
 test('closing the host tab mid-race: the guest takes over the bots and finishes', async ({
   context,
 }) => {
-  test.setTimeout(200_000);
+  test.setTimeout(260_000);
   const { host, guest, errors } = await racingPair(context, '&laps=1&simspeed=2');
   await guest.getByRole('button', { name: 'Jestem gotowy!' }).click({ timeout: 60_000 });
   await host.getByRole('button', { name: 'Start!' }).click();
-  await expect(guest.locator('.hud')).toBeVisible({ timeout: 30_000 });
+  await expect(guest.locator('.hud')).toBeVisible({ timeout: 90_000 });
   await guest.waitForTimeout(5000);
   await host.close();
   await expect(guest.locator('.net-banner')).toHaveText('Znajomy się rozłączył.', {

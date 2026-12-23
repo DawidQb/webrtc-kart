@@ -16,6 +16,30 @@ test('menu → race setup → race → pause → quit back to the menu', async (
   expect(errors).toEqual([]);
 });
 
+test('a loading screen covers the page from Start until the race is drawn', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Wyścig z AI' }).click();
+  await page.getByRole('button', { name: 'Neonowe Miasto' }).click();
+  // The page is blocked while the race is built, so let it take its own notes.
+  await page.evaluate(() => {
+    const seen: string[] = ((window as unknown as { __seen: string[] }).__seen = []);
+    new MutationObserver(() => {
+      const loading = document.querySelector('.loading-screen');
+      const hud = !!document.querySelector('.hud');
+      const now = `${loading?.textContent ?? '-'} ${hud ? 'race' : 'no race'}`;
+      if (seen.at(-1) !== now) seen.push(now);
+    }).observe(document.getElementById('app')!, { childList: true });
+  });
+  await page.getByRole('button', { name: 'Start!' }).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen)).toEqual([
+    'Neonowe MiastoŁadowanie… no race',
+    'Neonowe MiastoŁadowanie… race',
+    '- race',
+  ]);
+});
+
 test('profile and language survive a reload', async ({ page }) => {
   await page.goto('./');
   await page.fill('.name-input', 'Zosia');

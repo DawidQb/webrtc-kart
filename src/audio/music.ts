@@ -130,6 +130,43 @@ class Playback {
       case 'arp':
         osc('sawtooth', midiHz(e.midi), 0.035 * e.vel, len * 0.8, 1800);
         break;
+      case 'acid': {
+        // A sawtooth through a resonant filter that snaps shut: the squelch.
+        const o = c.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(midiHz(e.midi), t);
+        const f = c.createBiquadFilter();
+        f.type = 'lowpass';
+        f.Q.value = 12;
+        f.frequency.setValueAtTime(500 + 2200 * e.vel * e.vel, t);
+        f.frequency.exponentialRampToValueAtTime(260, t + len * 1.1);
+        const g = c.createGain();
+        env(g, 0.17 * e.vel, 0.004, len * 0.95);
+        o.connect(f).connect(g).connect(this.out);
+        o.start(t);
+        o.stop(t + len + 0.02);
+        break;
+      }
+      case 'dum': {
+        // The middle of the goblet drum's skin: a round, low tone that drops a little.
+        const o = c.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(128, t);
+        o.frequency.exponentialRampToValueAtTime(82, t + 0.09);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.4 * e.vel, t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        o.connect(g).connect(this.out);
+        o.start(t);
+        o.stop(t + 0.36);
+        break;
+      }
+      case 'tek':
+        // Its rim: short, high and ringing.
+        noise('bandpass', 3600, 0.3 * e.vel, 0.07);
+        osc('triangle', 620, 0.13 * e.vel, 0.05);
+        break;
       case 'kick': {
         const o = c.createOscillator();
         o.type = 'sine';

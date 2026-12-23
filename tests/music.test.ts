@@ -23,7 +23,11 @@ beforeEach(() => {
 
 const IDS: SongId[] = ['menu', 'coastal', 'neon', 'zywiec', 'kielce', 'neukoelln'];
 /** Nodes started per note, by instrument (see Playback.play). */
-const NODES = { bass: 2, lead: 1, arp: 1, kick: 1, snare: 2, hat: 1 } as const;
+const NODES = {
+  ...{ bass: 2, lead: 1, arp: 1, acid: 1 },
+  ...{ kick: 1, snare: 2, hat: 1, dum: 1, tek: 2 },
+} as const;
+const DRUMS = ['kick', 'snare', 'hat', 'dum', 'tek'];
 
 async function setup() {
   const { ctx, factory } = fakeFactory();
@@ -54,7 +58,7 @@ describe('songs', () => {
       for (const i of ['bass', 'lead', 'kick', 'snare', 'hat']) expect(insts).toContain(i);
       for (const e of s.events.flat()) {
         expect(e.len).toBeGreaterThanOrEqual(1);
-        if (!['kick', 'snare', 'hat'].includes(e.inst)) {
+        if (!DRUMS.includes(e.inst)) {
           expect(e.midi).toBeGreaterThanOrEqual(24);
           expect(e.midi).toBeLessThanOrEqual(96);
         }
@@ -156,20 +160,56 @@ describe('Kielce spring synth-pop', () => {
   });
 });
 
-describe('Neukölln club beat', () => {
+describe('Neukölln: techno and Arabic rhythms in turn', () => {
   const song = SONGS.neukoelln;
-  const of = (inst: string) => song.events.flat().filter((e) => e.inst === inst);
+  const PART = 4 * STEPS_PER_BAR;
+  const parts = Array.from({ length: song.steps / PART }, (_, i) =>
+    song.events.slice(i * PART, (i + 1) * PART),
+  );
+  const count = (part: typeof song.events, inst: string) =>
+    part.flat().filter((e) => e.inst === inst).length;
 
-  it('has a four-on-the-floor kick with the bass between the beats', () => {
-    song.events.forEach((step, i) => {
-      expect(step.filter((e) => e.inst === 'kick').length, `kick at ${i}`).toBe(i % 4 ? 0 : 1);
-      if (i % 4 === 0) expect(step.filter((e) => e.inst === 'bass')).toHaveLength(0);
-    });
+  it('changes every four bars: a club beat, then a goblet drum and a fiddle', () => {
+    expect(parts).toHaveLength(8);
+    for (const i of [0, 2, 4, 6]) {
+      // Four on the floor, the bass between the beats, a busy acid line, no tune.
+      parts[i].forEach((step, k) => {
+        expect(step.filter((e) => e.inst === 'kick')).toHaveLength(k % 4 ? 0 : 1);
+        if (k % 4 === 0) expect(step.some((e) => e.inst === 'bass')).toBe(false);
+      });
+      expect(count(parts[i], 'acid')).toBeGreaterThan(48);
+      expect(count(parts[i], 'lead')).toBe(0);
+    }
+    for (const i of [1, 3, 5]) {
+      expect(count(parts[i], 'kick')).toBe(0);
+      expect(count(parts[i], 'acid')).toBe(0);
+      expect(count(parts[i], 'lead')).toBeGreaterThan(15);
+      expect(count(parts[i], 'dum')).toBeGreaterThanOrEqual(8);
+      expect(count(parts[i], 'tek')).toBeGreaterThan(20);
+    }
   });
 
-  it('is in E hijaz: the lead steps from F to G♯, never G or F♯', () => {
-    const pcs = new Set(of('lead').map((e) => e.midi % 12));
-    expect([...pcs].sort((a, b) => a - b)).toEqual([0, 2, 4, 5, 8, 9, 11]);
+  it('plays the two together at the end', () => {
+    for (const inst of ['kick', 'dum', 'tek', 'lead'])
+      expect(count(parts[7], inst), inst).toBeGreaterThan(0);
+  });
+
+  it('beats maqsum (dum tek · tek dum · tek ·) and saidi (dum tek · dum dum · tek ·)', () => {
+    const strokes = (part: typeof song.events) =>
+      [0, 2, 4, 6, 8, 10, 12, 14].map((k) => {
+        const loud = part[k].filter((e) => e.vel === 1).map((e) => e.inst);
+        return loud.includes('dum') ? 'D' : loud.includes('tek') ? 'T' : '-';
+      });
+    expect(strokes(parts[1]).join('')).toBe('DT-TD-T-');
+    expect(strokes(parts[3]).join('')).toBe('DT-DD-T-');
+  });
+
+  it('is in E hijaz: tune and acid step from F to G♯, never G or F♯', () => {
+    for (const inst of ['lead', 'acid']) {
+      const notes = song.events.flat().filter((e) => e.inst === inst);
+      const pcs = new Set(notes.map((e) => e.midi % 12));
+      expect([...pcs].sort((a, b) => a - b)).toEqual([0, 2, 4, 5, 8, 9, 11]);
+    }
   });
 });
 
@@ -306,19 +346,22 @@ describe('MusicPlayer', () => {
     }
   });
 
-  it('every note starts from silence and ends at silence (no clicks)', async () => {
-    const { ctx, music } = await setup();
-    music.play('neon');
-    const before = ctx.gains.length;
-    run(ctx, music, 4);
-    const notes = ctx.gains.slice(before + 1); // skip the song's output gain
-    expect(notes.length).toBeGreaterThan(20);
-    for (const g of notes) {
-      expect(g.gain.events[0]).toMatchObject({ kind: 'set', value: 0 });
-      const last = g.gain.events.at(-1)!;
-      expect(last.value).toBeLessThanOrEqual(0.001);
-    }
-  });
+  it.each(['neon', 'neukoelln'] as const)(
+    'every note of %s starts and ends at silence',
+    async (id) => {
+      const { ctx, music } = await setup();
+      music.play(id);
+      const before = ctx.gains.length;
+      run(ctx, music, 12);
+      const notes = ctx.gains.slice(before + 1); // skip the song's output gain
+      expect(notes.length).toBeGreaterThan(20);
+      for (const g of notes) {
+        expect(g.gain.events[0]).toMatchObject({ kind: 'set', value: 0 });
+        const last = g.gain.events.at(-1)!;
+        expect(last.value).toBeLessThanOrEqual(0.001);
+      }
+    },
+  );
 
   it('plays through the Music bus, so the music slider controls it', async () => {
     const { a, ctx, music } = await setup();

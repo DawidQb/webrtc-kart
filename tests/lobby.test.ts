@@ -18,11 +18,11 @@ describe('Lobby', () => {
     const bus = memoryBus();
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const hc = Connection.host(opts);
-    const hostMe = { name: 'H', color: hostColor };
+    const hostMe = { name: 'H', driver: 'dragon' as const, color: hostColor };
     const host = new Lobby(new GameLink(hc, () => hostMe), 'host', hostMe, SETTINGS, () => 0.5);
     await vi.advanceTimersByTimeAsync(700);
     const gc = Connection.join(hc.code, opts);
-    const guestMe = { name: 'G', color: guestColor };
+    const guestMe = { name: 'G', driver: 'witch' as const, color: guestColor };
     // The guest starts with other settings: the host's win.
     const guest = new Lobby(new GameLink(gc, () => guestMe), 'guest', guestMe, {
       ...SETTINGS,
@@ -102,11 +102,11 @@ describe('Lobby rematch', () => {
     const bus = memoryBus();
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const hc = Connection.host(opts);
-    const hostMe = { name: 'H', color: 1 };
+    const hostMe = { name: 'H', driver: 'dragon' as const, color: 1 };
     const host = new Lobby(new GameLink(hc, () => hostMe), 'host', hostMe, SETTINGS);
     await vi.advanceTimersByTimeAsync(700);
     const gc = Connection.join(hc.code, opts);
-    const guestMe = { name: 'G', color: 5 };
+    const guestMe = { name: 'G', driver: 'witch' as const, color: 5 };
     const guest = new Lobby(new GameLink(gc, () => guestMe), 'guest', guestMe, SETTINGS);
     await vi.advanceTimersByTimeAsync(200);
     const starts: string[] = [];
@@ -141,17 +141,17 @@ describe('Lobby rematch', () => {
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const hc = Connection.host(opts);
     const host = new Lobby(
-      new GameLink(hc, () => ({ name: 'H', color: 1 })),
+      new GameLink(hc, () => ({ name: 'H', driver: 'dragon' as const, color: 1 })),
       'host',
-      { name: 'H', color: 1 },
+      { name: 'H', driver: 'dragon' as const, color: 1 },
       SETTINGS,
     );
     await vi.advanceTimersByTimeAsync(700);
     const gc = Connection.join(hc.code, opts);
     const guest = new Lobby(
-      new GameLink(gc, () => ({ name: 'G', color: 5 })),
+      new GameLink(gc, () => ({ name: 'G', driver: 'witch' as const, color: 5 })),
       'guest',
-      { name: 'G', color: 5 },
+      { name: 'G', driver: 'witch' as const, color: 5 },
       SETTINGS,
     );
     await vi.advanceTimersByTimeAsync(200);

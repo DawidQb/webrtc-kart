@@ -22,8 +22,8 @@ function fakeRender(): RenderContext {
   };
 }
 
-const HOST = { name: 'Ala', color: 0 };
-const GUEST = { name: 'Olek', color: 3 };
+const HOST = { name: 'Ala', driver: 'jukac' as const, color: 0 };
+const GUEST = { name: 'Olek', driver: 'goat' as const, color: 3 };
 
 /** Host and guest sessions over the real Connection → GameLink → LinkRaceNet stack. */
 async function onlineRace(opts: {
@@ -52,7 +52,12 @@ async function onlineRace(opts: {
       powerUps: opts.powerUps ?? true,
       laps: opts.laps ?? 3,
       random: mulberry32(seed),
-      racers: onlineLineup(role, role === 'host' ? HOST : GUEST, role === 'host' ? GUEST : HOST),
+      racers: onlineLineup(
+        role,
+        role === 'host' ? HOST : GUEST,
+        role === 'host' ? GUEST : HOST,
+        mulberry32(9),
+      ),
       net: new LinkRaceNet(link, role),
       onQuit: quit,
       readInput: () => {
@@ -305,14 +310,16 @@ describe('online race on a bad connection', () => {
 
 describe('onlineLineup', () => {
   it('is identical on both devices apart from who is "player"', () => {
-    const h = onlineLineup('host', HOST, GUEST);
-    const g = onlineLineup('guest', GUEST, HOST);
+    const h = onlineLineup('host', HOST, GUEST, mulberry32(3));
+    const g = onlineLineup('guest', GUEST, HOST, mulberry32(3));
     const strip = (l: typeof h) =>
-      l.map(({ id, name, color, human }) => ({ id, name, color, human }));
+      l.map(({ id, name, driver, color, human }) => ({ id, name, driver, color, human }));
     expect(strip(g)).toEqual(strip(h));
     expect(h.map((r) => r.control)).toEqual(['player', 'remote', 'ai', 'ai']);
     expect(g.map((r) => r.control)).toEqual(['remote', 'player', 'remote', 'remote']);
-    // Four different colours.
+    // Everyone keeps their driver; four different drivers and colours.
+    expect(h.slice(0, 2).map((r) => r.driver)).toEqual(['jukac', 'goat']);
+    expect(new Set(h.map((r) => r.driver)).size).toBe(4);
     expect(new Set(h.map((r) => r.color)).size).toBe(4);
   });
 });

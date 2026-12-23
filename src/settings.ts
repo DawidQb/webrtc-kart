@@ -1,3 +1,4 @@
+import { DEFAULT_DRIVER, isDriverId, type DriverId } from './game/drivers';
 import { KART_COLORS } from './game/kart-view';
 import { isTrackId, type TrackId } from './tracks/types';
 
@@ -9,7 +10,8 @@ export const SETTINGS_KEY = 'wk.settings';
 /** Everything remembered between visits (besides language and the site key). */
 export interface Settings {
   name: string;
-  /** Index into KART_COLORS. */
+  driver: DriverId;
+  /** The kart's paint: index into KART_COLORS. */
   color: number;
   powerUps: boolean;
   difficulty: Difficulty;
@@ -22,6 +24,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   name: '',
+  driver: DEFAULT_DRIVER,
   color: 0,
   powerUps: true,
   difficulty: 'normal',
@@ -40,6 +43,7 @@ export function sanitize(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
   return {
     name: cleanName(typeof r.name === 'string' ? r.name : d.name),
+    driver: isDriverId(r.driver) ? r.driver : d.driver,
     color:
       Number.isInteger(r.color) &&
       (r.color as number) >= 0 &&

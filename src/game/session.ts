@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { DriverId } from './drivers';
 import { t } from '../i18n';
 import { getTrack } from '../tracks';
 import type { Track } from '../tracks/track';
@@ -69,6 +70,7 @@ export interface RacerSetup {
   id: string;
   name: string;
   color: number;
+  driver?: DriverId;
   /**
    * 'player' = this device's keyboard/gamepad; 'ai' = computer driver; 'remote' = simulated
    * by the other device in an online race (state arrives over the network).
@@ -203,13 +205,13 @@ export class RaceSession {
     this.overlay = h('div', { class: 'overlay session' }, this.hud.el);
     root.appendChild(this.overlay);
     if (opts.timeTrial) {
-      this.ghostView = new KartView(GHOST_COLOR);
+      this.ghostView = new KartView(GHOST_COLOR, this.opts.racers[0]?.driver);
       this.ghostView.setGhost(0.45);
       this.ghostView.addTo(rc.scene);
       this.ghostView.setVisible(false);
     }
     for (const setup of opts.racers) {
-      const view = new KartView(setup.color);
+      const view = new KartView(setup.color, setup.driver);
       view.addTo(rc.scene);
       this.racers.push({
         setup,

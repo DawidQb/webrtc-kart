@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { PlayerInfo } from '../src/net/link';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Connection } from '../src/net/connection';
 import { reloadLang, setLang } from '../src/i18n';
@@ -15,7 +16,10 @@ describe('Multiplayer page', () => {
   let bus: ReturnType<typeof memoryBus>;
   const menus: Menu[] = [];
   const starts = new Map<Menu, ReturnType<typeof vi.fn>>();
-  const make = (local = false, me = { name: local ? 'Lokal' : 'Zosia', color: 2 }) => {
+  const make = (
+    local = false,
+    me: PlayerInfo = { name: local ? 'Lokal' : 'Zosia', driver: 'curie', color: 2 },
+  ) => {
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const onStart = vi.fn();
     const m = new Menu({
@@ -83,8 +87,8 @@ describe('Multiplayer page', () => {
   });
 
   async function lobbyPair(
-    hostMe = { name: 'Ala', color: 2 },
-    guestMe = { name: 'Olek', color: 5 },
+    hostMe: PlayerInfo = { name: 'Ala', driver: 'jukac' as const, color: 2 },
+    guestMe: PlayerInfo = { name: 'Olek', driver: 'goat' as const, color: 5 },
   ) {
     const host = make(false, hostMe);
     button(host.el, 'Utwórz wyścig').click();
@@ -167,7 +171,10 @@ describe('Multiplayer page', () => {
   });
 
   it('lobby: on a colour clash the guest gets another colour, seen by both', async () => {
-    const { host, guest } = await lobbyPair({ name: 'Ala', color: 3 }, { name: 'Olek', color: 3 });
+    const { host, guest } = await lobbyPair(
+      { name: 'Ala', driver: 'jukac' as const, color: 3 },
+      { name: 'Olek', driver: 'goat' as const, color: 3 },
+    );
     await vi.advanceTimersByTimeAsync(5);
     const h = players(host).map((p) => p.color);
     expect(h[0]).not.toBe(h[1]);
@@ -237,7 +244,7 @@ describe('Multiplayer page: version mismatch', () => {
     const opts = { transport: bus.factory, iceServers: [], createPeer: createFakePeer };
     const net = {
       local: false,
-      me: () => ({ name: 'A', color: 0 }),
+      me: () => ({ name: 'A', driver: 'jukac' as const, color: 0 }),
       settings: () => ({
         track: 'coastal' as const,
         powerUps: true,
@@ -256,7 +263,7 @@ describe('Multiplayer page: version mismatch', () => {
     // A "future" client joins and greets with another protocol version.
     const other = Connection.join(code, opts);
     await vi.advanceTimersByTimeAsync(200);
-    other.sendEvent({ v: 99, t: 'hello', protocol: 99, name: 'B', color: 1 });
+    other.sendEvent({ v: 99, t: 'hello', protocol: 99, name: 'B', driver: 'goat', color: 1 });
     await vi.advanceTimersByTimeAsync(5);
     expect(m.el.querySelector('.mp-status.error')!.textContent).toBe(
       'Znajomy ma inną wersję gry. Odświeżcie oboje stronę.',

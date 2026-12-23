@@ -35,7 +35,39 @@ export const io: Messages = {
   'menu.off': 'Neaktiva',
   'profile.title': 'Vua kondukanto',
   'profile.name': 'Nomo',
-  'profile.color': 'Koloro',
+  'profile.color': 'Koloro di la karto',
+  'profile.change': 'Chanjar',
+  'driver.hussar': 'Alohava husaro',
+  'driver.hussar.about': "Tota Polonia. L'alohava kavalrio qua atakis an Kircholm e Wien.",
+  'driver.copernicus': 'Nikolaus Kopernikus',
+  'driver.copernicus.about': 'Toruń e Frombork. Il haltigis la Suno e movigis la Tero.',
+  'driver.curie': 'Maria Skłodowska-Curie',
+  'driver.curie.about': 'Warszawa. El deskovris polonio e radio e ganis du Nobel-premii.',
+  'driver.chopin': 'Fryderyk Chopin',
+  'driver.chopin.about': 'Żelazowa Wola. Kompozisto di mazurki, polonezi e nokturni.',
+  'driver.dragon': 'Drako di Wawel',
+  'driver.dragon.about':
+    'Kraków. Lojis en kaverno sub Wawel, til ke ol manjis mutono plena de sulfo.',
+  'driver.mermaid': 'Sireno di Warszawa',
+  'driver.mermaid.about':
+    "Warszawa. Per espado e shildo el gardas l'urbo qua havas el en sua blazono.",
+  'driver.neptune': 'Neptunus',
+  'driver.neptune.about': 'Gdańsk. La mastro di la mari de la fonteno en la Longa Merkato.',
+  'driver.goat': 'Kapro di Poznań',
+  'driver.goat.about':
+    'Poznań. Ye dimezo il kornofrapas kun sua fratulo sur la turmo dil urbodomo.',
+  'driver.jukac': 'Jukac',
+  'driver.jukac.about':
+    "Żywiec-Zabłocie. Ye la Novyaro il kuras tra l'urbo kun masko, flogilo e klosheti.",
+  'driver.archduke': 'Karl Stefan Habsburg',
+  'driver.archduke.about':
+    'Żywiec. Arkiduko ed admiralo, mastro di la kastelo e la birerio di Żywiec.',
+  'driver.witch': 'Sorcistino di Łysa Góra',
+  'driver.witch.about':
+    'Monti Świętokrzyskie. El flugas a Łysa Góra por la sabato, ed en Kielce a Kadzielnia.',
+  'driver.sienkiewicz': 'Henryk Sienkiewicz',
+  'driver.sienkiewicz.about':
+    'Oblęgorek proxim Kielce. Nobel-laureato, autoro dil Trilogio e Quo Vadis.',
   'setup.track': 'Pisto',
   'setup.difficulty': 'Desfacileso',
   'setup.start': 'Startez!',

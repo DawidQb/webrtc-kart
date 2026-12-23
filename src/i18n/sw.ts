@@ -35,7 +35,40 @@ export const sw: Messages = {
   'menu.off': 'Imezimwa',
   'profile.title': 'Dereva wako',
   'profile.name': 'Jina',
-  'profile.color': 'Rangi',
+  'profile.color': 'Rangi ya gari',
+  'profile.change': 'Badilisha',
+  'driver.hussar': 'Husari mwenye mabawa',
+  'driver.hussar.about':
+    'Poland nzima. Wapanda farasi wenye mabawa waliopigana Kircholm na Vienna.',
+  'driver.copernicus': 'Nikolaus Kopernikus',
+  'driver.copernicus.about': 'Toruń na Frombork. Alisimamisha Jua na kuisogeza Dunia.',
+  'driver.curie': 'Maria Skłodowska-Curie',
+  'driver.curie.about': 'Warszawa. Aligundua poloni na radi, akashinda Tuzo mbili za Nobel.',
+  'driver.chopin': 'Fryderyk Chopin',
+  'driver.chopin.about': 'Żelazowa Wola. Mtunzi wa mazurka, polonezi na nokturni.',
+  'driver.dragon': 'Joka la Wawel',
+  'driver.dragon.about':
+    'Kraków. Liliishi pangoni chini ya Wawel hadi lilipokula kondoo mwenye salfa.',
+  'driver.mermaid': 'Nguva wa Warszawa',
+  'driver.mermaid.about':
+    'Warszawa. Kwa upanga na ngao anaulinda mji wenye picha yake kwenye nembo.',
+  'driver.neptune': 'Neptuni',
+  'driver.neptune.about': 'Gdańsk. Mtawala wa bahari kutoka chemchemi ya Soko Refu.',
+  'driver.goat': 'Mbuzi wa Poznań',
+  'driver.goat.about':
+    'Poznań. Saa sita mchana hupigana pembe na ndugu yake kwenye mnara wa ukumbi wa mji.',
+  'driver.jukac': 'Jukac',
+  'driver.jukac.about':
+    'Żywiec-Zabłocie. Siku ya Mwaka Mpya hukimbia mjini na barakoa, mjeledi na kengele.',
+  'driver.archduke': 'Karl Stefan Habsburg',
+  'driver.archduke.about':
+    'Żywiec. Mwanamfalme na admirali, bwana wa kasri na kiwanda cha bia cha Żywiec.',
+  'driver.witch': 'Mchawi wa Łysa Góra',
+  'driver.witch.about':
+    'Milima ya Świętokrzyskie. Huruka hadi Łysa Góra, na mjini Kielce hadi Kadzielnia.',
+  'driver.sienkiewicz': 'Henryk Sienkiewicz',
+  'driver.sienkiewicz.about':
+    'Oblęgorek karibu na Kielce. Mshindi wa Nobel, mwandishi wa Trilojia na Quo Vadis.',
   'setup.track': 'Njia',
   'setup.difficulty': 'Ugumu',
   'setup.start': 'Anza!',

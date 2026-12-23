@@ -3,6 +3,7 @@ import { getTrack } from '../tracks';
 import { buildTrackView, type TrackView } from '../tracks/track-mesh';
 import type { TrackId } from '../tracks/types';
 import { createKart } from './kart-physics';
+import type { DriverId } from './drivers';
 import { KartView } from './kart-view';
 import { Lighting } from './lights';
 import * as THREE from 'three';
@@ -21,6 +22,7 @@ export class MenuBackdrop {
     private readonly rc: RenderContext,
     trackId: TrackId,
     color: number,
+    driver: DriverId,
   ) {
     const track = getTrack(trackId);
     this.view = buildTrackView(track, rc.scene);
@@ -30,23 +32,23 @@ export class MenuBackdrop {
     const k = createKart(track, p.x, p.z, p.yaw, p.y);
     this.state = k;
     this.pose = { x: k.x, y: k.y, z: k.z, yaw: k.yaw };
-    this.kart = this.makeKart(color);
+    this.kart = this.makeKart(color, driver);
     this.center = new THREE.Vector3(k.x, k.y, k.z);
     this.lights.focus(this.center);
   }
 
-  private makeKart(color: number): KartView {
-    const v = new KartView(color);
+  private makeKart(color: number, driver: DriverId): KartView {
+    const v = new KartView(color, driver);
     v.addTo(this.rc.scene);
     v.update(this.pose, this.state, 0, 0, 0);
     return v;
   }
 
-  /** Repaint the parked kart (profile colour changed). */
-  setColor(color: number): void {
+  /** Swap the parked kart (another driver or colour picked). */
+  setKart(color: number, driver: DriverId): void {
     this.kart.removeFrom(this.rc.scene);
     this.kart.dispose();
-    this.kart = this.makeKart(color);
+    this.kart = this.makeKart(color, driver);
   }
 
   frame(elapsed: number): void {

@@ -10,6 +10,9 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
   from the Rynek to Sporysz and Grojec and back through the castle park) and Kielce (one 8 km lap
   down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria
   Echo back to the Rynek).
+- **Drivers**: twelve figures of Polish history, art and folklore, among them a winged hussar,
+  Copernicus, Maria Skłodowska-Curie, the Wawel dragon, a Jukac from Żywiec and a witch of Łysa
+  Góra. The bots are drawn from the rest.
 - **Driving**: drifting with two-stage mini-turbos, boost pads, jumps, kart bumping.
 - **Power-ups** (can be switched off): turbo, oil slick, homing puck.
 - **AI**: easy, normal or hard.

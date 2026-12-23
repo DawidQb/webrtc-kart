@@ -1,3 +1,4 @@
+import type { DriverId } from '../game/drivers';
 import type { Connection } from './connection';
 import {
   decodeEvent,
@@ -13,6 +14,7 @@ import {
 
 export interface PlayerInfo {
   name: string;
+  driver: DriverId;
   color: number;
 }
 
@@ -124,10 +126,10 @@ export class GameLink {
     if (e.t === 'leave') this.peerLeft = true;
     if (e.t === 'hello') {
       if (e.protocol !== PROTOCOL_VERSION) return this.refuse();
-      this.remote = { name: e.name, color: e.color };
+      this.remote = { name: e.name, driver: e.driver, color: e.color };
       this.changed();
     } else if (e.t === 'player') {
-      this.remote = { name: e.name, color: e.color };
+      this.remote = { name: e.name, driver: e.driver, color: e.color };
       this.changed();
     }
     for (const cb of this.handlers.get(e.t) ?? []) cb(e);

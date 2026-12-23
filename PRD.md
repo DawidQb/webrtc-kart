@@ -74,8 +74,9 @@ Main menu: **Race vs AI**, **Multiplayer**, **Time Trial**, **Settings**, langua
 
 ## 7. Karts & handling
 
-- All karts have **identical stats** and differ only by color and name.
-- Player: a name (max 12 chars) and one of ~8 colors, both remembered in `localStorage`. In MP, if both players pick the same color, the guest's color is changed automatically.
+- All karts have **identical stats** and differ only by driver, color and name.
+- Drivers: 12 figures of Polish history, art and folklore, at least two each from Żywiec (a Jukac, Archduke Karl Stephan) and the Kielce region (a witch of Łysa Góra, Henryk Sienkiewicz). Only historical figures and traditional legends: no characters owned by anyone. Bots are drivers the players did not pick, under the drivers' own names.
+- Player: a name (max 12 chars), a driver and one of ~8 kart colors, all remembered in `localStorage`. In MP, if both players pick the same color, the guest's color is changed automatically.
 - Bot names (the same in all languages): Bolek, Zenek, Grażyna, Mietek.
 - Arcade handling:
   - Accelerate, brake/reverse, steer.
@@ -166,7 +167,7 @@ Desktop only (keyboard + Gamepad API).
 
 ### 15.2 Game traffic (WebRTC)
 - **`state` channel**: unordered, unreliable (`maxRetransmits: 0`). It carries kart state (position, rotation, velocity, drift/boost flags) at ~20–30 Hz. Each player is authoritative over their own kart. The host also sends bot states.
-- **`events` channel**: reliable, ordered. It carries the lobby settings, player info (name/color), ready/rematch, countdown start (host-timed), checkpoint/lap/finish, item pickup/use/hit, and leave.
+- **`events` channel**: reliable, ordered. It carries the lobby settings, player info (name/driver/color), ready/rematch, countdown start (host-timed), checkpoint/lap/finish, item pickup/use/hit, and leave.
 - Remote karts are interpolated (a ~100 ms buffer) with light extrapolation.
 - Versioned compact message format, covered by unit tests.
 - **Host authority**: race start, bots, item boxes and final results.

@@ -35,7 +35,40 @@ export const eo: Messages = {
   'menu.off': 'Malŝaltita',
   'profile.title': 'Via ŝoforo',
   'profile.name': 'Nomo',
-  'profile.color': 'Koloro',
+  'profile.color': 'Koloro de la gokarto',
+  'profile.change': 'Ŝanĝi',
+  'driver.hussar': 'Flugilhava husaro',
+  'driver.hussar.about':
+    'Tuta Pollando. La flugilhava kavalerio, kiu atakis ĉe Kircholm kaj Vieno.',
+  'driver.copernicus': 'Nikolao Koperniko',
+  'driver.copernicus.about': 'Toruń kaj Frombork. Li haltigis la Sunon kaj movis la Teron.',
+  'driver.curie': 'Maria Skłodowska-Curie',
+  'driver.curie.about':
+    'Varsovio. Ŝi malkovris polonion kaj radiumon kaj ricevis du Nobel-premiojn.',
+  'driver.chopin': 'Frederiko Ŝopeno',
+  'driver.chopin.about': 'Żelazowa Wola. Komponisto de mazurkoj, polonezoj kaj nokturnoj.',
+  'driver.dragon': 'Vavela Drako',
+  'driver.dragon.about':
+    'Krakovo. Loĝis en kaverno sub Vavelo, ĝis ĝi manĝis virŝafon plenan de sulfuro.',
+  'driver.mermaid': 'Varsovia Sireno',
+  'driver.mermaid.about':
+    'Varsovio. Per glavo kaj ŝildo ŝi gardas la urbon, kiu havas ŝin en sia blazono.',
+  'driver.neptune': 'Neptuno',
+  'driver.neptune.about': 'Gdansko. La reganto de la maroj el la fontano sur la Longa Bazaro.',
+  'driver.goat': 'Poznana Kapro',
+  'driver.goat.about': 'Poznano. Tagmeze li kornobatas kun sia frato sur la turo de la urbodomo.',
+  'driver.jukac': 'Jukac',
+  'driver.jukac.about':
+    'Żywiec-Zabłocie. En la Novjara tago li kuras tra la urbo kun masko, vipo kaj sonoriloj.',
+  'driver.archduke': 'Karolo Stefano Habsburgo',
+  'driver.archduke.about':
+    'Żywiec. Arkiduko kaj admiralo, mastro de la kastelo kaj bierfarejo de Żywiec.',
+  'driver.witch': 'Sorĉistino de Łysa Góra',
+  'driver.witch.about':
+    'Sanktakrucaj Montoj. Al la sabato ŝi flugas sur Łysa Góra, kaj en Kielce al Kadzielnia.',
+  'driver.sienkiewicz': 'Henryk Sienkiewicz',
+  'driver.sienkiewicz.about':
+    'Oblęgorek apud Kielce. Nobel-premiito, aŭtoro de la Trilogio kaj Quo Vadis.',
   'setup.track': 'Vetkurejo',
   'setup.difficulty': 'Malfacileco',
   'setup.start': 'Ek!',

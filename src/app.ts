@@ -5,14 +5,17 @@ import { LAPS } from './game/race';
 import { FreeCam } from './game/free-cam';
 import { Lighting } from './game/lights';
 import { autopilot } from './game/autopilot';
+import { renderPortrait } from './game/driver-portraits';
+import { pickDrivers, type DriverId } from './game/drivers';
 import { KART_COLORS } from './game/kart-view';
 import { MenuBackdrop } from './game/menu-backdrop';
 import { RaceSession, type RacerSetup } from './game/session';
 import { getTrack } from './tracks';
 import { buildTrackView } from './tracks/track-mesh';
 import { isTrackId, type TrackId } from './tracks/types';
-import { getLang, t } from './i18n';
+import { getLang, t, type MessageKey } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
+import { setPortraitRenderer } from './ui/driver-portrait';
 import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
 import { readConfig } from './config';
@@ -25,23 +28,24 @@ import { mulberry32 } from './util/rng';
 import { MusicPlayer } from './audio/music';
 import { trackSong } from './audio/songs';
 
-export const BOT_NAMES = ['Bolek', 'Zenek', 'Grażyna', 'Mietek'] as const;
+/** Who a bot is: the driver's own name. */
+const bot = (driver: DriverId) => ({ name: t(`driver.${driver}` as MessageKey), driver });
 
-/** Player + `count` bots, bots taking colours different from the player's. */
-export function raceLineup(count: number): RacerSetup[] {
+/** Player + `count` bots, bots taking drivers and colours different from the player's. */
+export function raceLineup(count: number, random: () => number = Math.random): RacerSetup[] {
   const s = getSettings();
-  const player = { name: s.name || t('player.defaultName'), color: s.color };
-  const others = KART_COLORS.map((_, i) => i).filter((i) => i !== player.color);
+  const others = KART_COLORS.map((_, i) => i).filter((i) => i !== s.color);
   return [
     {
       id: 'me',
-      name: player.name,
-      color: KART_COLORS[player.color],
+      name: s.name || t('player.defaultName'),
+      driver: s.driver,
+      color: KART_COLORS[s.color],
       control: 'player',
     },
-    ...Array.from({ length: count }, (_, i) => ({
+    ...pickDrivers(count, [s.driver], random).map((driver, i) => ({
       id: `bot${i + 1}`,
-      name: BOT_NAMES[i],
+      ...bot(driver),
       color: KART_COLORS[others[i]],
       control: 'ai' as const,
     })),
@@ -49,19 +53,21 @@ export function raceLineup(count: number): RacerSetup[] {
 }
 
 /**
- * Online lineup, identical on both devices: slot 0 host, 1 guest, 2–3 bots (simulated by the
- * host). Bots take colours neither human uses.
+ * Online lineup, identical on both devices (given the same `random` sequence): slot 0 host,
+ * 1 guest, 2–3 bots (simulated by the host). Bots take drivers and colours neither human uses.
  */
 export function onlineLineup(
   role: 'host' | 'guest',
   me: PlayerInfo,
   friend: PlayerInfo,
+  random: () => number,
 ): RacerSetup[] {
   const [host, guest] = role === 'host' ? [me, friend] : [friend, me];
   const free = KART_COLORS.map((_, i) => i).filter((i) => i !== host.color && i !== guest.color);
   const human = (p: PlayerInfo, slot: number, mine: boolean): RacerSetup => ({
     id: `s${slot}`,
     name: p.name,
+    driver: p.driver,
     color: KART_COLORS[p.color],
     control: mine ? 'player' : 'remote',
     human: true,
@@ -69,9 +75,9 @@ export function onlineLineup(
   return [
     human(host, 0, role === 'host'),
     human(guest, 1, role === 'guest'),
-    ...[0, 1].map((i): RacerSetup => ({
+    ...pickDrivers(2, [host.driver, guest.driver], random).map((driver, i): RacerSetup => ({
       id: `s${i + 2}`,
-      name: BOT_NAMES[i],
+      ...bot(driver),
       color: KART_COLORS[free[i]],
       control: role === 'host' ? 'ai' : 'remote',
     })),
@@ -81,6 +87,7 @@ export function onlineLineup(
 /** App entry: mounts everything into `root` (no reliance on page markup). */
 export function bootstrap(root: HTMLElement): void {
   const rc = createRenderContext(root);
+  setPortraitRenderer((id) => renderPortrait(rc.renderer, id));
   const audio = new AudioEngine();
   audio.unlockOnInteraction();
   const music = new MusicPlayer(audio);
@@ -114,7 +121,7 @@ export function bootstrap(root: HTMLElement): void {
     local,
     me: () => {
       const s = getSettings();
-      return { name: s.name || t('player.defaultName'), color: s.color };
+      return { name: s.name || t('player.defaultName'), driver: s.driver, color: s.color };
     },
     settings: () => {
       const s = getSettings();
@@ -132,6 +139,8 @@ export function bootstrap(root: HTMLElement): void {
       // Both countdowns should begin together: the start message took ~rtt/2 to reach the guest.
       const wait = lobby.role === 'host' ? start.delay : Math.max(0, start.delay - (rtt ?? 0) / 2);
       setTimeout(() => {
+        // Both devices draw the same bots, then the same grid and items, from the shared seed.
+        const random = mulberry32(start.seed);
         startRace(
           {
             mode: 'race',
@@ -140,9 +149,9 @@ export function bootstrap(root: HTMLElement): void {
             powerUps: start.settings.powerUps,
           },
           {
-            racers: onlineLineup(lobby.role, lobby.me, lobby.friend!),
+            racers: onlineLineup(lobby.role, lobby.me, lobby.friend!, random),
             net: new LinkRaceNet(lobby.link, lobby.role),
-            random: mulberry32(start.seed),
+            random,
             laps: start.settings.laps,
             // Back to the lobby over the same connection; the host may change the settings.
             onRematch: () => {
@@ -164,7 +173,7 @@ export function bootstrap(root: HTMLElement): void {
     session = null;
     backdrop?.dispose();
     const s = getSettings();
-    backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color]);
+    backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color], s.driver);
     menu ??= new Menu({ startRace, net });
     menu.show(page);
     root.appendChild(menu.el);
@@ -205,10 +214,11 @@ export function bootstrap(root: HTMLElement): void {
     session.simSpeed = simSpeed;
   };
 
-  let lastColor = getSettings().color;
+  let shown = getSettings();
   onSettingsChange((s) => {
-    if (s.color !== lastColor) backdrop?.setColor(KART_COLORS[s.color]);
-    lastColor = s.color;
+    if (s.color !== shown.color || s.driver !== shown.driver)
+      backdrop?.setKart(KART_COLORS[s.color], s.driver);
+    shown = s;
   });
 
   const raceParam = params.get('race');

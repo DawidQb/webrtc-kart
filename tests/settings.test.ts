@@ -42,6 +42,7 @@ describe('settings', () => {
     expect(
       sanitize({
         name: 42,
+        driver: 'mario',
         color: 99,
         powerUps: 'yes',
         difficulty: 'insane',

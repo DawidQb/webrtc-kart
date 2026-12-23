@@ -7,6 +7,7 @@ export const TRACK_IDS = [
   'zywiec-real',
   'kielce-real',
   'neukoelln-real',
+  'pigeons',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -91,5 +92,7 @@ export interface TrackDef {
   /** Who made the map data the track is built from (names, the same in every language). */
   credits?: string;
   /** Seed for scenery placement. */
+  /** Sounds that belong to the place, heard throughout the race. */
+  ambience?: 'pigeons';
   seed: number;
 }

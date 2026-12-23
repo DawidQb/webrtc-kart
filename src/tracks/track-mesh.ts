@@ -3,6 +3,7 @@ import { mulberry32 } from '../util/rng';
 import { buildKielceScenery } from './kielce-scenery';
 import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
+import { buildPigeonScenery } from './pigeons/scenery';
 import { NEUKOELLN } from './neukoelln-real/town';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 import type { TrackId } from './types';
@@ -10,11 +11,14 @@ import { buildTownScenery } from './real-town/scenery';
 import { ZYWIEC } from './zywiec-real/town';
 import { buildZywiecScenery } from './zywiec-scenery';
 
-type SceneryBuilder = (
-  t: Track,
-  group: THREE.Group,
-  disposables: { dispose(): void }[],
-) => { update(time: number): void };
+interface Living {
+  /** `passers`: the karts, for scenery that reacts to them. */
+  update(time: number, passers?: readonly Passer[]): void;
+  /** Where birds have taken off since the last call (for their sound). */
+  startled?(): Passer[];
+}
+
+type SceneryBuilder = (t: Track, group: THREE.Group, disposables: { dispose(): void }[]) => Living;
 
 /**
  * Each track's surroundings. `ownGround`: the scenery shapes the ground next to the road;
@@ -41,12 +45,20 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
       ownGround: true,
       ownRoad: true,
     },
+    pigeons: { build: buildPigeonScenery, ownGround: true },
   };
+
+/** Somebody on the track (x, z), whom living scenery may notice. */
+export interface Passer {
+  x: number;
+  z: number;
+}
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
 export interface TrackView {
   group: THREE.Group;
-  update(time: number): void;
+  update(time: number, passers?: readonly Passer[]): void;
+  startled(): Passer[];
   dispose(): void;
 }
 
@@ -362,9 +374,10 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   scene.add(group);
   return {
     group,
-    update(time) {
-      view.update(time);
+    update(time, passers) {
+      view.update(time, passers);
     },
+    startled: () => view.startled?.() ?? [],
     dispose() {
       scene.remove(group);
       for (const d of disposables) d.dispose();

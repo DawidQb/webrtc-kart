@@ -82,6 +82,7 @@ export const sw: Messages = {
   'track.zywiec-real': 'Żywiec Opus 5.6',
   'track.kielce-real': 'Kielce Opus 5.6',
   'track.neukoelln-real': 'Neukölln Opus 5.6',
+  'track.pigeons': 'Dunia ya Njiwa Opus 5.6',
   'settings.language': 'Lugha',
   'settings.music': 'Muziki',
   'settings.sfx': 'Athari za sauti',

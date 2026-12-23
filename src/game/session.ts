@@ -194,7 +194,7 @@ export class RaceSession {
     this.track = getTrack(opts.trackId);
     this.net = opts.net ?? null;
     this.net?.bind(() => this.clock);
-    this.sound = opts.audio ? new RaceAudio(opts.audio) : null;
+    this.sound = opts.audio ? new RaceAudio(opts.audio, this.track.def.ambience) : null;
     this.laps = opts.laps ?? this.track.def.laps ?? LAPS;
     applyView(rc.camera, this.track.def.theme);
     this.trackView = buildTrackView(this.track, rc.scene);
@@ -767,7 +767,11 @@ export class RaceSession {
       this.paused,
     );
     this.itemsView?.update(this.raceTime, this.visualTime);
-    this.trackView.update(this.visualTime);
+    this.trackView.update(
+      this.visualTime,
+      this.active.map((r) => r.view.root.position),
+    );
+    this.sound?.wings(this.trackView.startled(), this.listener);
     this.updateHud();
     this.rc.renderer.render(this.rc.scene, this.rc.camera);
   }

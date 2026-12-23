@@ -5,7 +5,9 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
 
 - **Tracks**: Coastal Circuit (a seaside circuit with a jump), Neon City (a night-time
   figure-8 with a bridge), Żywiec (an autumn mountain town, with a dam crossing), Kielce (a
-  spring lap through the city and down into an old quarry) and three real towns at true
+  spring lap through the city and down into an old quarry), Pigeon World (an old town square at
+  ten times life size, full of strutting, cooing and flying pigeons, collared doves, nests and
+  spilled grain) and three real towns at true
   scale, built from open map data ([sources](scripts/real-map/README.md)): Żywiec (one 5.3 km lap
   from the Rynek to Sporysz and Grojec and back through the castle park), Kielce (one 8 km lap
   down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria

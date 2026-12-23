@@ -137,6 +137,15 @@ export const SFX = {
     }
     noise(a, g, { filter: 'bandpass', freq: 2500, q: 4, dur: 0.6, vol: 0.12 });
   }) as Sfx,
+  wings: ((a, g = 1) => {
+    a.note('wings');
+    // A pigeon taking off claps its wings, quick at first.
+    for (let k = 0; k < 7; k++) {
+      const start = k * 0.075 + k * k * 0.004;
+      const vol = 0.75 * (1 - k * 0.11);
+      noise(a, g, { filter: 'bandpass', freq: 1500, to: 600, q: 1.1, start, dur: 0.07, vol });
+    }
+  }) as Sfx,
   lap: ((a, g = 1) => {
     a.note('lap');
     tone(a, g, { type: 'triangle', freq: 880, dur: 0.15, vol: 0.15 });

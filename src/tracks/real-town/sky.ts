@@ -128,31 +128,42 @@ export function buildHorizon(town: Town, sunDir: [number, number, number]): THRE
       const b = i * az + ((k + 1) % az);
       idx.push(a, b, a + az, b, b + az, a + az);
     }
-  // A transmitter mast on one of the summits, red and white.
+  // A transmitter mast on one of the summits, red and white; towers on the skyline.
   const extra: number[] = [];
   const tint: number[] = [];
-  const { peak, height } = town.mast;
-  const [th, el, d] = HORIZON.peaks[peak];
-  const w = 7;
-  const bands = 7;
-  const side = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th));
-  const foot = new THREE.Vector3(Math.cos(th) * d, Math.tan(el) * d - 12, Math.sin(th) * d);
-  const s = reach(d) / d;
-  for (let b = 0; b < bands; b++) {
-    const base = n * az + extra.length / 3;
-    const y0 = (b / bands) * height;
-    const y1 = ((b + 1) / bands) * height;
-    for (const [sd, y] of [
-      [-1, y0],
-      [1, y0],
-      [1, y1],
-      [-1, y1],
-    ])
-      extra.push((foot.x + side.x * sd * w) * s, (foot.y + y) * s, (foot.z + side.z * sd * w) * s);
-    c.setHex(b % 2 ? 0xd9dde0 : 0xb07a78);
-    for (let k = 0; k < 4; k++) tint.push(c.r, c.g, c.b);
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  const silhouette = (peak: string, parts: NonNullable<Town['towers']>[number]['parts']) => {
+    const [th, el, d] = HORIZON.peaks[peak];
+    const side = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th));
+    const foot = new THREE.Vector3(Math.cos(th) * d, Math.tan(el) * d, Math.sin(th) * d);
+    const s = reach(d) / d;
+    for (const [y0, y1, w0, w1, hex] of parts) {
+      const base = n * az + extra.length / 3;
+      for (const [w, y] of [
+        [-w0, y0],
+        [w0, y0],
+        [w1, y1],
+        [-w1, y1],
+      ])
+        extra.push((foot.x + side.x * w) * s, (foot.y + y) * s, (foot.z + side.z * w) * s);
+      c.setHex(hex);
+      for (let k = 0; k < 4; k++) tint.push(c.r, c.g, c.b);
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  if (town.mast) {
+    const h = town.mast.height / 7;
+    silhouette(
+      town.mast.peak,
+      Array.from({ length: 7 }, (_, b) => [
+        b * h - 12,
+        (b + 1) * h - 12,
+        7,
+        7,
+        b % 2 ? 0xd9dde0 : 0xb07a78,
+      ]),
+    );
   }
+  for (const { peak, parts } of town.towers ?? []) silhouette(peak, parts);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([...pos, ...extra], 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute([...col, ...tint], 3));

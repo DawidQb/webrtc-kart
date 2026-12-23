@@ -1,7 +1,7 @@
 import type { GridSpec } from '../terrain';
 import type { Track } from '../track';
 import type { TownMap, TreeKind } from './map';
-import type { Masonry } from './masonry';
+import type { LayerName, Masonry } from './masonry';
 import type { RealTerrain } from './terrain';
 
 /** What stands along the edge of the road. */
@@ -17,13 +17,15 @@ export type Barrier =
   | 'hedge'
   | 'wall';
 
+export type Side = 'pavement' | 'verge' | 'deck';
+
 export interface Section {
   name: string;
   from: number;
   to: number;
   surface: 'asphalt' | 'asphaltOld' | 'alley' | 'setts' | 'planks';
   /** What lies beside the road: town pavement, a grass verge or a bridge deck. */
-  side: 'pavement' | 'verge' | 'deck';
+  side: Side | [left: Side, right: Side];
   left: Barrier;
   right: Barrier;
   /** Painted lines: centre dashes, edge lines. */
@@ -106,6 +108,10 @@ export interface Town {
   busStops: [at: number, side: 1 | -1][];
   /** Old log houses among the small ones, as in the highlands. */
   logHouses?: boolean;
+  /** Rich stucco fronts on every third town house, as in Berlin. */
+  stucco?: boolean;
+  /** Houses with a colour of their own (and a wall of their own): a point inside each. */
+  facades?: { at: [x: number, z: number]; hex: number; layer?: LayerName; shops?: false }[];
   /** Wrought-iron balconies on the town houses along the race. */
   balconies?: boolean;
   /** Paved ground that the map doesn't show: x, z, radius (m), CSS colour. */
@@ -116,11 +122,26 @@ export interface Town {
   letters?: Lettering[];
   /** Race banners: background, lettering, words. */
   banners: [string, string, string][];
+  /** Boards and awnings over the shops on a stretch (the first that fits): background, lettering, words. */
+  shops?: { on: Stretch; names: [bg: string, fg: string, text: string][] }[];
+  /** Cars parked at the kerb: on one side (+1 = left) or on both (0). */
+  parked?: [from: number, to: number, side: 1 | -1 | 0][];
+  /** The colour of meadows, where the summer has dried them (CSS colour). */
+  meadow?: string;
+  /** Lines painted over the ground, in this order: tarmac, markings (widths and dashes in m). */
+  drawn?: { line: [x: number, z: number][]; w: number; colour: string; dash?: number[] }[];
+  /** Strips painted beside the road: between `d` metres left of its middle, a CSS colour. */
+  strips?: { on: Stretch; d: [number, number]; colour: string }[];
   trains: TrainRun[];
   /** The river's direction (x, z). */
   flow: [number, number];
   /** A mast on one of the horizon's peaks (m). */
-  mast: { peak: string; height: number };
+  mast?: { peak: string; height: number };
+  /** Towers on the skyline: height and width at the foot and top of each part, its colour. */
+  towers?: {
+    peak: string;
+    parts: [y0: number, y1: number, w0: number, w1: number, hex: number][];
+  }[];
   /** Where to read the ground level that all wings of the castle share. */
   castle?: [x: number, z: number];
   /** What is modelled by hand. */

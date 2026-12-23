@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 from pyproj import Transformer
-from scipy.ndimage import gaussian_filter, gaussian_filter1d
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, percentile_filter
 from shapely.ops import split
 
 from geo import BASE, KX, KY, LAT0, LON0, TOWN, Dem, flags, lines, load, polygons, to_lonlat
@@ -28,7 +28,12 @@ i16 = lambda a: base64.b64encode(np.round(np.asarray(a)).astype("<i2").tobytes()
 u8 = lambda a: base64.b64encode(np.asarray(a).astype(np.uint8).tobytes()).decode()
 
 near, far = Dem(SRC + "/dem/near.npz"), Dem(SRC + "/dem/far.npz")
-near.h = gaussian_filter(near.h, TOWN.ROOFS)
+if hasattr(TOWN, "STREET_LEVEL"):
+    # A dense city: look for the ground between its blocks.
+    window, share, blur = TOWN.STREET_LEVEL
+    near.h = gaussian_filter(percentile_filter(near.h, share, window), blur)
+else:
+    near.h = gaussian_filter(near.h, TOWN.ROOFS)
 
 # --- the lap ------------------------------------------------------------------------------
 line = centre_line(GEO)
@@ -186,6 +191,8 @@ def rings(g, tol=TOWN.DETAIL[0]):
     return out
 
 
+# Wide open fields: only the trees in the map stand there.
+meadow = shapely.union_all([r["g"] for r in load(GEO, "land_use") if r["name"] in getattr(TOWN, "MEADOWS", ())])
 ground = []  # [kind, ring]
 for r in load(GEO, "land_use"):
     if not r["g"].intersects(paint_box):
@@ -196,6 +203,10 @@ for r in load(GEO, "land_use"):
         "allotments": "g", "village_green": "g", "industrial": "i", "retail": "i", "commercial": "i",
         "railway": "b",
     }.get(r["class"])
+    if r["name"] in getattr(TOWN, "MEADOWS", ()):
+        kind = "m"
+    elif kind == "g" and meadow.contains(r["g"].centroid):
+        continue
     if kind:
         ground += [[kind, q] for q in rings(r["g"])]
 infra = load(GEO, "infrastructure")
@@ -224,6 +235,8 @@ for r in segments:
     for ln in lines(r["g"].intersection(paint_box)):
         c = np.asarray(ln.simplify(0.4).coords)[:, :2]
         if r["subtype"] == "rail":
+            if getattr(TOWN, "UNDERGROUND", None) and ("is_tunnel" in fl or r["class"] in TOWN.UNDERGROUND):
+                continue
             rails.append(i16(c * 10))
             road_polys.append(ln.buffer(3.2))
             continue
@@ -411,7 +424,7 @@ for bi, r in enumerate(all_b):
         if t == "block" and fl < 3:
             fl = 5 if full > 450 else 4
         if t == "tenement":
-            fl = min(fl, 4)
+            fl = min(fl, getattr(TOWN, "TALLEST", 4))
         fl = TOWN.floors(r, t, cx, cz, la, lb, fl)
         # Roof: 0 flat, 1 gable, 2 hip.
         roof = {"house": 1 if rng.random() < 0.72 else 2, "tenement": 1, "block": 0, "industrial": 0, "retail": 0, "church": 1}.get(t, 0)
@@ -525,6 +538,7 @@ dark = (lum < 62) & (rgbs[1] >= rgbs[0] * 1.02)
 hits = np.zeros(len(pts), bool)
 hits[np.unique(wood.query(pts, predicate="intersects")[0])] = True
 in_park = shapely.contains(park, pts)
+bare = shapely.contains(meadow, pts)
 near_river = shapely.dwithin(pts, rivers, 32)
 hn = near.at(xs, zs)
 taken = {}
@@ -532,6 +546,8 @@ for i in np.argsort(dt):
     d = dt[i]
     if d > TOWN.TREES[5]:
         break
+    if bare[i]:
+        continue
     # Spacing grows with the distance from the road: what you drive past is dense.
     gap = 5.2 if d < 90 else 7.5 if d < 260 else 12 if d < 600 else 19
     ok = hits[i] or (in_park[i] and (lum[i] < 80 or rng.random() < 0.3)) or (dark[i] and rng.random() < (0.5 if d < 300 else 0.8)) or (d < 160 and lum[i] < 88 and rng.random() < 0.05)
@@ -546,7 +562,7 @@ for i in np.argsort(dt):
     if kind == 0:
         u = rng.random()
         # Conifers take over higher up.
-        kind = 1 if u < (0.42 if hn[i] > TOWN.CONIFERS_ABOVE else 0.16) else 5 if u > 0.88 else 0
+        kind = 1 if u < (0.42 if hn[i] > TOWN.CONIFERS_ABOVE else getattr(TOWN, "CONIFERS", 0.16)) else 5 if u > 0.88 else 0
     if put(xs[i], zs[i], kind, 0.75 + rng.random() * 0.5):
         taken[k] = 1
 trees.sort(key=lambda t: t[2])

@@ -21,8 +21,8 @@ const pass = (x: number, z: number) => {
 };
 
 describe('true-scale Kielce', () => {
-  it('is the last track: one lap of about 8 km through the real city', () => {
-    expect(TRACK_IDS[TRACK_IDS.length - 1]).toBe('kielce-real');
+  it('is one lap of about 8 km through the real city', () => {
+    expect(TRACK_IDS).toContain('kielce-real');
     expect(t.def.laps).toBe(1);
     expect(t.length).toBeGreaterThan(7800);
     expect(t.length).toBeLessThan(8200);

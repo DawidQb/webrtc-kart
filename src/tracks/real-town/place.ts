@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Kit } from '../kit';
+import type { TownMap } from './map';
 import type { LayerName, Masonry } from './masonry';
 import type { RealTerrain } from './terrain';
 
@@ -161,4 +162,121 @@ export function hip(
   face([lo(p[3]), lo(p[2]), hi(f), hi(e)], w);
   face([lo(p[2]), lo(p[1]), hi(f)], d);
   face([lo(p[0]), lo(p[3]), hi(e)], d);
+}
+
+/** True where no building of the map stands within r of (x, z). */
+export type FreeGround = (x: number, z: number, r: number) => boolean;
+export function freeGround(map: TownMap): FreeGround {
+  let near: { ring: P2[]; x: number; z: number; r: number }[] | null = null;
+  return (x, z, r) => {
+    near ??= map
+      .buildings()
+      .filter((b) => b.dist < 60)
+      .map((b) => {
+        const ring = Array.from({ length: b.ring.length / 2 }, (_, i): P2 => [
+          b.ring[i * 2],
+          b.ring[i * 2 + 1],
+        ]);
+        const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
+        const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
+        return {
+          ring,
+          x: cx,
+          z: cz,
+          r: Math.max(...ring.map((p) => Math.hypot(p[0] - cx, p[1] - cz))),
+        };
+      });
+    return !near.some((b) => {
+      if (Math.hypot(b.x - x, b.z - z) > b.r + r) return false;
+      let inside = false;
+      for (let i = 0, j = b.ring.length - 1; i < b.ring.length; j = i++) {
+        const [p, q] = [b.ring[i], b.ring[j]];
+        if (p[1] > z !== q[1] > z && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0])
+          inside = !inside;
+        const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
+        const k = Math.max(
+          0,
+          Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)),
+        );
+        if (Math.hypot(p[0] + dx * k - x, p[1] + dz * k - z) < r) return true;
+      }
+      return inside;
+    });
+  };
+}
+
+/** A surface of revolution round (x, z): a profile of radius and height above y, from below. */
+export function revolve(
+  m: Masonry,
+  [x, z]: P2,
+  y: number,
+  profile: [r: number, h: number][],
+  n: number,
+  layer: LayerName,
+  hex: number,
+  tile: number | [number, number] = 4,
+): void {
+  const [tu, tv] = Array.isArray(tile) ? tile : [tile, tile];
+  const at = (r: number, h: number, i: number) => {
+    const a = (i / n) * Math.PI * 2;
+    return [x + Math.cos(a) * r, y + h, z + Math.sin(a) * r];
+  };
+  let v = 0;
+  for (let k = 0; k + 1 < profile.length; k++) {
+    const [[r0, h0], [r1, h1]] = [profile[k], profile[k + 1]];
+    const w = (Math.max(r0, r1) * Math.PI * 2) / n / tu;
+    const v1 = v + Math.hypot(r1 - r0, h1 - h0) / tv;
+    for (let i = 0; i < n; i++)
+      m.face(
+        [at(r0, h0, i + 1), at(r0, h0, i), at(r1, h1, i), at(r1, h1, i + 1)],
+        [
+          [(i + 1) * w, v],
+          [i * w, v],
+          [i * w, v1],
+          [(i + 1) * w, v1],
+        ],
+        layer,
+        hex,
+      );
+    v = v1;
+  }
+}
+
+/** A gable roof over a w × d rectangle, its ridge along w, with the two gable walls. */
+export function gable(
+  m: Masonry,
+  at: P2,
+  w: number,
+  d: number,
+  a: number,
+  y: number,
+  h: number,
+  roof: number,
+  [layer, hex]: [LayerName, number],
+  over = 0.4,
+): void {
+  const p = plan(at, w + 2 * over, d + 2 * over, a);
+  const ridge = plan(at, w + 2 * over, 0.001, a);
+  const drop = (over * h) / (d / 2);
+  const slope = Math.hypot(d / 2 + over, h + drop) / 2.6;
+  const lo = (q: P2) => [q[0], y - drop, q[1]];
+  const hi = (q: P2) => [q[0], y + h, q[1]];
+  const uv = [
+    [0, 0],
+    [w / 2.6, 0],
+    [w / 2.6, slope],
+    [0, slope],
+  ];
+  m.face([lo(p[1]), lo(p[0]), hi(ridge[0]), hi(ridge[1])], uv, 'tiles', roof);
+  m.face([lo(p[3]), lo(p[2]), hi(ridge[1]), hi(ridge[0])], uv, 'tiles', roof);
+  const q = plan(at, w, d, a);
+  const top = plan(at, w, 0.001, a);
+  const end = [
+    [0, 0],
+    [d / 5, 0],
+    [d / 10, h / 5],
+  ];
+  const g = (c: P2, up = 0) => [c[0], y + up, c[1]];
+  m.face([g(q[2]), g(q[1]), g(top[1], h)], end, layer, hex);
+  m.face([g(q[0]), g(q[3]), g(top[0], h)], end, layer, hex);
 }

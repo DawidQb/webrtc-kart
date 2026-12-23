@@ -6,6 +6,7 @@ export const TRACK_IDS = [
   'kielce',
   'zywiec-real',
   'kielce-real',
+  'neukoelln-real',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 

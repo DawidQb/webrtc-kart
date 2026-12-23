@@ -114,6 +114,10 @@ export const LAYER = {
   perforated: 16,
   curtain: 17,
   glazing: 18,
+  stucco: 19,
+  rustic: 20,
+  brick: 21,
+  brickWindows: 22,
 } as const;
 
 const SIZE = 512;
@@ -214,6 +218,18 @@ class Layer {
 function surround(l: Layer, x: number, y: number, w: number, h: number, t: number) {
   l.shade(x - t - 1, y - t, w + 2 * t + 5, h + t + 5, 0.16);
   l.rect(x - t, y - t, w + 2 * t, h + 2 * t, '#efece3', 'own');
+}
+
+/** A wall of bricks in running bond, each a little different. */
+function bricks(l: Layer) {
+  l.rect(0, 0, SIZE, SIZE, grey(188), 'tint');
+  const [w, h] = [32, SIZE / 48];
+  for (let row = 0; row < 48; row++)
+    for (let k = 0; k < SIZE / w; k++) {
+      const x = k * w + (row % 2 ? w / 2 : 0);
+      l.shade(x + 1.5, row * h + 1.5, w - 3, h - 3, (l.rnd() - 0.6) * 0.34);
+    }
+  grain(l.c, SIZE, SIZE, 7, 23);
 }
 
 const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
@@ -351,6 +367,75 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
     l.rect(0, 210, SIZE, 30, '#d3d6d6', 'own');
     l.shade(0, 240, SIZE, 8, 0.25);
     grain(l.c, SIZE, SIZE, 3, 12);
+  },
+  // Berlin's stucco fronts of the 1890s: every window between pilasters under a pediment,
+  // pointed and round by turns, with a panel below (3 bays × 2 floors).
+  stucco: (l) => {
+    l.plaster(238, 4);
+    const white = '#eeebe3';
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      l.rect(0, y + 208, SIZE, 7, white, 'own');
+      l.rect(0, y + 246, SIZE, 8, white, 'own');
+      l.shade(0, y + 254, SIZE, 5, 0.26);
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        l.rect(cx - 48, y + 218, 96, 26, white, 'own');
+        l.shade(cx - 40, y + 223, 80, 16, 0.07);
+        surround(l, cx - 34, y + 70, 68, 136, 13);
+        for (const x of [cx - 46, cx + 36]) l.shade(x + 3, y + 74, 2, 130, 0.12);
+        l.rect(cx - 56, y + 48, 112, 9, white, 'own');
+        l.shade(cx - 56, y + 57, 112, 4, 0.24);
+        for (const c of [l.c, l.m]) {
+          c.fillStyle = c === l.c ? white : '#808080';
+          c.beginPath();
+          if ((row + col) % 2) {
+            c.moveTo(cx - 58, y + 48);
+            c.lineTo(cx, y + 18);
+            c.lineTo(cx + 58, y + 48);
+          } else c.ellipse(cx, y + 48, 58, 28, 0, Math.PI, 0);
+          c.fill();
+        }
+        l.shade(cx - 26, y + 38, 52, 7, 0.16);
+        l.window(cx - 34, y + 70, 68, 136, {
+          bar: true,
+          blind: false,
+          sill: false,
+          frame: (row * 3 + col) % 4 ? '#5b4a40' : '#efeee9',
+        });
+      }
+    }
+  },
+  // The storeys below them: deep bands of rustication and a keystone over each window.
+  rustic: (l) => {
+    l.plaster(236, 5);
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      for (let k = 6; k < 236; k += 29) {
+        l.shade(0, y + k, SIZE, 6, 0.3);
+        l.shade(0, y + k + 6, SIZE, 3, -0.2);
+      }
+      l.rect(0, y + 236, SIZE, 14, '#ece8de', 'own');
+      l.shade(0, y + 250, SIZE, 6, 0.26);
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        l.rect(cx - 14, y + 30, 28, 34, '#ece8de', 'own');
+        l.window(cx - 34, y + 62, 68, 146, { bar: true, blind: false, frame: '#4f423a' });
+      }
+    }
+  },
+  // Red clinker, and the same with stone-framed windows (3 bays × 2 floors).
+  brick: (l) => bricks(l),
+  brickWindows: (l) => {
+    bricks(l);
+    for (const row of [0, 1])
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        const y = row * 256;
+        l.shade(cx - 52, y + 46, 108, 166, 0.2);
+        l.rect(cx - 52, y + 44, 104, 164, '#cbb897', 'own');
+        l.window(cx - 40, y + 56, 80, 142, { panes: 2, bar: true, blind: false });
+      }
   },
   // Log houses, as they still stand here and there in Sporysz.
   wood: (l) => {

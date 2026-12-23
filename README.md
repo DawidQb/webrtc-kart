@@ -5,11 +5,13 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
 
 - **Tracks**: Coastal Circuit (a seaside circuit with a jump), Neon City (a night-time
   figure-8 with a bridge), Żywiec (an autumn mountain town, with a dam crossing), Kielce (a
-  spring lap through the city and down into an old quarry) and two real towns at true
+  spring lap through the city and down into an old quarry) and three real towns at true
   scale, built from open map data ([sources](scripts/real-map/README.md)): Żywiec (one 5.3 km lap
-  from the Rynek to Sporysz and Grojec and back through the castle park) and Kielce (one 8 km lap
+  from the Rynek to Sporysz and Grojec and back through the castle park), Kielce (one 8 km lap
   down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria
-  Echo back to the Rynek).
+  Echo back to the Rynek) and Berlin-Neukölln (one 9 km lap from Hermannplatz down Reuterstraße and
+  Sonnenallee, through old Rixdorf, along Karl-Marx-Straße and over the runway of Tempelhofer
+  Feld).
 - **Drivers**: twelve figures of Polish history, art and folklore, among them a winged hussar,
   Copernicus, Maria Skłodowska-Curie, the Wawel dragon, a Jukac from Żywiec and a witch of Łysa
   Góra. The bots are drawn from the rest.

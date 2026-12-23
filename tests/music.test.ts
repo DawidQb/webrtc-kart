@@ -21,7 +21,7 @@ beforeEach(() => {
   reloadSettings();
 });
 
-const IDS: SongId[] = ['menu', 'coastal', 'neon', 'zywiec', 'kielce'];
+const IDS: SongId[] = ['menu', 'coastal', 'neon', 'zywiec', 'kielce', 'neukoelln'];
 /** Nodes started per note, by instrument (see Playback.play). */
 const NODES = { bass: 2, lead: 1, arp: 1, kick: 1, snare: 2, hat: 1 } as const;
 
@@ -75,6 +75,8 @@ describe('songs', () => {
     expect(lead('zywiec')).not.toBe(lead('neon'));
     expect(lead('kielce')).not.toBe(lead('zywiec'));
     expect(lead('kielce')).not.toBe(lead('coastal'));
+    expect(lead('neukoelln')).not.toBe(lead('neon'));
+    expect(lead('neukoelln')).not.toBe(lead('kielce'));
   });
 
   it("a '-' in a bass line holds the note before it, rather than playing another", () => {
@@ -92,7 +94,7 @@ describe('songs', () => {
     ]);
   });
 
-  it('every track races to its own song (the two Żywiec tracks share one)', () => {
+  it('every track races to its own song (the true-scale towns share their song)', () => {
     for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id.replace('-real', ''));
   });
 
@@ -154,6 +156,23 @@ describe('Kielce spring synth-pop', () => {
   });
 });
 
+describe('Neukölln club beat', () => {
+  const song = SONGS.neukoelln;
+  const of = (inst: string) => song.events.flat().filter((e) => e.inst === inst);
+
+  it('has a four-on-the-floor kick with the bass between the beats', () => {
+    song.events.forEach((step, i) => {
+      expect(step.filter((e) => e.inst === 'kick').length, `kick at ${i}`).toBe(i % 4 ? 0 : 1);
+      if (i % 4 === 0) expect(step.filter((e) => e.inst === 'bass')).toHaveLength(0);
+    });
+  });
+
+  it('is in E hijaz: the lead steps from F to G♯, never G or F♯', () => {
+    const pcs = new Set(of('lead').map((e) => e.midi % 12));
+    expect([...pcs].sort((a, b) => a - b)).toEqual([0, 2, 4, 5, 8, 9, 11]);
+  });
+});
+
 describe('Żywiec highland song', () => {
   const song = SONGS.zywiec;
   const at = (step: number) => song.events[step];
@@ -208,7 +227,7 @@ describe('MusicPlayer', () => {
     expect(ctx.started.length).toBeGreaterThan(0);
   });
 
-  it.each(['coastal', 'zywiec', 'kielce'] as const)(
+  it.each(['coastal', 'zywiec', 'kielce', 'neukoelln'] as const)(
     '%s loops seamlessly: every step is scheduled exactly once, on time, across the loop seam',
     async (id) => {
       const { ctx, music } = await setup();
@@ -280,7 +299,7 @@ describe('MusicPlayer', () => {
     };
     const races = await Promise.all((['coastal', 'neon'] as const).map(loudness));
     const mean = (races[0] + races[1]) / 2;
-    for (const id of ['zywiec', 'kielce'] as const) {
+    for (const id of ['zywiec', 'kielce', 'neukoelln'] as const) {
       const ratio = (await loudness(id)) / mean;
       expect(ratio, id).toBeGreaterThan(0.6);
       expect(ratio, id).toBeLessThan(1.6);

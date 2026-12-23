@@ -103,8 +103,8 @@ export function checkTown(
       const view = buildTrackView(t, scene);
       const names = new Set<string>();
       view.group.traverse((o) => names.add(o.name));
-      for (const n of ['ground', 'water', 'sky', 'horizon', 'train', 'signs'])
-        expect(names).toContain(n);
+      for (const n of ['ground', 'water', 'sky', 'horizon', 'signs']) expect(names).toContain(n);
+      expect(names.has('train')).toBe(town.trains.length > 0);
       // Nothing built (houses, landmarks, lamps, signs, poles) stands on the road.
       // (4 m squares of the map near the road, each with a sample of the lap in it.)
       const v = new THREE.Vector3();
@@ -138,21 +138,24 @@ export function checkTown(
             expect.fail(`${o.name}: something ${up} m over the road at ${pr.s} m, ${pr.d} m`);
         }
       });
-      const train = view.group.getObjectByName('train') as THREE.InstancedMesh;
-      const m = new THREE.Matrix4();
-      const p = new THREE.Vector3();
-      // The train runs, and never comes near the race road.
-      const seen = new Set<string>();
-      for (let time = 0; time < 160; time += 5) {
-        view.update(time);
-        for (let k = 0; k < train.count; k++) {
-          train.getMatrixAt(k, m);
-          p.setFromMatrixPosition(m);
-          if (off(p.x, p.z) < t.wallOffset + 12) expect.fail(`the train on the road at ${time} s`);
+      if (town.trains.length) {
+        const train = view.group.getObjectByName('train') as THREE.InstancedMesh;
+        const m = new THREE.Matrix4();
+        const p = new THREE.Vector3();
+        // The train runs, and never comes near the race road.
+        const seen = new Set<string>();
+        for (let time = 0; time < 160; time += 5) {
+          view.update(time);
+          for (let k = 0; k < train.count; k++) {
+            train.getMatrixAt(k, m);
+            p.setFromMatrixPosition(m);
+            if (off(p.x, p.z) < t.wallOffset + 12)
+              expect.fail(`the train on the road at ${time} s`);
+          }
+          seen.add(p.x.toFixed(0));
         }
-        seen.add(p.x.toFixed(0));
-      }
-      expect(seen.size).toBeGreaterThan(10);
+        expect(seen.size).toBeGreaterThan(10);
+      } else view.update(5);
       view.dispose();
       expect(scene.children).not.toContain(view.group);
     }, 30_000);

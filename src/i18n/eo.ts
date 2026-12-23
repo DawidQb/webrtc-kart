@@ -81,6 +81,7 @@ export const eo: Messages = {
   'track.kielce': 'Kielce',
   'track.zywiec-real': 'Żywiec Opus 5.6',
   'track.kielce-real': 'Kielce Opus 5.6',
+  'track.neukoelln-real': 'Neukölln Opus 5.6',
   'settings.language': 'Lingvo',
   'settings.music': 'Muziko',
   'settings.sfx': 'Sonefektoj',

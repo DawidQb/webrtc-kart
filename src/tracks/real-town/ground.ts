@@ -63,7 +63,7 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
   const areas = map.ground().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
   for (const { kind, ring } of areas) {
     trace(c, MAP, ring, k, true);
-    c.fillStyle = AREAS[kind] ?? 'rgba(0,0,0,0)';
+    c.fillStyle = (kind === 'm' && town.meadow) || AREAS[kind] || 'rgba(0,0,0,0)';
     c.fill();
   }
   for (const [x, z, r, colour] of town.patches ?? []) {
@@ -71,6 +71,29 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
     c.arc((x - MAP.x) * k, (z - MAP.z) * k, r * k, 0, Math.PI * 2);
     c.fillStyle = colour;
     c.fill();
+  }
+  for (const { on, d, colour } of town.strips ?? []) {
+    c.beginPath();
+    const n = Math.ceil(((on[1] - on[0]) * t.length) / 4);
+    for (const sd of [0, 1])
+      for (let i = 0; i <= n; i++) {
+        const f = (sd ? n - i : i) / n;
+        const p = t.pointAt((on[0] + (on[1] - on[0]) * f) * t.length, d[sd]);
+        c.lineTo((p.x - MAP.x) * k, (p.z - MAP.z) * k);
+      }
+    c.closePath();
+    c.fillStyle = colour;
+    c.fill();
+  }
+  for (const { line, w, colour, dash } of town.drawn ?? []) {
+    trace(c, MAP, Float32Array.from(line.flat()), k, false);
+    c.lineCap = 'butt';
+    c.setLineDash((dash ?? []).map((d) => d * k));
+    c.strokeStyle = colour;
+    c.lineWidth = w * k;
+    c.stroke();
+    c.setLineDash([]);
+    c.lineCap = 'round';
   }
   // Paved strips round the houses.
   c.strokeStyle = 'rgba(176,170,158,0.55)';

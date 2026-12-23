@@ -1,11 +1,13 @@
 import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
-export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce';
+export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
-  return id === 'zywiec-real' ? 'zywiec' : id === 'kielce-real' ? 'kielce' : id;
+  if (id === 'zywiec-real') return 'zywiec';
+  if (id === 'kielce-real') return 'kielce';
+  return id === 'neukoelln-real' ? 'neukoelln' : id;
 }
 
 /** How the lead sounds: a plain square, or a bright, nasal fiddle with vibrato. */
@@ -476,6 +478,68 @@ export const SONGS: Record<SongId, Song> = {
       snare: '....x.......x...',
       hat: '..x...x...x...xo',
       fill: '....x.......x.xx',
+    },
+    arp: true,
+    leadOctave: 5,
+    leadDensity: 0,
+  }),
+  // Neukölln: a Berlin club beat at 128 bpm (24 bars, 45 s) under a tune in E hijaz (E F G♯ A
+  // B C D), the scale heard from the shops along Sonnenallee.
+  neukoelln: build({
+    id: 'neukoelln',
+    bpm: 128,
+    seed: 1360,
+    key: 4,
+    scale: [0, 1, 4, 5, 7, 8, 10],
+    chords: [
+      ...[C('E'), C('E'), C('F'), C('E'), C('D', 'min'), C('A', 'min'), C('F'), C('E')],
+      ...[
+        C('A', 'min'),
+        C('D', 'min'),
+        C('F'),
+        C('E'),
+        C('A', 'min'),
+        C('D', 'min'),
+        C('F'),
+        C('E'),
+      ],
+      ...[C('E'), C('E'), C('F'), C('E'), C('D', 'min'), C('A', 'min'), C('F'), C('E')],
+    ],
+    melody: [
+      // Verse: a turning figure round the scale's wide step, F–G♯.
+      'E5:3 F5:1 G#5:2 F5:2 E5:4 r:2 B4:2',
+      'E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:2 E5:4',
+      'F5:3 G#5:1 A5:2 G#5:2 F5:4 r:2 C5:2',
+      'E5:2 D5:2 C5:2 B4:2 E5:6 r:2',
+      'D5:3 E5:1 F5:2 E5:2 D5:4 r:2 A4:2',
+      'C5:2 D5:2 E5:2 C5:2 A4:6 r:2',
+      'F5:2 E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:4',
+      'E5:3 F5:1 E5:2 D5:2 B4:4 r:4',
+      // Chorus.
+      'A5:3 A5:3 B5:2 C6:3 B5:3 A5:2',
+      'D6:3 C6:3 A5:2 F5:4 r:4',
+      'C6:3 C6:3 A5:2 F5:3 G#5:3 A5:2',
+      'B5:4 G#5:4 E5:4 r:4',
+      'A5:3 A5:3 B5:2 C6:3 D6:3 E6:2',
+      'F6:3 E6:3 D6:2 A5:4 r:4',
+      'C6:2 B5:2 A5:2 G#5:2 A5:2 G#5:2 F5:4',
+      'G#5:2 A5:2 B5:4 E6:4 r:4',
+      // Verse again, ending at home.
+      'E5:3 F5:1 G#5:2 F5:2 E5:4 r:2 B4:2',
+      'E5:2 F5:2 G#5:2 A5:2 G#5:2 F5:2 E5:4',
+      'F5:3 G#5:1 A5:2 G#5:2 F5:4 r:2 C5:2',
+      'E5:2 D5:2 C5:2 B4:2 E5:6 r:2',
+      'D5:3 E5:1 F5:2 E5:2 D5:4 r:2 A4:2',
+      'C5:2 D5:2 E5:2 C5:2 A4:6 r:2',
+      'A5:2 G#5:2 F5:2 E5:2 F5:2 E5:2 D5:2 C5:2',
+      'B4:2 C5:2 D5:2 F5:2 E5:4 r:4',
+    ],
+    bass: '..r...r...r..fo.',
+    drums: {
+      kick: 'x...x...x...x...',
+      snare: '....x.......x...',
+      hat: '..o...o...o...ox',
+      fill: '....x..x....x.xx',
     },
     arp: true,
     leadOctave: 5,

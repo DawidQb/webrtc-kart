@@ -137,6 +137,27 @@ export const SFX = {
     }
     noise(a, g, { filter: 'bandpass', freq: 2500, q: 4, dur: 0.6, vol: 0.12 });
   }) as Sfx,
+  /** A kart drives into deep water. */
+  splash(a: AudioEngine, speed: number, gain = 1): void {
+    a.note('splash');
+    const v = Math.min(1, 0.3 + speed / 24);
+    noise(a, gain, { dur: 0.55, vol: 0.4 * v, filter: 'lowpass', freq: 2600, to: 380 });
+    noise(a, gain, { dur: 0.8, vol: 0.14 * v, filter: 'highpass', freq: 3200, start: 0.06 });
+  },
+  /** A wave breaks over the pier. */
+  crash(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('crash');
+    noise(a, gain, { dur: 1.7, vol: 0.62, filter: 'lowpass', freq: 900, to: 110, attack: 0.08 });
+    noise(a, gain, {
+      dur: 1.9,
+      vol: 0.2,
+      filter: 'highpass',
+      freq: 2400,
+      start: 0.12,
+      attack: 0.2,
+    });
+  },
   wings: ((a, g = 1) => {
     a.note('wings');
     // A pigeon taking off claps its wings, quick at first.

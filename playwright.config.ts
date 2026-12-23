@@ -8,8 +8,12 @@ export const E2E_PASSWORD = 'e2e-test-password';
 const GAME_PORT = 4173;
 const SITE_PORT = 4174;
 
+/** Fewer pixels than the default 1280×720: WebGL is rendered in software here. */
+const viewport = { width: 960, height: 540 };
+
 /** Chrome (Playwright's Chromium on CI) with software WebGL. */
 const chrome = {
+  viewport,
   ...(process.env.CI ? {} : { channel: 'chrome' }),
   launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
 };
@@ -17,6 +21,9 @@ const chrome = {
 export default defineConfig({
   testDir: 'e2e',
   timeout: 60_000,
+  // On CI one test at a time: a race in software WebGL takes all the cores, and the online tests
+  // beside it, two racing tabs each, then stalled for seconds on a slow machine.
+  workers: process.env.CI ? 1 : undefined,
   projects: [
     {
       name: 'game',
@@ -35,8 +42,7 @@ export default defineConfig({
         // On CI these run headed on a virtual display (xvfb-run): headless Firefox on Linux
         // has no WebGL without a GPU.
         headless: !process.env.HEADED,
-        // Fewer pixels: these engines render WebGL in software on CI.
-        viewport: { width: 960, height: 540 },
+        viewport,
         ...(engine === 'firefox'
           ? { launchOptions: { firefoxUserPrefs: { 'webgl.force-enabled': true } } }
           : {}),

@@ -1,4 +1,4 @@
-import type { Track } from '../tracks/track';
+import type { Conditions, Track } from '../tracks/track';
 
 /** Player/AI controls for one simulation step. */
 export interface KartInput {
@@ -46,6 +46,8 @@ export interface KartState {
   steerVis: number;
   /** Previous step's drift button, to detect presses/releases. */
   driftHeld: boolean;
+  /** Depth of the water the kart is driving through (m). */
+  wading: number;
 }
 
 export type KartEvent =
@@ -54,6 +56,8 @@ export type KartEvent =
   | { type: 'drift-tier'; tier: DriftTier }
   | { type: 'mini-turbo'; tier: DriftTier }
   | { type: 'boost-pad' }
+  /** Drove into deep water. */
+  | { type: 'splash'; speed: number }
   | { type: 'jump' }
   | { type: 'land'; impact: number };
 
@@ -87,7 +91,17 @@ export const KART = {
   wallRestitution: 0.35,
   wallSpeedKeep: 0.7,
   spinDecel: 14,
+  /** Water on the road: it slows from `wadeFrom` metres on, down to `wadeMaxSpeed` at `wadeFull`. */
+  wadeFrom: 0.08,
+  wadeFull: 0.7,
+  wadeMaxSpeed: 7,
 } as const;
+
+/** The highest speed the water leaves a kart: `top` on wet ground, a crawl when deep. */
+export function wadingSpeed(depth: number, top: number): number {
+  const f = Math.min(1, Math.max(0, (depth - KART.wadeFrom) / (KART.wadeFull - KART.wadeFrom)));
+  return top + (Math.min(top, KART.wadeMaxSpeed) - top) * f;
+}
 
 /** Max height difference for two things to count as being on the same level of road. */
 export const LEVEL_GAP = 2.5;
@@ -125,6 +139,7 @@ export function createKart(track: Track, x: number, z: number, yaw: number, y = 
     spin: 0,
     steerVis: 0,
     driftHeld: false,
+    wading: 0,
   };
 }
 
@@ -136,8 +151,17 @@ export function speedOf(k: KartState): number {
   return Math.hypot(k.vx, k.vz);
 }
 
-/** Advance one kart by dt. Mutates `k`; returns events for sound/effects. */
-export function stepKart(k: KartState, input: KartInput, track: Track, dt: number): KartEvent[] {
+/**
+ * Advance one kart by dt. Mutates `k`; returns events for sound/effects. `cond`: what the sea
+ * is doing to the road (nothing, on most tracks).
+ */
+export function stepKart(
+  k: KartState,
+  input: KartInput,
+  track: Track,
+  dt: number,
+  cond: Conditions | null = null,
+): KartEvent[] {
   const events: KartEvent[] = [];
   const fx = Math.sin(k.yaw);
   const fz = Math.cos(k.yaw);
@@ -189,7 +213,14 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
 
   // --- Engine, brakes, drag (along forward axis) ---
   const boosting = k.boost > 0;
-  const top = boosting ? KART.boostMaxSpeed : offroad ? KART.offroadMaxSpeed : KART.maxSpeed;
+  const depth = cond && k.onGround ? Math.max(0, cond.depth(proj0)) : 0;
+  if (depth > 0.25 && k.wading <= 0.25) events.push({ type: 'splash', speed: Math.abs(vF) });
+  k.wading = depth;
+  const wet = depth > KART.wadeFrom;
+  const top = wadingSpeed(
+    depth,
+    boosting ? KART.boostMaxSpeed : offroad ? KART.offroadMaxSpeed : KART.maxSpeed,
+  );
   if (k.onGround) {
     if (boosting) {
       vF += KART.boostAccel * dt;
@@ -208,7 +239,8 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
     }
     if (spinning) vF -= Math.sign(vF) * Math.min(Math.abs(vF), KART.spinDecel * dt);
     // Above the surface's top speed (e.g. entering grass), bleed speed quickly.
-    if (vF > top) vF = Math.max(top, vF - (offroad ? KART.offroadDecel : KART.brakeDecel) * dt);
+    if (vF > top)
+      vF = Math.max(top, vF - (offroad || wet ? KART.offroadDecel : KART.brakeDecel) * dt);
   }
 
   // --- Steering ---
@@ -240,11 +272,17 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
   k.vx = nfx * vF + nfz * vL;
   k.vz = nfz * vF - nfx * vL;
 
+  const push = cond && k.onGround ? cond.push(proj0) : null;
+  if (push) {
+    k.vx += push.x * dt;
+    k.vz += push.z * dt;
+  }
+
   // --- Integrate position ---
   k.x += k.vx * dt;
   k.z += k.vz * dt;
   let p = track.project(k.x, k.y, k.z, k.hint);
-  const ground = track.groundHeight(p);
+  const ground = track.groundHeight(p) + (cond?.lift(p) ?? 0);
   if (k.onGround) {
     const prevY = k.y;
     if (ground < prevY - 0.3) {
@@ -274,9 +312,9 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
     // Outward wall normal = driver's-left of the track tangent times side.
     const nx = p.tz * side;
     const nz = -p.tx * side;
-    const push = Math.abs(p.d) - limit;
-    k.x -= nx * push;
-    k.z -= nz * push;
+    const over = Math.abs(p.d) - limit;
+    k.x -= nx * over;
+    k.z -= nz * over;
     const vn = k.vx * nx + k.vz * nz;
     if (vn > 0) {
       k.vx -= (1 + KART.wallRestitution) * vn * nx;
@@ -294,7 +332,7 @@ export function stepKart(k: KartState, input: KartInput, track: Track, dt: numbe
   }
 
   // --- Boost pads ---
-  if (k.onGround && track.onBoostPad(p)) {
+  if (k.onGround && k.wading < 0.25 && track.onBoostPad(p)) {
     if (k.boost < KART.boostPadTime * 0.8) events.push({ type: 'boost-pad' });
     k.boost = Math.max(k.boost, KART.boostPadTime);
   }

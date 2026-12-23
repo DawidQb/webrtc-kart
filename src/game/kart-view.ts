@@ -203,6 +203,9 @@ export class KartView {
     if (tier > 0 && k.onGround) {
       for (let n = 0; n < 3; n++) this.emitSpark(pose, SPARK_COLORS[tier]);
     }
+    // Water thrown up by the wheels.
+    if (k.wading > 0.05 && speed > 3)
+      for (let n = 0; n < 4; n++) this.emitSpark(pose, n % 2 ? 0xffffff : 0xb9dbe4);
     this.updateSparks(dt);
   }
 

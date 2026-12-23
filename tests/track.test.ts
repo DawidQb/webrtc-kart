@@ -8,11 +8,12 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
   describe(`track: ${id}`, () => {
     const t = getTrack(id);
 
-    it('has a lap length that gives ~45–60 s laps (Kielce: ~60–75 s, true-scale towns: one of 4–7 min)', () => {
-      // Top speed ~28 m/s, typical average ~18–21 m/s. Kielce is longer on purpose, so more
-      // of the real places fit.
+    it('has a lap length that gives ~45–60 s laps (Kielce, Baltic: ~60–75 s, true-scale towns: one of 4–7 min)', () => {
+      // Top speed ~28 m/s, typical average ~18–21 m/s. Kielce and the Baltic are longer on
+      // purpose, so more of the real places (and the whole pier) fit.
       const lengths: Partial<Record<TrackId, [number, number]>> = {
         kielce: [1450, 1750],
+        baltic: [1550, 1700],
         'zywiec-real': [5000, 5600],
         'kielce-real': [7800, 8200],
         'neukoelln-real': [8800, 9300],

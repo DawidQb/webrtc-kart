@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
+import { buildBalticScenery } from './baltic/scenery';
+import type { Sea } from './baltic/sea';
 import { buildKielceScenery } from './kielce-scenery';
 import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
@@ -12,8 +14,13 @@ import { ZYWIEC } from './zywiec-real/town';
 import { buildZywiecScenery } from './zywiec-scenery';
 
 interface Living {
-  /** `passers`: the karts, for scenery that reacts to them. */
-  update(time: number, passers?: readonly Passer[]): void;
+  /**
+   * `passers`: the karts, for scenery that reacts to them. `sea`: the race's sea and weather
+   * (Baltic track), drawn as it is at race time `at`.
+   */
+  update(time: number, passers?: readonly Passer[], sea?: Sea | null, at?: number): void;
+  /** Sky, fog and light now, where they change during the race. */
+  mood?(): Mood;
   /** Where birds have taken off since the last call (for their sound). */
   startled?(): Passer[];
 }
@@ -46,7 +53,20 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
       ownRoad: true,
     },
     pigeons: { build: buildPigeonScenery, ownGround: true },
+    baltic: { build: buildBalticScenery, ownGround: true, ownRoad: true },
   };
+
+/** Sky, fog and light at one moment (colours, distances in metres, light intensities). */
+export interface Mood {
+  sky: number;
+  skyTop: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
+  sun: number;
+  sunlight: number;
+  skylight: number;
+}
 
 /** Somebody on the track (x, z), whom living scenery may notice. */
 export interface Passer {
@@ -57,8 +77,10 @@ export interface Passer {
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
 export interface TrackView {
   group: THREE.Group;
-  update(time: number, passers?: readonly Passer[]): void;
+  update(time: number, passers?: readonly Passer[], sea?: Sea | null, at?: number): void;
   startled(): Passer[];
+  /** Light that changes during the race (null: it stays as the theme has it). */
+  mood(): Mood | null;
   dispose(): void;
 }
 
@@ -370,13 +392,27 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   }
 
   const view = scenery.build(t, group, disposables);
+  let shown: Mood | null = null;
 
   scene.add(group);
   return {
     group,
-    update(time, passers) {
-      view.update(time, passers);
+    update(time, passers, sea, at) {
+      view.update(time, passers, sea, at);
+      const mood = view.mood?.() ?? null;
+      if (!mood || mood === shown) return;
+      shown = mood;
+      if (scene.background instanceof THREE.DataTexture) {
+        paintSky(scene.background, mood.sky, mood.skyTop);
+        scene.background.needsUpdate = true;
+      }
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.setHex(mood.fog);
+        scene.fog.near = mood.fogNear;
+        scene.fog.far = mood.fogFar;
+      }
     },
+    mood: () => shown,
     startled: () => view.startled?.() ?? [],
     dispose() {
       scene.remove(group);
@@ -388,7 +424,17 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
 /** A vertical sky gradient: `horizon` up to the middle of the screen, then towards `top`. */
 function skyGradient(horizon: number, top: number): THREE.DataTexture {
   const h = 64;
-  const data = new Uint8Array(h * 4);
+  const tex = new THREE.DataTexture(new Uint8Array(h * 4), 1, h);
+  paintSky(tex, horizon, top);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function paintSky(tex: THREE.DataTexture, horizon: number, top: number): void {
+  const data = tex.image.data as Uint8Array;
+  const h = tex.image.height;
   const a = color(horizon);
   const b = color(top);
   const c = new THREE.Color();
@@ -398,11 +444,6 @@ function skyGradient(horizon: number, top: number): THREE.DataTexture {
     const { r, g, b: bl } = c.getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace);
     data.set([r * 255, g * 255, bl * 255, 255], y * 4);
   }
-  const tex = new THREE.DataTexture(data, 1, h);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
 }
 
 /** Contiguous [from, to) index runs where `pred` holds, padded by `pad` samples. */

@@ -15,6 +15,13 @@ python scripts/real-map/fetch_satellite.py zywiec sources
 python scripts/real-map/build.py zywiec sources src/tracks/zywiec-real/data.json
 ```
 
+The Baltic track (the pier and beach of Sopot) needs the map only, and has a script of its own:
+
+```sh
+python scripts/real-map/fetch_map.py sopot sources
+python scripts/real-map/baltic.py sopot sources src/tracks/baltic/data.json
+```
+
 - `towns/`: what is particular to a town: its origin, its lap, its hand-made buildings.
 - `route.py`: the lap, from a list of places that the real streets connect.
 - `geo.py`: reading the sources; the local frame (metres east and south of the town's origin).
@@ -46,6 +53,16 @@ modelled by hand after photographs on Wikimedia Commons. No photograph is used i
   [Neukölln Arcaden](https://commons.wikimedia.org/wiki/Category:Neuk%C3%B6lln_Arcaden),
   [Richardplatz](<https://commons.wikimedia.org/wiki/Category:Richardplatz_(Berlin-Neuk%C3%B6lln)>) and
   [the Şehitlik mosque](https://commons.wikimedia.org/wiki/Category:%C5%9Eehitlik-Moschee).
+
+- Sopot: [the pier](https://commons.wikimedia.org/wiki/Category:Sopot_pier) and
+  [the lighthouse](https://commons.wikimedia.org/wiki/Category:Sopot_Lighthouse).
+
+The Baltic track's figures: length of the pier, height of the Grand Hotel, and height and flash of
+the lighthouse from Polish Wikipedia
+([molo](https://pl.wikipedia.org/wiki/Molo_w_Sopocie),
+[Grand Hotel](https://pl.wikipedia.org/wiki/Grand_Hotel_w_Sopocie),
+[latarnia](https://pl.wikipedia.org/wiki/Latarnia_Morska_Sopot)); the storm surge of 1.44 m is the
+record at Gdańsk (November 2004). The depth of the bay and the profile of the beach are simplified.
 
 Because the `data.json` files are derived from OpenStreetMap, they are available under the
 [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) too. The game credits the sources under the

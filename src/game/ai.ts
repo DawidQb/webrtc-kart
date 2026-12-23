@@ -1,6 +1,6 @@
 import type { ItemKind } from './items';
 import type { Difficulty } from '../settings';
-import type { Track } from '../tracks/track';
+import type { Conditions, Track } from '../tracks/track';
 import { mulberry32 } from '../util/rng';
 import {
   createKart,
@@ -8,6 +8,7 @@ import {
   forwardSpeed,
   KART,
   sameLevel,
+  wadingSpeed,
   type KartInput,
   type KartState,
 } from './kart-physics';
@@ -57,6 +58,9 @@ export const AI_SKILL: Record<Difficulty, AiSkill> = {
 
 const BRAKE_ACCEL = 22;
 
+/** A sampled road: a whole lap (closed), or a detour (open ends). */
+type Road = Pick<Track, 'n' | 'length' | 'halfWidth'> & Pick<Track, 'tx' | 'tz'>;
+
 /** Precomputed racing line and curvature for a track (shared by all bots). */
 export class RacingLine {
   /** Lateral offset of the racing line at each sample (+ = left). */
@@ -65,10 +69,14 @@ export class RacingLine {
   readonly curvature: Float64Array;
   private readonly speedCache = new Map<number, Float64Array>();
 
-  constructor(readonly track: Track) {
+  constructor(
+    readonly track: Road,
+    private readonly closed = true,
+  ) {
     const n = track.n;
     const ds = track.length / n;
-    const heading = (i: number) => Math.atan2(track.tx[(i + n) % n], track.tz[(i + n) % n]);
+    const at = (i: number) => (closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i)));
+    const heading = (i: number) => Math.atan2(track.tx[at(i)], track.tz[at(i)]);
     const raw = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       let d = heading(i + 3) - heading(i - 3);
@@ -76,20 +84,30 @@ export class RacingLine {
       while (d < -Math.PI) d += 2 * Math.PI;
       raw[i] = d / (6 * ds);
     }
-    this.curvature = smooth(raw, 4);
+    this.curvature = smooth(raw, 4, closed);
     // Hug the inside of corners: offset grows with curvature, then smoothed so the line
     // flows outside → apex → outside.
     const limit = track.halfWidth - 1.8;
     const target = new Float64Array(n);
     for (let i = 0; i < n; i++)
       target[i] = Math.max(-1, Math.min(1, this.curvature[i] * 30)) * limit;
-    this.offset = smooth(target, 22);
+    this.offset = smooth(target, 22, closed);
     for (let i = 0; i < n; i++)
       this.offset[i] = Math.max(-limit, Math.min(limit, this.offset[i] * 1.3));
   }
 
-  index(s: number): number {
-    return Math.floor((this.track.wrapS(s) / this.track.length) * this.track.n) % this.track.n;
+  /** Sample at a fraction of the road (0..1, wrapped on a lap). */
+  index(f: number): number {
+    const { n } = this.track;
+    return this.closed
+      ? Math.floor((((f % 1) + 1) % 1) * n) % n
+      : Math.floor(Math.min(1, Math.max(0, f)) * (n - 1));
+  }
+
+  /** The sample `a` metres or so further on. */
+  after(i: number, a: number): number {
+    const { n } = this.track;
+    return this.closed ? (i + a) % n : Math.min(n - 1, i + a);
   }
 
   /** Target speed at each sample for a given cornering accel (with braking zones before corners). */
@@ -107,7 +125,7 @@ export class RacingLine {
     // Backward passes: you must be able to brake down to each corner's speed in time.
     for (let pass = 0; pass < 2; pass++) {
       for (let i = n - 1; i >= 0; i--) {
-        const next = v[(i + 1) % n];
+        const next = v[this.after(i, 1)];
         v[i] = Math.min(v[i], Math.sqrt(next * next + 2 * BRAKE_ACCEL * ds));
       }
     }
@@ -116,14 +134,15 @@ export class RacingLine {
   }
 }
 
-function smooth(a: Float64Array, radius: number): Float64Array {
+function smooth(a: Float64Array, radius: number, closed = true): Float64Array {
   const n = a.length;
+  const at = (i: number) => a[closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i))];
   const out = new Float64Array(n);
   let sum = 0;
-  for (let k = -radius; k <= radius; k++) sum += a[(k + n) % n];
+  for (let k = -radius; k <= radius; k++) sum += at(k);
   for (let i = 0; i < n; i++) {
     out[i] = sum / (2 * radius + 1);
-    sum += a[(i + radius + 1) % n] - a[(i - radius + n) % n];
+    sum += at(i + radius + 1) - at(i - radius);
   }
   return out;
 }
@@ -133,6 +152,31 @@ export function racingLineFor(track: Track): RacingLine {
   let l = lines.get(track);
   if (!l) lines.set(track, (l = new RacingLine(track)));
   return l;
+}
+
+const detourLines = new WeakMap<Track, RacingLine>();
+function detourLineFor(track: Track): RacingLine | null {
+  if (!track.detour) return null;
+  let l = detourLines.get(track);
+  if (!l) {
+    const { n, length, tx, tz } = track.detour;
+    l = new RacingLine({ n, length, tx, tz, halfWidth: track.halfWidth }, false);
+    detourLines.set(track, l);
+  }
+  return l;
+}
+
+/** Seconds that the detour saves over the lap's own way (negative: it costs), with this sea. */
+export function detourGain(track: Track, cond: Conditions | null): number {
+  const way = track.detour;
+  if (!way) return -Infinity;
+  let direct = 0;
+  const STEP = 4;
+  for (let s = way.from; s < way.to; s += STEP) {
+    const depth = cond?.depth(track.projectionAt(s)) ?? 0;
+    direct += STEP / wadingSpeed(depth, KART.maxSpeed);
+  }
+  return direct - way.length / KART.maxSpeed;
 }
 
 /** What the AI knows about the race around it. */
@@ -145,6 +189,8 @@ export interface AiContext {
   gapBehind?: number | null;
   /** Things to steer around, e.g. oil slicks. */
   hazards?: readonly { x: number; z: number }[];
+  /** What the sea is doing to the road. */
+  sea?: Conditions | null;
 }
 
 /**
@@ -155,6 +201,9 @@ export class AiDriver {
   readonly skill: AiSkill;
   private readonly line: RacingLine;
   private readonly speeds: Float64Array;
+  /** The same for the track's detour, if it has one, and whether to take it this time round. */
+  private readonly byway: { line: RacingLine; speeds: Float64Array } | null = null;
+  private detour: boolean | null = null;
   private readonly rnd: () => number;
   /** Personal lateral preference (m) so bots don't drive in a single file. */
   private readonly bias: number;
@@ -179,6 +228,12 @@ export class AiDriver {
       this.skill.cornerAccel,
       KART.maxSpeed * this.skill.topSpeed,
     );
+    const byway = detourLineFor(track);
+    if (byway)
+      this.byway = {
+        line: byway,
+        speeds: byway.speedProfile(this.skill.cornerAccel, KART.maxSpeed * this.skill.topSpeed),
+      };
     this.rnd = mulberry32(seed);
     this.bias = (this.rnd() - 0.5) * 2.4;
     this.phase = this.rnd() * Math.PI * 2;
@@ -207,15 +262,16 @@ export class AiDriver {
     // --- Target point on the racing line (with personal bias, wobble and avoidance). ---
     const lookahead = 7 + Math.max(0, speed) * 0.45;
     const tgtS = k.s + lookahead;
-    const li = this.line.index(tgtS);
+    this.chooseWay(k, ctx);
+    const li = this.lineAt(k, tgtS);
     const accuracy = this.skill.lineAccuracy;
-    let offset = this.line.offset[li] * accuracy + this.bias * (1 - accuracy * 0.5);
+    let offset = li.line.offset[li.i] * accuracy + this.bias * (1 - accuracy * 0.5);
     offset += Math.sin(this.time * 0.7 + this.phase) * this.skill.wobble * 6;
     const av = this.updateAvoidance(k, ctx, dt);
     offset += (av.d - offset) * av.w;
     const lim = t.halfWidth - 1.2;
     offset = Math.max(-lim, Math.min(lim, offset));
-    const p = t.pointAt(tgtS, offset);
+    const p = t.pointAt(tgtS, offset, this.onByway(k, tgtS));
     const want = Math.atan2(p.x - k.x, p.z - k.z);
     let diff = want - k.yaw;
     while (diff > Math.PI) diff -= 2 * Math.PI;
@@ -223,9 +279,9 @@ export class AiDriver {
     let steer = Math.max(-1, Math.min(1, diff * 2.8));
 
     // --- Speed plan: look a little ahead so braking starts early enough. ---
-    const i0 = this.line.index(k.s);
+    const { line, speeds, i: i0 } = this.lineAt(k, k.s);
     let target = Infinity;
-    for (let a = 0; a <= 8; a += 2) target = Math.min(target, this.speeds[(i0 + a) % t.n]);
+    for (let a = 0; a <= 8; a += 2) target = Math.min(target, speeds[line.after(i0, a)]);
     let throttle = 1;
     let brake = 0;
     if (speed > target + 1.5) {
@@ -239,7 +295,7 @@ export class AiDriver {
     // --- Drifting through tight corners (Normal/Hard). ---
     let drift = false;
     if (this.skill.driftTier > 0) {
-      const ahead = this.line.curvature[(i0 + 12) % t.n];
+      const ahead = line.curvature[line.after(i0, 12)];
       const radius = 1 / Math.max(1e-4, Math.abs(ahead));
       const dir = Math.sign(ahead);
       if (k.drifting) {
@@ -259,6 +315,35 @@ export class AiDriver {
     return { throttle, brake, steer, drift, item: this.useItem(k, ctx, dt) };
   }
 
+  /** Where the road forks: work out which way is quicker now (a careless driver may guess). */
+  private chooseWay(k: KartState, ctx: AiContext): void {
+    const way = this.track.detour;
+    if (!way) return;
+    const before = this.track.deltaS(way.from, k.s);
+    if (before > 60 || k.s > way.to) this.detour = null;
+    else if (this.detour === null && before > 0) {
+      const careful = this.rnd() < (this.skill.driftTier > 0 ? 1 : 0.65);
+      this.detour = careful ? detourGain(this.track, ctx.sea ?? null) > 0 : this.rnd() < 0.5;
+    }
+  }
+
+  /** Does the way to lap distance `s` lead over the detour? */
+  private onByway(k: KartState, s: number): boolean {
+    const way = this.track.detour;
+    if (!way || s < way.from || s >= way.to) return false;
+    // Past the fork, what counts is where the kart really went.
+    const deep = k.s > way.from + 40 && k.s < way.to;
+    return deep ? this.track.onDetour(k.hint) : !!this.detour;
+  }
+
+  /** The racing line that covers lap distance `s`, and the sample there. */
+  private lineAt(k: KartState, s: number): { line: RacingLine; speeds: Float64Array; i: number } {
+    const way = this.track.detour;
+    if (this.byway && way && this.onByway(k, s))
+      return { ...this.byway, i: this.byway.line.index((s - way.from) / (way.to - way.from)) };
+    return { line: this.line, speeds: this.speeds, i: this.line.index(s / this.track.length) };
+  }
+
   /** Decide whether to fire the held power-up this step (returns a one-step press). */
   private useItem(k: KartState, ctx: AiContext, dt: number): boolean {
     if (this.itemPressed) {
@@ -275,10 +360,10 @@ export class AiDriver {
     switch (ctx.item.kind) {
       case 'turbo': {
         // On a straight-ish stretch ahead.
-        const i0 = this.line.index(k.s);
+        const { line, i } = this.lineAt(k, k.s);
         let maxK = 0;
         for (let a = 0; a < 40; a += 4)
-          maxK = Math.max(maxK, Math.abs(this.line.curvature[(i0 + a) % this.track.n]));
+          maxK = Math.max(maxK, Math.abs(line.curvature[line.after(i, a)]));
         use = k.boost <= 0 && maxK < 1 / 80;
         break;
       }
@@ -347,7 +432,7 @@ export class AiDriver {
 
 /** Put a kart back on the road at its current lap position, facing forward. */
 export function respawn(k: KartState, track: Track): void {
-  const p = track.pointAt(k.s, 0);
+  const p = track.pointAt(k.s, 0, track.onDetour(k.hint));
   const fresh = createKart(track, p.x, p.z, p.yaw, p.y);
   Object.assign(k, fresh);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Mood } from '../tracks/track-mesh';
 import type { TrackTheme } from '../tracks/types';
 
 /** Sun + sky light. The sun's shadow box follows a focus point to keep shadows sharp. */
@@ -28,6 +29,13 @@ export class Lighting {
     c.far = 300;
     this.sun.shadow.bias = -0.0005;
     scene.add(this.hemi, this.sun, this.sun.target);
+  }
+
+  /** Follow the weather, on a track where it changes. */
+  setMood(m: Mood): void {
+    this.sun.color.setHex(m.sun);
+    this.sun.intensity = m.sunlight;
+    this.hemi.intensity = m.skylight;
   }
 
   focus(p: THREE.Vector3): void {

@@ -1,7 +1,8 @@
 import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
-export type SongId = 'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons';
+export type SongId =
+  'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons' | 'baltic';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
@@ -561,10 +562,71 @@ export const SONGS: Record<SongId, Song> = {
     leadDensity: 0,
     leadVoice: 'fiddle',
   }),
-  // Fresh spring synth-pop for Kielce: 124 bpm, 24 bars (46.5 s), in A major. Four on the
-  // floor, bouncing octave bass, bright 16th-note arps, and a written hook: verse (the hook
-  // over I–V–vi–IV), a higher, bouncier chorus, then the verse again, its last bar running
-  // down into the top of the loop.
+  // A shanty for the Baltic: a fiddle over a stamping beat, 126 bpm, 24 bars (45.7 s). It sets
+  // out in F major on a fine day, turns to D minor when the storm comes, and sails home again.
+  baltic: build({
+    id: 'baltic',
+    bpm: 126,
+    seed: 2004,
+    key: 5,
+    scale: MAJOR,
+    chords: [
+      ...[C('F'), C('Bb'), C('C'), C('F'), C('D', 'min'), C('Bb'), C('C'), C('C')],
+      ...[
+        C('D', 'min'),
+        C('C'),
+        C('D', 'min'),
+        C('A', 'min'),
+        C('Bb'),
+        C('C'),
+        C('D', 'min'),
+        C('C'),
+      ],
+      ...[C('F'), C('Bb'), C('C'), C('F'), C('Bb'), C('F'), C('C'), C('F')],
+    ],
+    melody: [
+      // Casting off.
+      'C5:3 F5:3 F5:2 G5:3 A5:3 F5:2',
+      'A#5:4 A5:2 G5:2 F5:4 D5:4',
+      'E5:3 G5:3 G5:2 A5:3 A#5:3 G5:2',
+      'A5:6 F5:2 C5:4 r:4',
+      'D5:3 F5:3 F5:2 A5:3 D6:3 A5:2',
+      'A#5:3 A5:3 G5:2 F5:4 D5:4',
+      'E5:2 F5:2 G5:2 A5:2 A#5:3 A5:3 G5:2',
+      'C6:6 G5:2 E5:4 r:4',
+      // The wind gets up.
+      'D6:3 D6:3 C6:2 A5:3 F5:3 D5:2',
+      'E5:3 G5:3 C6:2 G5:4 E5:4',
+      'D6:3 D6:3 E6:2 F6:3 E6:3 D6:2',
+      'C6:3 A5:3 E5:2 A5:6 r:2',
+      'A#5:2 r:2 A#5:2 C6:2 D6:3 C6:3 A#5:2',
+      'C6:2 r:2 C6:2 D6:2 E6:3 D6:3 C6:2',
+      'F6:3 E6:3 D6:2 A5:2 F5:2 D5:4',
+      'E5:2 F5:2 G5:2 A5:2 A#5:2 G5:2 E5:4',
+      // And home.
+      'C5:3 F5:3 F5:2 G5:3 A5:3 F5:2',
+      'A#5:4 D6:2 A#5:2 F5:4 A#5:4',
+      'C6:3 C6:3 A#5:2 G5:3 E5:3 G5:2',
+      'A5:3 C6:3 A5:2 F5:6 r:2',
+      'D6:3 D6:3 C6:2 A#5:3 F5:3 D5:2',
+      'C6:3 A5:3 F5:2 A5:4 C6:4',
+      'A#5:2 A5:2 G5:2 F5:2 E5:3 G5:3 E5:2',
+      'F5:3 C5:3 F5:2 F5:4 r:4',
+    ],
+    bass: 'r--.f-r-r--.f-o-',
+    bassVel: 0.85,
+    comp: '....x..x....x..x',
+    drums: {
+      kick: 'x..x....x..x....',
+      snare: '....x.......x...',
+      hat: 'o.o.x.o.o.o.x.oo',
+      fill: 'x...x...x.x.xxxx',
+    },
+    arp: false,
+    leadOctave: 5,
+    leadDensity: 0,
+    leadVoice: 'fiddle',
+  }),
   // A pigeon's strut across the square: an oompah bass, off-beat chords and a cooing tune, whose
   // hook is the collared dove's own call (short, LONG, short). 112 bpm, 24 bars (51 s).
   pigeons: build({
@@ -620,6 +682,10 @@ export const SONGS: Record<SongId, Song> = {
     leadOctave: 5,
     leadDensity: 0,
   }),
+  // Fresh spring synth-pop for Kielce: 124 bpm, 24 bars (46.5 s), in A major. Four on the
+  // floor, bouncing octave bass, bright 16th-note arps, and a written hook: verse (the hook
+  // over I–V–vi–IV), a higher, bouncier chorus, then the verse again, its last bar running
+  // down into the top of the loop.
   kielce: build({
     id: 'kielce',
     bpm: 124,

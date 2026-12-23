@@ -2,9 +2,12 @@ import type { ItemEvent } from '../game/items';
 import type { KartEvent, KartState } from '../game/kart-physics';
 import { forwardSpeed } from '../game/kart-physics';
 import type { ProgressEvent } from '../game/race';
+import type { TrackDef } from '../tracks/types';
 import type { AudioEngine } from './engine';
 import { Cooing } from './coo';
 import { SFX } from './sfx';
+import { Surf } from './surf';
+import { weatherAt, type Weather } from '../tracks/baltic/sea';
 import { distanceGain, KartVoice } from './voices';
 
 export interface AudioRacer {
@@ -28,14 +31,17 @@ export class RaceAudio {
   private readonly lastWall = new Map<string, number>();
 
   private readonly cooing: Cooing | null;
+  private readonly surf: Surf | null;
+  private weatherNow: Weather = weatherAt(0);
   private lastWings = -1;
 
   constructor(
     private readonly a: AudioEngine,
     /** What is heard round the track all the time. */
-    ambience?: 'pigeons',
+    ambience?: TrackDef['ambience'],
   ) {
     this.cooing = ambience === 'pigeons' ? new Cooing(a) : null;
+    this.surf = ambience === 'sea' ? new Surf(a) : null;
   }
 
   /** Countdown beeps (3, 2, 1) and GO. `remaining` = seconds until GO (<= 0 once racing). */
@@ -76,6 +82,9 @@ export class RaceAudio {
           }
           break;
         }
+        case 'splash':
+          SFX.splash(this.a, e.speed, g);
+          break;
         case 'land':
           if (e.impact > 4) SFX.land(this.a, e.impact, g);
           break;
@@ -117,6 +126,16 @@ export class RaceAudio {
     SFX.wings(this.a, g);
   }
 
+  /** The weather the sea is heard in. */
+  weather(w: Weather): void {
+    this.weatherNow = w;
+  }
+
+  /** A wave breaks over the road at (x, z). */
+  crash(at: { x: number; z: number }, l: Listener): void {
+    SFX.crash(this.a, distanceGain(Math.hypot(at.x - l.x, at.z - l.z)));
+  }
+
   /** Lap / finish jingles for the local player. */
   playerProgress(events: readonly ProgressEvent[]): void {
     for (const e of events) {
@@ -129,6 +148,7 @@ export class RaceAudio {
   frame(racers: readonly AudioRacer[], l: Listener, paused: boolean): void {
     if (!this.a.ready) return;
     this.cooing?.tick(paused);
+    this.surf?.tick(this.weatherNow, paused);
     for (const r of racers) {
       let v = this.voices.get(r.id);
       if (!v) {
@@ -148,6 +168,7 @@ export class RaceAudio {
   }
 
   dispose(): void {
+    this.surf?.dispose();
     for (const v of this.voices.values()) v.dispose();
     this.voices.clear();
   }

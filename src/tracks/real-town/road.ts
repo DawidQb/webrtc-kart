@@ -189,10 +189,11 @@ export function buildRoad(
     }
     for (const sd of [1, -1]) {
       const barrier = sd > 0 ? s.left : s.right;
+      const side = Array.isArray(s.side) ? s.side[sd > 0 ? 0 : 1] : s.side;
       // Profiles run from the driver's left to the right, so that faces look up (or in).
       const across = (p: [number, number][]) =>
         (sd > 0 ? [...p].reverse() : p).map(([d, h]) => [d * sd, h] as [number, number]);
-      if (s.side === 'pavement') {
+      if (side === 'pavement') {
         const kerb = across([
           [hw, 0],
           [hw + 0.02, 0.05],
@@ -205,7 +206,7 @@ export function buildRoad(
         ]);
         L.loft('kerb', a, b, () => kerb, [1, 1]);
         L.loft('paving', a, b, () => flags, [2, 2]);
-      } else if (s.side === 'verge') {
+      } else if (side === 'verge') {
         const strip = across([
           [hw, 0],
           [hw + 0.45, -0.01],
@@ -301,9 +302,9 @@ function buildBarrier(
     if (kind === 'railing') fence('railing', r0, r1, 1.1, 2);
     else if (kind === 'crowd') {
       fence('crowd', r0, r1, 1.1, 2.4);
-      // Race banners on some of the fences.
+      // Race banners on some of the fences (their words run the right way on both sides).
       for (let i = r0 + 8; i < r1 - 16; i += 44)
-        fence('banner', i, i + 12, 0.86, 12, wall - 0.05, 0.14);
+        fence('banner', i, i + 12, 0.86, 12 * sd, wall - 0.05, 0.14);
     } else if (kind === 'iron') fence('iron', r0, r1, 1.15, 2);
     else if (kind === 'bridge') fence('balustrade', r0, r1, 1.15, 2, wall, 0.08);
     else if (kind === 'foot') fence('iron', r0, r1, 1.25, 2, wall, 0.08);

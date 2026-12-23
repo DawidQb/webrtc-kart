@@ -1,7 +1,7 @@
 import { belfry, bishopsPalace, C, cathedral, obelisk, pump, townHall } from '../kielce-landmarks';
 import type { Kit } from '../kit';
 import { beam, type LayerName, type Masonry } from '../real-town/masonry';
-import { deck, facing, hip, plan, standKit, walls } from '../real-town/place';
+import { deck, facing, freeGround, hip, plan, standKit, walls } from '../real-town/place';
 import type { Lettering } from '../real-town/spec';
 import { bench, parasol } from '../real-town/street';
 import type { RealTerrain } from '../real-town/terrain';
@@ -131,41 +131,7 @@ type Stand = (
 ) => void;
 
 /** True where no building of the map stands within r of (x, z). */
-let near: { ring: P2[]; x: number; z: number; r: number }[] | null = null;
-function clear(x: number, z: number, r: number): boolean {
-  near ??= MAP.buildings()
-    .filter((b) => b.dist < 60)
-    .map((b) => {
-      const ring = Array.from({ length: b.ring.length / 2 }, (_, i): P2 => [
-        b.ring[i * 2],
-        b.ring[i * 2 + 1],
-      ]);
-      const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
-      const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-      return {
-        ring,
-        x: cx,
-        z: cz,
-        r: Math.max(...ring.map((p) => Math.hypot(p[0] - cx, p[1] - cz))),
-      };
-    });
-  return !near.some((b) => {
-    if (Math.hypot(b.x - x, b.z - z) > b.r + r) return false;
-    let inside = false;
-    for (let i = 0, j = b.ring.length - 1; i < b.ring.length; j = i++) {
-      const [p, q] = [b.ring[i], b.ring[j]];
-      if (p[1] > z !== q[1] > z && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0])
-        inside = !inside;
-      const [dx, dz] = [q[0] - p[0], q[1] - p[1]];
-      const k = Math.max(
-        0,
-        Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1)),
-      );
-      if (Math.hypot(p[0] + dx * k - x, p[1] + dz * k - z) < r) return true;
-    }
-    return inside;
-  });
-}
+const clear = freeGround(MAP);
 
 /** A wing of a building along the edge a → b, `depth` deep on its left, under a hip roof. */
 function wing(

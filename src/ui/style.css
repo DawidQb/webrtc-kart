@@ -572,6 +572,27 @@ table.results tr.me td {
       #6f7173 100%
     );
 }
+.track-card.neukoelln-real {
+  /* Berlin: summer sky, the town hall's copper cap, house fronts, a yellow bus, asphalt. */
+  background:
+    linear-gradient(90deg, transparent 0 60%, #c9bba3 60% 69%, transparent 69%) 0 34% / 100% 52%
+      no-repeat,
+    linear-gradient(90deg, transparent 0 59%, #6fae9c 59% 70%, transparent 70%) 0 14% / 100% 12%
+      no-repeat,
+    linear-gradient(
+      180deg,
+      #7fb2e2 0%,
+      #dbe8f0 42%,
+      #bccbe2 43%,
+      #d8c9a8 56%,
+      #b4533a 57%,
+      #7c4a3c 66%,
+      #f2c515 67%,
+      #e0b210 78%,
+      #5b5c5e 79%,
+      #48494b 100%
+    );
+}
 .track-credits {
   flex-basis: 100%;
   margin: -0.2rem 0 0;

@@ -3,12 +3,14 @@ import type { Track } from '../track';
 import { buildGrass, buildTrees } from './trees';
 import { buildWater, groundMaterial, groundMesh } from './ground';
 import { Masonry, masonryMaterial } from './masonry';
+import { freeGround } from './place';
 import { buildProps } from './props';
 import { buildRoad, roadMaterials } from './road';
 import { buildHorizon, buildSky } from './sky';
 import { buildTerrain } from './terrain';
 import { buildTown } from './town';
 import type { Town } from './spec';
+import { parkCars } from './vehicles';
 
 /** A whole real town round the lap: land, water, streets, houses, landmarks, trees, sky. */
 export function buildTownScenery(
@@ -42,9 +44,10 @@ export function buildTownScenery(
 
   const walls = masonryMaterial();
   const masonry = new Masonry();
-  buildTown(masonry, t, town, terrain);
+  const fronts = buildTown(masonry, t, town, terrain);
   town.landmarks(masonry, t, terrain);
-  const props = buildProps(masonry, t, town, terrain, road.extras);
+  const props = buildProps(masonry, t, town, terrain, road.extras, fronts);
+  if (town.parked) parkCars(masonry, t, town, freeGround(town.map));
   add(...masonry.build(walls.material), ...props.meshes);
   disposables.push(walls.atlas, ...props.textures);
 

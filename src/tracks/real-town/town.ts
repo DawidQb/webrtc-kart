@@ -72,6 +72,17 @@ function clipHalf(ring: P2[], a: number, b: number, c: number): P2[] {
   return out;
 }
 
+/** Is the point inside the ring? */
+function contains(ring: P2[], [x, z]: P2): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [p, q] = [ring[i], ring[j]];
+    if (p[1] > z !== q[1] > z && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0])
+      inside = !inside;
+  }
+  return inside;
+}
+
 /** Push every edge of a counter-clockwise ring outwards by d. */
 function grow(ring: P2[], d: number): P2[] {
   const n = ring.length;
@@ -87,9 +98,20 @@ function grow(ring: P2[], d: number): P2[] {
   });
 }
 
-export function buildTown(m: Masonry, t: Track, town: Town, terrain: RealTerrain): void {
+/** A shop's wall facing the race: from a to b (its outside on the left), and its foot. */
+export interface ShopFront {
+  a: P2;
+  b: P2;
+  y: number;
+  /** Where along the lap (m). */
+  s: number;
+}
+
+export function buildTown(m: Masonry, t: Track, town: Town, terrain: RealTerrain): ShopFront[] {
   const rnd = mulberry32(4711);
-  for (const b of town.map.buildings()) building(m, t, town, terrain, b, rnd);
+  const fronts: ShopFront[] = [];
+  for (const b of town.map.buildings()) building(m, t, town, terrain, b, rnd, fronts);
+  return fronts;
 }
 
 /** An iron balcony on the wall a → b, `d` along it (the wall's outside is on its left). */
@@ -122,6 +144,7 @@ function building(
   terrain: RealTerrain,
   b: Building,
   rnd: () => number,
+  fronts: ShopFront[],
 ): void {
   const ring: P2[] = [];
   for (let i = 0; i < b.ring.length; i += 2) ring.push([b.ring[i], b.ring[i + 1]]);
@@ -140,13 +163,16 @@ function building(
   const palace = b.castle && b.tone === 2;
   const s = palace ? { ...SHAPES.tenement, floor: 4.6, bay: 3.4, pitch: 0.42 } : SHAPES[b.type];
   const log = town.logHouses && b.type === 'house' && b.look === 7 && b.floors === 1;
-  const wall = b.castle
-    ? palace
-      ? 0xefe3cd
-      : 0xf1ecdd
-    : log
-      ? 0xd9c4a8
-      : WALLS[b.type][b.look % WALLS[b.type].length];
+  const own = town.facades?.find((f) => contains(ring, f.at));
+  const wall = own
+    ? own.hex
+    : b.castle
+      ? palace
+        ? 0xefe3cd
+        : 0xf1ecdd
+      : log
+        ? 0xd9c4a8
+        : WALLS[b.type][b.look % WALLS[b.type].length];
   const red = b.tone === 1 || (b.tone === 0 && (b.look * 7) % 10 < (b.type === 'tenement' ? 6 : 4));
   const roofs = b.roof === 'flat' ? FLAT_ROOFS : red ? RED_ROOFS : DARK_ROOFS;
   const roof = palace ? 0x9eacb4 : roofs[b.look % roofs.length];
@@ -225,7 +251,9 @@ function building(
     const bays = Math.max(1, Math.round(len / s.bay));
     let layer: LayerName = log ? 'wood' : s.layer;
     if (b.type === 'tenement' && b.look % 3 === 1) layer = 'tenementArch';
+    if (town.stucco && b.type === 'tenement' && b.look % 3 === 2) layer = 'stucco';
     if (b.type === 'block' && len < 16) layer = 'blockPlain';
+    if (own?.layer) layer = own.layer;
     const [tu, tv] = layer === 'blockPlain' ? [3, 2] : s.tile;
     const bn = layer === 'blockPlain' ? Math.max(1, Math.round(len / 3.6)) : bays;
     const w0 = (off + i) % 3;
@@ -234,7 +262,7 @@ function building(
       let from = 0;
       let shops = false;
       // Shops at street level in the old town and wherever a town house faces the race.
-      if (b.type === 'tenement' && b.dist < 60 && !b.castle) {
+      if (b.type === 'tenement' && b.dist < 60 && !b.castle && own?.shops !== false) {
         const ex = (p[0] + q[0]) / 2 + ((q[1] - p[1]) / len) * 9;
         const ez = (p[1] + q[1]) / 2 - ((q[0] - p[0]) / len) * 9;
         const pr = t.project(ex, y0, ez);
@@ -245,6 +273,7 @@ function building(
           quad(base, base + s.floor, 'shop', [u, u + bays / 3, r, r + 0.5]);
           from = 1;
           shops = true;
+          fronts.push({ a: q, b: p, y: base, s: pr.s });
         }
       }
       if (b.gate) from = 0;

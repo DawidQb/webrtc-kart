@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { mulberry32 } from '../../util/rng';
 import type { Track } from '../track';
 import { beam, type Masonry } from './masonry';
 import type { RoadExtras } from './road';
-import type { Lettering, Sign, Town, TrainRun } from './spec';
+import type { Town, TrainRun } from './spec';
 import type { RealTerrain } from './terrain';
+import type { ShopFront } from './town';
 import { paint } from './textures';
 
 /** Street furniture: lamps, poles and wires, signs, level crossings, the railway, bus stops. */
@@ -13,6 +15,7 @@ export function buildProps(
   town: Town,
   terrain: RealTerrain,
   extras: RoadExtras,
+  fronts: ShopFront[],
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[]; update(time: number): void } {
   const meshes: THREE.Mesh[] = [];
   const textures: THREE.Texture[] = [];
@@ -121,7 +124,7 @@ export function buildProps(
 
   railway(m, town, terrain);
   for (const f of town.crossings) levelCrossing(m, t, f * len, f === town.crossings[0]);
-  const signs = buildSigns(m, t, terrain, town.signs, town.letters ?? []);
+  const signs = buildSigns(m, t, terrain, town, fronts);
   meshes.push(...signs.meshes);
   textures.push(...signs.textures);
   for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd);
@@ -214,23 +217,48 @@ function busStop(m: Masonry, t: Track, s: number, sd: number): void {
 
 // --- signs -------------------------------------------------------------------------------------
 
+/** What a sign, a shop board or a building's lettering looks like (letters have no board). */
+interface Picture {
+  bg?: string;
+  fg: string;
+  text: string | string[];
+  w: number;
+  h: number;
+}
+
 function buildSigns(
   m: Masonry,
   t: Track,
   terrain: RealTerrain,
-  SIGNS: Sign[],
-  letters: Lettering[],
+  town: Town,
+  fronts: ShopFront[],
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
-  const rows = SIGNS.length + letters.length;
+  const SIGNS = town.signs;
+  const letters = town.letters ?? [];
+  // Shop boards: one picture for each name, whatever the number of shops that carry it.
+  const SHOP: [number, number] = [5, 0.78];
+  const names = (town.shops ?? []).flatMap((s) => s.names);
+  const boards = names.map(([bg, fg, text]) => ({ bg, fg, text: [text], w: SHOP[0], h: SHOP[1] }));
+  // One picture under the other, in as many columns as keep the texture under 4096 px.
   const RH = 128;
   const W = 512;
+  const count = SIGNS.length + letters.length + boards.length;
+  const cols = Math.ceil(count / 32);
+  const rows = Math.ceil(count / cols);
+  /** Where picture `i` is in the texture: the coordinates of a point (u, v) of it. */
+  const cell = (i: number, u: number, v: number) => [
+    (Math.floor(i / rows) + u) / cols,
+    1 - ((i % rows) + 1 - v) / rows,
+  ];
   const map = paint(
-    W,
+    W * cols,
     RH * rows,
     (c) =>
-      [...SIGNS, ...letters].forEach((s, i) => {
-        const y = i * RH;
-        if ('bg' in s) {
+      [...SIGNS, ...letters, ...boards].forEach((s: Picture, i) => {
+        c.save();
+        c.translate(Math.floor(i / rows) * W, 0);
+        const y = (i % rows) * RH;
+        if (s.bg) {
           c.fillStyle = s.fg;
           c.fillRect(0, y, W, RH);
           c.fillStyle = s.bg;
@@ -261,6 +289,7 @@ function buildSigns(
           c.fillText(text, 0, 0);
           c.restore();
         });
+        c.restore();
       }),
     { repeat: false, fallback: 0x1d4f91 },
   );
@@ -280,7 +309,7 @@ function buildSigns(
       [-1, 1],
     ]) {
       pos.push(p.x + (rx * a * s.w) / 2, p.y + s.y + b * s.h, p.z + (rz * a * s.w) / 2);
-      uv.push((a + 1) / 2, 1 - (i + 1 - b) / rows);
+      uv.push(...cell(i, (a + 1) / 2, b));
     }
     idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     m.goto(p.x, p.z, true);
@@ -312,10 +341,57 @@ function buildSigns(
       const z = s.z - nx * side - nz * back;
       const v = pos.length / 3;
       pos.push(x, y, z, x, y + s.h, z);
-      uv.push(k / n, 1 - (row + 1) / rows, k / n, 1 - row / rows);
+      uv.push(...cell(row, k / n, 0), ...cell(row, k / n, 1));
       if (k < n) idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
     }
   });
+  let first = SIGNS.length + letters.length;
+  const taken = new Set<ShopFront>();
+  for (const { on, names } of town.shops ?? []) {
+    const rnd = mulberry32(first);
+    for (const f of fronts) {
+      if (taken.has(f) || f.s < on[0] * t.length || f.s > on[1] * t.length) continue;
+      taken.add(f);
+      const len = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+      const [dx, dz] = [(f.b[0] - f.a[0]) / len, (f.b[1] - f.a[1]) / len];
+      const n = Math.floor(len / 6.2);
+      for (let k = 0; k < n; k++) {
+        const row = first + Math.floor(rnd() * names.length);
+        const awning = rnd();
+        if (rnd() < 0.12) continue;
+        const d = (len * (k + 0.5)) / n;
+        const at = (u: number, out: number, h: number) => [
+          f.a[0] + dx * (d + u) - dz * out,
+          f.y + h,
+          f.a[1] + dz * (d + u) + dx * out,
+        ];
+        const hw = SHOP[0] / 2;
+        const v = pos.length / 3;
+        // Seen from the street, a is on the left.
+        pos.push(...at(-hw, 0.1, 2.72), ...at(hw, 0.1, 2.72));
+        pos.push(...at(hw, 0.1, 2.72 + SHOP[1]), ...at(-hw, 0.1, 2.72 + SHOP[1]));
+        uv.push(...cell(row, 0, 0), ...cell(row, 1, 0), ...cell(row, 1, 1), ...cell(row, 0, 1));
+        idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        const [x, , z] = at(0, 1.35, 0);
+        const pr = t.project(x, f.y, z);
+        if (awning < 0.55 && Math.abs(pr.d) > t.wallOffset + 0.4) {
+          m.goto(x, z, true);
+          m.face(
+            [at(-hw, 1.3, 2.3), at(hw, 1.3, 2.3), at(hw, 0.05, 2.74), at(-hw, 0.05, 2.74)],
+            [
+              [0, 0],
+              [0.8, 0],
+              [0.8, 0.2],
+              [0, 0.2],
+            ],
+            'plaster',
+            [0x8c2f2f, 0x2f5d4a, 0xe4dccb, 0x2f3f5c, 0xc2752f][Math.floor(awning * 90) % 5],
+          );
+        }
+      }
+    }
+    first += names.length;
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

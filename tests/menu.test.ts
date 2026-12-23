@@ -105,13 +105,14 @@ describe('Menu', () => {
       'Kielce',
       'Żywiec Opus 5.6',
       'Kielce Opus 5.6',
+      'Neukölln Opus 5.6',
     ]);
     // Map credits come with the track that is built from open map data.
     expect(m.el.querySelector('.track-credits')).toBeNull();
     cards()[4].click();
     expect(m.el.querySelector('.track-credits')!.textContent).toContain('OpenStreetMap');
     cards()[0].click();
-    expect([...cards()].map((c) => c.disabled)).toEqual(Array(6).fill(false));
+    expect([...cards()].map((c) => c.disabled)).toEqual(Array(7).fill(false));
     expect(m.el.querySelector('.track-card .badge')).toBeNull();
     cards()[1].click();
     expect(cards()[1].getAttribute('aria-pressed')).toBe('true');

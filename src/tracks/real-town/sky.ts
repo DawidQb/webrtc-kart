@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HORIZON, loadHorizon } from './data';
+import type { Town } from './spec';
 
 /** Haze colour at the horizon (matches the fog). */
 const HAZE = new THREE.Color(0xbfd0db);
@@ -64,12 +64,12 @@ void main() {
 }
 
 /**
- * The Beskids as they stand round Żywiec: the surveyed heights from 2.5 to 46 km out, seen
- * from the town at their true angles (Skrzyczne with its mast to the west, Żar to the north,
- * Romanka and Pilsko to the south, Babia Góra to the south-east). Drawn behind everything.
+ * The hills as they stand round the town: the surveyed heights from 2.5 to 46 km out, seen
+ * from the town at their true angles. Drawn behind everything.
  */
-export function buildHorizon(sunDir: [number, number, number]): THREE.Mesh {
-  const angle = loadHorizon();
+export function buildHorizon(town: Town, sunDir: [number, number, number]): THREE.Mesh {
+  const HORIZON = town.map.horizon;
+  const angle = town.map.horizonAngles();
   const { az, radii } = HORIZON;
   const n = radii.length;
   const sun = new THREE.Vector3(...sunDir).normalize();
@@ -128,10 +128,11 @@ export function buildHorizon(sunDir: [number, number, number]): THREE.Mesh {
       const b = i * az + ((k + 1) % az);
       idx.push(a, b, a + az, b, b + az, a + az);
     }
-  // Skrzyczne's transmitter mast (87 m), red and white.
+  // A transmitter mast on one of the summits, red and white.
   const extra: number[] = [];
   const tint: number[] = [];
-  const [th, el, d] = HORIZON.peaks.skrzyczne;
+  const { peak, height } = town.mast;
+  const [th, el, d] = HORIZON.peaks[peak];
   const w = 7;
   const bands = 7;
   const side = new THREE.Vector3(-Math.sin(th), 0, Math.cos(th));
@@ -139,8 +140,8 @@ export function buildHorizon(sunDir: [number, number, number]): THREE.Mesh {
   const s = reach(d) / d;
   for (let b = 0; b < bands; b++) {
     const base = n * az + extra.length / 3;
-    const y0 = (b / bands) * 110;
-    const y1 = ((b + 1) / bands) * 110;
+    const y0 = (b / bands) * height;
+    const y1 = ((b + 1) / bands) * height;
     for (const [sd, y] of [
       [-1, y0],
       [1, y0],
@@ -172,9 +173,10 @@ export function buildHorizon(sunDir: [number, number, number]): THREE.Mesh {
   mesh.onBeforeRender = (_r, _s, camera) => {
     const e = camera.matrixWorld.elements;
     const k = 0.85;
+    const eye = HORIZON.eye ?? 16;
     mesh.matrixWorld.makeTranslation(
       HORIZON.cx + (e[12] - HORIZON.cx) * k,
-      16 + (e[13] - 16) * k,
+      eye + (e[13] - eye) * k,
       HORIZON.cz + (e[14] - HORIZON.cz) * k,
     );
   };

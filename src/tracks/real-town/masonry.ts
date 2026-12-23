@@ -200,6 +200,49 @@ class Chunk {
   constructor(readonly fine: boolean) {}
 }
 
+/** A straight beam (width × height) between two points. */
+export function beam(
+  m: Masonry,
+  a: number[],
+  b: number[],
+  [w, h]: [number, number],
+  layer: LayerName,
+  hex: number,
+): void {
+  const d = b.map((v, i) => v - a[i]);
+  const l = Math.hypot(...d) || 1;
+  const flat = Math.hypot(d[0], d[2]);
+  // Sideways (level), and "up" at right angles to the beam.
+  const s = flat > 1e-4 ? [-d[2] / flat, 0, d[0] / flat] : [1, 0, 0];
+  const u = [
+    (s[1] * d[2] - s[2] * d[1]) / -l,
+    (s[2] * d[0] - s[0] * d[2]) / -l,
+    (s[0] * d[1] - s[1] * d[0]) / -l,
+  ];
+  const at = (p: number[], i: number, j: number) =>
+    p.map((v, k) => v + s[k] * i * (w / 2) + u[k] * j * (h / 2));
+  const ring = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ];
+  for (let k = 0; k < 4; k++) {
+    const [p, q] = [ring[k], ring[(k + 1) % 4]];
+    m.face(
+      [at(a, p[0], p[1]), at(a, q[0], q[1]), at(b, q[0], q[1]), at(b, p[0], p[1])],
+      [
+        [0, 0],
+        [0.1, 0],
+        [0.1, l / 4],
+        [0, l / 4],
+      ],
+      layer,
+      hex,
+    );
+  }
+}
+
 /** The sky's colour in a direction, as seen in window panes and water. */
 export const SKY_GLSL = /* glsl */ `
 vec3 skyReflection(vec3 dir) {

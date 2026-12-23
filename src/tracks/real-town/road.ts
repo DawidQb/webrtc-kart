@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
-import { PLACES } from './data';
 import { blotches, canvas, grain, grey, paint } from './textures';
-import { BRIDGES } from './terrain';
+import type { Barrier, Town } from './spec';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -29,187 +28,6 @@ export type RoadMaterial =
   | 'hedge'
   | 'banner'
   | 'ballast';
-
-type Barrier =
-  | 'railing'
-  | 'crowd'
-  | 'guardrail'
-  | 'gardens'
-  | 'iron'
-  | 'rail'
-  | 'bridge'
-  | 'foot'
-  | 'hedge'
-  | 'wall';
-
-interface Section {
-  name: string;
-  from: number;
-  to: number;
-  surface: 'asphalt' | 'asphaltOld' | 'alley' | 'setts' | 'planks';
-  /** What lies beside the road: town pavement, a grass verge or a bridge deck. */
-  side: 'pavement' | 'verge' | 'deck';
-  left: Barrier;
-  right: Barrier;
-  /** Painted lines: centre dashes, edge lines. */
-  lines: boolean;
-}
-
-const P = PLACES;
-
-/** The lap, section by section (fractions of the lap, in driving order). */
-export const SECTIONS: Section[] = [
-  {
-    name: 'rynek',
-    from: 0,
-    to: P.komorowskich,
-    surface: 'setts',
-    side: 'pavement',
-    left: 'crowd',
-    right: 'crowd',
-    lines: false,
-  },
-  {
-    name: 'komorowskich',
-    from: P.komorowskich,
-    to: P.witosa,
-    surface: 'asphalt',
-    side: 'pavement',
-    left: 'railing',
-    right: 'railing',
-    lines: true,
-  },
-  {
-    name: 'rondo',
-    from: P.witosa,
-    to: P.kopernika,
-    surface: 'asphalt',
-    side: 'verge',
-    left: 'guardrail',
-    right: 'guardrail',
-    lines: true,
-  },
-  {
-    name: 'kopernika',
-    from: P.kopernika,
-    to: P.bridgeFrom,
-    surface: 'asphalt',
-    side: 'verge',
-    left: 'gardens',
-    right: 'guardrail',
-    lines: true,
-  },
-  {
-    name: 'sporyski',
-    from: P.bridgeFrom,
-    to: P.bridgeTo,
-    surface: 'asphalt',
-    side: 'deck',
-    left: 'bridge',
-    right: 'bridge',
-    lines: true,
-  },
-  {
-    name: 'sporysz',
-    from: P.bridgeTo,
-    to: P.climbFrom,
-    surface: 'asphaltOld',
-    side: 'verge',
-    left: 'gardens',
-    right: 'gardens',
-    lines: false,
-  },
-  {
-    name: 'grojec',
-    from: P.climbFrom,
-    to: P.amfiteatr - 0.02,
-    surface: 'asphaltOld',
-    side: 'verge',
-    left: 'rail',
-    right: 'guardrail',
-    lines: false,
-  },
-  {
-    name: 'amfiteatr',
-    from: P.amfiteatr - 0.02,
-    to: P.footFrom,
-    surface: 'asphaltOld',
-    side: 'verge',
-    left: 'rail',
-    right: 'iron',
-    lines: false,
-  },
-  {
-    name: 'kladka',
-    from: P.footFrom,
-    to: P.footTo,
-    surface: 'planks',
-    side: 'deck',
-    left: 'foot',
-    right: 'foot',
-    lines: false,
-  },
-  {
-    name: 'witosa',
-    from: P.footTo,
-    to: P.witosaPark,
-    surface: 'asphaltOld',
-    side: 'verge',
-    left: 'rail',
-    right: 'rail',
-    lines: false,
-  },
-  {
-    name: 'park',
-    from: P.witosaPark,
-    to: P.castleGarden,
-    surface: 'alley',
-    side: 'verge',
-    left: 'iron',
-    right: 'iron',
-    lines: false,
-  },
-  {
-    name: 'garden',
-    from: P.castleGarden,
-    to: P.gateFrom - 0.003,
-    surface: 'alley',
-    side: 'verge',
-    left: 'hedge',
-    right: 'hedge',
-    lines: false,
-  },
-  {
-    name: 'gate',
-    from: P.gateFrom - 0.003,
-    to: P.gateTo + 0.002,
-    surface: 'setts',
-    side: 'pavement',
-    left: 'wall',
-    right: 'wall',
-    lines: false,
-  },
-  {
-    name: 'kosciuszki',
-    from: P.gateTo + 0.002,
-    to: P.rynekFrom,
-    surface: 'setts',
-    side: 'pavement',
-    left: 'crowd',
-    right: 'railing',
-    lines: false,
-  },
-  {
-    name: 'rynek',
-    from: P.rynekFrom,
-    to: 1,
-    surface: 'setts',
-    side: 'pavement',
-    left: 'crowd',
-    right: 'crowd',
-    lines: false,
-  },
-];
 
 const CHUNK = 300;
 
@@ -317,6 +135,7 @@ export interface RoadExtras {
 
 export function buildRoad(
   t: Track,
+  town: Town,
   materials: Record<RoadMaterial, THREE.Material>,
 ): { meshes: THREE.Mesh[]; extras: RoadExtras } {
   const L = new Lofts(t);
@@ -325,10 +144,10 @@ export function buildRoad(
   const wall = t.wallOffset;
   const rnd = mulberry32(945);
   const at = (f: number) => Math.round(f * t.n);
-  const rails = [P.railSporysz, P.railPark].map(at);
+  const rails = town.crossings.map(at);
   const nearRails = (i: number) => rails.some((r) => Math.abs(i - r) < 7);
 
-  for (const s of SECTIONS) {
+  for (const s of town.sections) {
     const a = at(s.from);
     const b = at(s.to);
     // The carriageway, with a slight camber that only the light can see.
@@ -409,13 +228,8 @@ export function buildRoad(
       buildBarrier(L, extras, barrier, sd, a, b, rnd, nearRails);
     }
   }
-  bridges(L, t, at);
-  zebra(L, at(0.0445));
-  zebra(L, at(0.118));
-  zebra(L, at(0.192));
-  zebra(L, at(0.243));
-  zebra(L, at(0.332));
-  zebra(L, at(0.376));
+  bridges(L, town, at);
+  for (const f of town.zebras) zebra(L, at(f));
   return { meshes: L.build(materials), extras };
 }
 
@@ -572,11 +386,12 @@ function hedge(L: Lofts, a: number, b: number, sd: number, h: number) {
   L.loft('hedge', a, b, prof, [1.6, 1.6]);
 }
 
-/** Deck edges, undersides and abutments of the two bridges. */
-function bridges(L: Lofts, t: Track, at: (f: number) => number) {
-  for (const [name, b] of Object.entries(BRIDGES)) {
+/** Deck edges, undersides and abutments of the bridges. */
+function bridges(L: Lofts, town: Town, at: (f: number) => number) {
+  for (const b of Object.values(town.bridges)) {
+    const { t } = L;
     const w = t.wallOffset + 0.3;
-    const deep = name === 'sporyski' ? 0.95 : 0.6;
+    const deep = b.deep;
     const a = at(b.from) - 1;
     const e = at(b.to) + 1;
     L.loft(
@@ -756,13 +571,7 @@ export function leaves(
   }
 }
 
-function banners(c: Ctx, w: number, h: number) {
-  const items: [string, string, string][] = [
-    ['#0f4c81', '#ffffff', 'ŻYWIEC'],
-    ['#ffffff', '#b5232b', 'GRAND PRIX SPORYSZA'],
-    ['#2c6e49', '#ffffff', 'BESKIDY'],
-    ['#f2c230', '#222222', 'WEBRTC KART'],
-  ];
+const banners = (items: Town['banners']) => (c: Ctx, w: number, h: number) => {
   const bw = w / items.length;
   items.forEach(([bg, fg, text], i) => {
     c.fillStyle = bg;
@@ -775,9 +584,12 @@ function banners(c: Ctx, w: number, h: number) {
     while (c.measureText(text).width > bw - 30);
     c.fillText(text, (i + 0.5) * bw, h / 2 + 3);
   });
-}
+};
 
-export function roadMaterials(ground: THREE.Material): {
+export function roadMaterials(
+  ground: THREE.Material,
+  words: Town['banners'],
+): {
   materials: Record<RoadMaterial, THREE.Material>;
   textures: THREE.Texture[];
 } {
@@ -960,7 +772,7 @@ export function roadMaterials(ground: THREE.Material): {
         0x42622f,
       ),
       banner: (() => {
-        const map = paint(2048, 128, banners, { fallback: 0x0f4c81 });
+        const map = paint(2048, 128, banners(words), { fallback: 0x0f4c81 });
         textures.push(map);
         return new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide });
       })(),

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import { buildKielceScenery } from './kielce-scenery';
+import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 import type { TrackId } from './types';
-import { buildZywiecRealScenery } from './zywiec-real/scenery';
+import { buildTownScenery } from './real-town/scenery';
+import { ZYWIEC } from './zywiec-real/town';
 import { buildZywiecScenery } from './zywiec-scenery';
 
 type SceneryBuilder = (
@@ -23,7 +25,16 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     neon: { build: buildNeonScenery },
     zywiec: { build: buildZywiecScenery, ownGround: true },
     kielce: { build: buildKielceScenery, ownGround: true },
-    'zywiec-real': { build: buildZywiecRealScenery, ownGround: true, ownRoad: true },
+    'zywiec-real': {
+      build: (t, g, d) => buildTownScenery(ZYWIEC, t, g, d),
+      ownGround: true,
+      ownRoad: true,
+    },
+    'kielce-real': {
+      build: (t, g, d) => buildTownScenery(KIELCE, t, g, d),
+      ownGround: true,
+      ownRoad: true,
+    },
   };
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */

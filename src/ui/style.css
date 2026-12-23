@@ -554,6 +554,24 @@ table.results tr.me td {
     #4d7078 100%
   );
 }
+.track-card.kielce-real {
+  /* The city: summer sky, the bus station's bronze dome, Korona's gold, setts, spring blocks. */
+  background:
+    radial-gradient(ellipse 34% 26% at 50% 46%, #5d4f45 0 98%, transparent 100%),
+    linear-gradient(
+      180deg,
+      #8fc0ea 0%,
+      #dfe9ee 45%,
+      #2f3236 46%,
+      #43474b 53%,
+      #cdb88a 54%,
+      #b9a274 70%,
+      #a8532e 71%,
+      #c9694c 80%,
+      #8d8f91 81%,
+      #6f7173 100%
+    );
+}
 .track-credits {
   flex-basis: 100%;
   margin: -0.2rem 0 0;

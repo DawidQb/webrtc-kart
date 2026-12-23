@@ -93,7 +93,7 @@ describe('songs', () => {
   });
 
   it('every track races to its own song (the two Żywiec tracks share one)', () => {
-    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id === 'zywiec-real' ? 'zywiec' : id);
+    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id.replace('-real', ''));
   });
 
   it('reads written bars: notes in 16ths, rests, sharps and flats', () => {

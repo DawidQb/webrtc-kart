@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
-import { loadRoads, loadTrees, PLACES, TREE_KINDS } from './data';
+import { TREE_KINDS, type TreeKind } from './map';
+import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 import { canvas, paint } from './textures';
 
@@ -22,7 +23,7 @@ interface Species {
 }
 
 const round = (t: number) => Math.sqrt(Math.max(0, 1 - (2 * t - 0.85) ** 2 / 1.32));
-type Kind = (typeof TREE_KINDS)[number];
+type Kind = TreeKind;
 const SPECIES: Record<Kind, Species> = {
   broadleaf: {
     tones: ['#22381a', '#2f4d22', '#40642c', '#557d38', '#6f9548'],
@@ -366,22 +367,11 @@ function drawSpray(
   }
 }
 
-/** Small round trees in tubs on the Rynek. */
-const SQUARE_TREES = [
-  [-5, -68],
-  [1, -69],
-  [7, -68],
-  [14, -59],
-  [12, -36],
-  [-9, -45],
-  [-10, -35],
-  [2, -34],
-];
-
 const TILE = 512;
 
 export function buildTrees(
   t: Track,
+  town: Town,
   terrain: RealTerrain,
 ): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
   const names = [...TREE_KINDS];
@@ -450,18 +440,13 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
 #include <alphatest_fragment>`,
       );
   };
-  const map = loadTrees();
-  // The trimmed little trees on the Rynek,.
-  const extra: [number, number, Kind, number][] = [
-    ...SQUARE_TREES.map(([x, z]): [number, number, Kind, number] => [x, z, 'lime', 24]),
-  ];
+  const map = town.map.trees();
+  const extra = town.trees;
   const count = map.count + extra.length;
   const pos = [...map.pos, ...extra.flatMap(([x, z]) => [x, z])];
   const kind = [...map.kind, ...extra.map((e) => names.indexOf(e[2]))];
   const size = [...map.size, ...extra.map((e) => e[3])];
   const rnd = mulberry32(88);
-  // Nothing grows up through the footbridge's arches.
-  const clear = [PLACES.footFrom * t.length - 8, PLACES.footTo * t.length + 8];
   // Map squares, so that only the trees in view are drawn.
   const lists = new Map<string, { m: THREE.Matrix4; c: THREE.Color; kind: number }[]>();
   const q = new THREE.Quaternion();
@@ -472,7 +457,8 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     const name = names[kind[i]];
     const s = SPECIES[name];
     const pr = t.project(x, 0, z);
-    if (pr.s > clear[0] && pr.s < clear[1] && Math.abs(pr.d) < 15) continue;
+    const bare = ([a, b]: [number, number]) => pr.s > a * t.length - 8 && pr.s < b * t.length + 8;
+    if (Math.abs(pr.d) < 15 && town.treeless.some(bare)) continue;
     const at = t.pointAt(pr.s, 0);
     const d = Math.hypot(x - at.x, z - at.z);
     const near = d < 48;
@@ -528,6 +514,7 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
 /** Tufts of grass and meadow flowers along the open parts of the road. */
 export function buildGrass(
   t: Track,
+  town: Town,
   terrain: RealTerrain,
 ): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
   const map = paint(
@@ -570,12 +557,13 @@ export function buildGrass(
   };
   const geo = cards(2, 0, 1);
   // No grass on the side streets and paths: 2 m squares of the map that a road covers.
+  const area = town.paint;
   const paved = new Set<string>();
   const square = (x: number, z: number) => `${Math.floor(x / 2)},${Math.floor(z / 2)}`;
-  for (const { width, line } of loadRoads())
+  for (const { width, line } of town.map.roads())
     for (let i = 0; i < line.length - 2; i += 2) {
       const [ax, az, bx, bz] = line.subarray(i, i + 4);
-      if (Math.min(ax, bx) > 1100 || Math.max(ax, bx) < -400) continue;
+      if (Math.min(ax, bx) > area.x + area.w || Math.max(ax, bx) < area.x) continue;
       const l = Math.hypot(bx - ax, bz - az) || 1;
       const w = width / 2 + 0.6;
       for (let a = 0; a <= l; a += 1)
@@ -591,13 +579,11 @@ export function buildGrass(
   const lists = new Map<number, THREE.Matrix4[]>();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const from = Math.round(PLACES.witosa * t.n);
-  const to = Math.round(PLACES.castleGarden * t.n);
-  const skip = [
-    [PLACES.bridgeFrom, PLACES.bridgeTo],
-    [PLACES.footFrom, PLACES.footTo],
-  ].map(([a, b]) => [a * t.n - 6, b * t.n + 6]);
-  for (let i = from; i < to; i++) {
+  const skip = Object.values(town.bridges).map((b) => [b.from * t.n - 6, b.to * t.n + 6]);
+  const open: number[] = [];
+  for (const [a, b] of town.grass)
+    for (let i = Math.round(a * t.n); i < Math.round(b * t.n); i++) open.push(i);
+  for (const i of open) {
     if (skip.some(([a, b]) => i > a && i < b)) continue;
     for (const sd of [-1, 1])
       for (let k = 0; k < 2; k++) {

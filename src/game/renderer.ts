@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { TrackTheme } from '../tracks/types';
 
 export interface RenderContext {
   renderer: THREE.WebGLRenderer;
@@ -47,6 +48,17 @@ export class ResolutionGovernor {
 
 /** How far the camera sees (m): scenery beyond it is cut off. */
 export const CAMERA_FAR = 2000;
+const CAMERA_NEAR = 0.1;
+
+/** Set how near and far the camera sees on this track. */
+export function applyView(
+  camera: THREE.PerspectiveCamera,
+  { view }: Pick<TrackTheme, 'view'>,
+): void {
+  camera.near = view?.near ?? CAMERA_NEAR;
+  camera.far = view?.far ?? CAMERA_FAR;
+  camera.updateProjectionMatrix();
+}
 
 export function createRenderContext(container: HTMLElement): RenderContext {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -60,7 +72,7 @@ export function createRenderContext(container: HTMLElement): RenderContext {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.1, CAMERA_FAR);
+  const camera = new THREE.PerspectiveCamera(70, 1, CAMERA_NEAR, CAMERA_FAR);
 
   const resize = () => {
     const w = container.clientWidth || window.innerWidth;

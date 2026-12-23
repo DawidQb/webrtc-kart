@@ -8,10 +8,14 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
   describe(`track: ${id}`, () => {
     const t = getTrack(id);
 
-    it('has a lap length that gives ~45–60 s laps (Kielce: ~60–75 s)', () => {
+    it('has a lap length that gives ~45–60 s laps (Kielce: ~60–75 s, true-scale Żywiec: one of ~4 min)', () => {
       // Top speed ~28 m/s, typical average ~18–21 m/s. Kielce is longer on purpose, so more
       // of the real places fit.
-      const [min, max] = id === 'kielce' ? [1450, 1750] : [800, 1250];
+      const lengths: Partial<Record<TrackId, [number, number]>> = {
+        kielce: [1450, 1750],
+        'zywiec-real': [5000, 5600],
+      };
+      const [min, max] = lengths[id] ?? [800, 1250];
       expect(t.length).toBeGreaterThan(min);
       expect(t.length).toBeLessThan(max);
     });
@@ -31,7 +35,8 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
           const dist = Math.hypot(t.px[i] - t.px[j], t.pz[i] - t.pz[j]);
           const dy = Math.abs(t.py[i] - t.py[j]);
           if (dy >= 6) continue; // bridge over underpass
-          expect(dist, `samples ${i} and ${j}`).toBeGreaterThanOrEqual(need);
+          // (Asserting millions of good pairs is slow: only report the bad ones.)
+          if (dist < need) expect(dist, `samples ${i} and ${j}`).toBeGreaterThanOrEqual(need);
         }
       }
     });

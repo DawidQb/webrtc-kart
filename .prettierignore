@@ -6,3 +6,4 @@ test-results
 playwright-report
 PRD.md
 dist-unlock
+src/tracks/zywiec-real/data.json

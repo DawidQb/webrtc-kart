@@ -9,6 +9,7 @@ import { TRACK_DEFS } from '../tracks';
 import { TRACK_IDS } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
+import { trackCredits } from './track-credits';
 
 export interface NetApi {
   create(): Connection;
@@ -237,11 +238,13 @@ export class MultiplayerPanel {
         ) as HTMLButtonElement;
         b.disabled = !host || !TRACK_DEFS[id];
         b.addEventListener('click', () => {
-          lobby.setSettings({ track: id });
           updateSettings({ track: id });
+          // (Each track has its own number of laps.)
+          lobby.setSettings({ track: id, laps: this.net.settings().laps });
         });
         return b;
       }),
+      trackCredits(st.track),
     );
     const diff = h(
       'div',

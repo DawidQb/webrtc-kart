@@ -46,6 +46,7 @@ export const sw: Messages = {
   'track.neon': 'Jiji la Neon',
   'track.zywiec': 'Żywiec',
   'track.kielce': 'Kielce',
+  'track.zywiec-real': 'Żywiec Opus 5.6',
   'settings.language': 'Lugha',
   'settings.music': 'Muziki',
   'settings.sfx': 'Athari za sauti',

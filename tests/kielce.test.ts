@@ -23,8 +23,8 @@ const bridge = all.filter((i) => onBridge(t, i));
 const quarry = all.filter((i) => quarryE(t.px[i], t.pz[i]) < 0.9);
 
 describe('Kielce track', () => {
-  it('is the fourth track: a 1.5–1.75 km lap, longer than the others', () => {
-    expect(TRACK_IDS).toEqual(['coastal', 'neon', 'zywiec', 'kielce']);
+  it('is the fourth track: a 1.5–1.75 km lap, longer than the first three', () => {
+    expect(TRACK_IDS.slice(0, 4)).toEqual(['coastal', 'neon', 'zywiec', 'kielce']);
     expect(t.length).toBeGreaterThan(1450);
     expect(t.length).toBeLessThan(1750);
     for (const id of ['coastal', 'neon', 'zywiec'] as const)

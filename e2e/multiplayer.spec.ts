@@ -134,9 +134,9 @@ test('rematch with a track change, several times in a row', async ({ context }) 
   for (let round = 0; round < tracks.length; round++) {
     if (round > 0) {
       for (const p of [host, guest]) await p.getByRole('button', { name: 'Rewanż' }).click();
-      await host.getByRole('button', { name: tracks[round] }).click();
+      await host.getByRole('button', { name: tracks[round], exact: true }).click();
     }
-    await expect(guest.locator('.lobby .track-card.active')).toContainText(tracks[round], {
+    await expect(guest.locator('.lobby .track-card.active')).toHaveAccessibleName(tracks[round], {
       timeout: 60_000,
     });
     await guest.getByRole('button', { name: 'Jestem gotowy!' }).click();

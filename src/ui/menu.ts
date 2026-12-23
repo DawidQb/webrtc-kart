@@ -15,6 +15,7 @@ import { formatTime } from '../game/race';
 import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
 import { MultiplayerPanel, type NetApi } from './multiplayer';
+import { trackCredits } from './track-credits';
 
 export type MenuPage = 'main' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
 
@@ -198,6 +199,7 @@ export class Menu {
         }
         return b;
       }),
+      trackCredits(s.track),
     );
   }
 

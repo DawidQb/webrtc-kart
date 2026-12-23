@@ -1,0 +1,467 @@
+import * as THREE from 'three';
+import { mulberry32 } from '../../util/rng';
+
+/**
+ * All surface textures, drawn in code: plaster, windows, roof tiles, asphalt, setts, fences,
+ * leaves. Without a 2D canvas (unit tests) they are plain one-pixel textures.
+ */
+type Ctx = CanvasRenderingContext2D;
+
+export function canvas(
+  w: number,
+  h: number,
+): { el: HTMLCanvasElement; c: CanvasRenderingContext2D } | null {
+  // jsdom has a document but no canvas (and logs an error when asked for one).
+  if (typeof document === 'undefined' || /jsdom/i.test(globalThis.navigator?.userAgent ?? ''))
+    return null;
+  const el = document.createElement('canvas');
+  el.width = w;
+  el.height = h;
+  const c = el.getContext('2d', { willReadFrequently: true });
+  return c ? { el, c } : null;
+}
+
+const blank = (hex = 0xffffff) => {
+  const c = new THREE.Color(hex);
+  const t = new THREE.DataTexture(new Uint8Array([c.r * 255, c.g * 255, c.b * 255, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+};
+
+/** A repeating (or clamped) colour texture painted by `draw`. */
+export function paint(
+  w: number,
+  h: number,
+  draw: (c: Ctx, w: number, h: number) => void,
+  opts: { repeat?: boolean; fallback?: number; mips?: boolean } = {},
+): THREE.Texture {
+  const cv = canvas(w, h);
+  if (!cv) return blank(opts.fallback);
+  draw(cv.c, w, h);
+  const t = new THREE.CanvasTexture(cv.el);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = opts.repeat === false ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.generateMipmaps = opts.mips !== false;
+  if (opts.mips === false) t.minFilter = THREE.LinearFilter;
+  return t;
+}
+
+export const grey = (v: number, a = 1) => `rgba(${v | 0},${v | 0},${v | 0},${a})`;
+
+/** Fine per-pixel grain: every pixel's brightness changes by up to ±amp. */
+export function grain(c: Ctx, w: number, h: number, amp: number, seed = 1): void {
+  const rnd = mulberry32(seed);
+  const img = c.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = (rnd() - 0.5) * 2 * amp;
+    d[i] += v;
+    d[i + 1] += v;
+    d[i + 2] += v;
+  }
+  c.putImageData(img, 0, 0);
+}
+
+/** Soft blotches that wrap round the edges, so the texture still tiles. */
+export function blotches(
+  c: Ctx,
+  w: number,
+  h: number,
+  n: number,
+  r: [number, number],
+  style: (rnd: () => number) => string,
+  seed = 2,
+): void {
+  const rnd = mulberry32(seed);
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const rad = r[0] + rnd() * (r[1] - r[0]);
+    const s = style(rnd);
+    for (const ox of [-w, 0, w])
+      for (const oy of [-h, 0, h]) {
+        if (x + ox + rad < 0 || x + ox - rad > w || y + oy + rad < 0 || y + oy - rad > h) continue;
+        const g = c.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+        g.addColorStop(0, s);
+        g.addColorStop(1, s.replace(/[\d.]+\)$/, '0)'));
+        c.fillStyle = g;
+        c.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+      }
+  }
+}
+
+// --- building surfaces -----------------------------------------------------------------------
+
+/** The layers of the building texture array. */
+export const LAYER = {
+  plaster: 0,
+  house: 1,
+  tenement: 2,
+  tenementArch: 3,
+  shop: 4,
+  block: 5,
+  blockPlain: 6,
+  industrial: 7,
+  retail: 8,
+  wood: 9,
+  tiles: 10,
+  sheet: 11,
+  bitumen: 12,
+  stone: 13,
+  public: 14,
+  concrete: 15,
+} as const;
+
+const SIZE = 512;
+
+/**
+ * One layer: a colour canvas and a mask canvas. Mask: white = takes the building's own colour,
+ * mid grey = keeps its own colour (frames, doors, signs), black = glass.
+ */
+class Layer {
+  constructor(
+    readonly c: Ctx,
+    readonly m: Ctx,
+    readonly rnd: () => number,
+  ) {}
+  rect(x: number, y: number, w: number, h: number, colour: string, mask: 'tint' | 'own' | 'glass') {
+    this.c.fillStyle = colour;
+    this.c.fillRect(x, y, w, h);
+    this.m.fillStyle = mask === 'tint' ? '#fff' : mask === 'own' ? '#808080' : '#000';
+    this.m.fillRect(x, y, w, h);
+  }
+
+  /** A shadow or stain over whatever is there (the mask stays). */
+  shade(x: number, y: number, w: number, h: number, a: number) {
+    this.c.fillStyle = a > 0 ? `rgba(0,0,0,${a})` : `rgba(255,255,255,${-a})`;
+    this.c.fillRect(x, y, w, h);
+  }
+
+  plaster(v = 232, amp = 7) {
+    this.rect(0, 0, SIZE, SIZE, grey(v), 'tint');
+    blotches(this.c, SIZE, SIZE, 40, [30, 110], (r) => grey(r() < 0.5 ? 150 : 255, 0.09), 5);
+    // Rain streaks.
+    for (let i = 0; i < 60; i++) {
+      const h = 40 + this.rnd() * 160;
+      this.shade(this.rnd() * SIZE, this.rnd() * SIZE, 1 + this.rnd() * 3, h, 0.025);
+    }
+    grain(this.c, SIZE, SIZE, amp, 9);
+  }
+
+  /** Glass with curtains, blinds or a dark room behind, in a white (or given) frame. */
+  window(
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    o: { frame?: string; panes?: number; bar?: boolean; sill?: boolean; blind?: boolean } = {},
+  ) {
+    const { frame = '#f1f1ec', panes = 2, bar = false, sill = true, blind = true } = o;
+    const f = Math.max(3, w * 0.055);
+    this.shade(x - 3, y - 4, w + 6, h + 6, 0.22); // the reveal
+    this.rect(x, y, w, h, frame, 'own');
+    const pw = (w - f * (panes + 1)) / panes;
+    const roll = this.rnd();
+    const curtain = this.rnd();
+    for (let i = 0; i < panes; i++) {
+      const px = x + f + i * (pw + f);
+      const g = this.c.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, '#39434c');
+      g.addColorStop(1, '#1d2329');
+      this.rect(px, y + f, pw, h - 2 * f, '#232a31', 'glass');
+      this.c.fillStyle = g;
+      this.c.fillRect(px, y + f, pw, h - 2 * f);
+      if (curtain < 0.55) {
+        // Net curtains, gathered in folds.
+        const cw = curtain < 0.3 ? pw : pw * 0.45;
+        const cx = i % 2 && curtain >= 0.3 ? px + pw - cw : px;
+        for (let k = 0; k < cw; k += 4) {
+          this.c.fillStyle = `rgba(226,226,218,${0.34 + 0.2 * Math.sin(k * 1.3)})`;
+          this.c.fillRect(cx + k, y + f, 3, (h - 2 * f) * (curtain < 0.15 ? 0.6 : 1));
+        }
+      }
+    }
+    if (bar) this.rect(x, y + h * 0.3, w, f * 0.9, frame, 'own');
+    if (blind && roll < 0.16) {
+      const bh = h * (0.25 + this.rnd() * 0.6);
+      this.rect(x + 1, y, w - 2, bh, '#c9c5ba', 'own');
+      for (let k = 0; k < bh; k += 5) this.shade(x + 1, y + k, w - 2, 1.4, 0.18);
+    }
+    if (sill) {
+      this.rect(x - 5, y + h, w + 10, 5, '#b9b6ae', 'own');
+      this.shade(x - 5, y + h + 5, w + 10, 5, 0.2);
+    }
+  }
+}
+
+/** A raised surround (white, as on the old town houses). */
+function surround(l: Layer, x: number, y: number, w: number, h: number, t: number) {
+  l.shade(x - t - 1, y - t, w + 2 * t + 5, h + t + 5, 0.16);
+  l.rect(x - t, y - t, w + 2 * t, h + 2 * t, '#efece3', 'own');
+}
+
+const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
+  plaster: (l) => l.plaster(),
+  // Family houses: 3 bays × 2 floors, PVC windows, here and there a balcony door.
+  house: (l) => {
+    l.plaster();
+    for (const row of [0, 1])
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        const y = row * 256;
+        const door = row === 1 && col === 1;
+        if (door) l.window(cx - 40, y + 60, 80, 170, { sill: false, blind: false });
+        else {
+          const w = col === 2 ? 66 : 84;
+          l.window(cx - w / 2, y + 70, w, 108, { panes: col === 2 ? 1 : 2 });
+        }
+      }
+  },
+  tenement: (l) => {
+    l.plaster(236, 6);
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      // A string course between the floors.
+      l.rect(0, y + 238, SIZE, 12, '#ece8de', 'own');
+      l.shade(0, y + 250, SIZE, 6, 0.24);
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        surround(l, cx - 33, y + 58, 66, 140, 11);
+        l.rect(cx - 52, y + 36, 104, 9, '#f1eee5', 'own'); // a cornice over the window
+        l.shade(cx - 52, y + 45, 104, 5, 0.26);
+        l.window(cx - 33, y + 58, 66, 140, { bar: true, blind: false });
+      }
+    }
+  },
+  tenementArch: (l) => {
+    l.plaster(236, 6);
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      l.rect(0, y + 236, SIZE, 14, '#ece8de', 'own');
+      l.shade(0, y + 250, SIZE, 6, 0.24);
+      // Rusticated bands.
+      for (let k = 0; k < 236; k += 34) l.shade(0, y + k, SIZE, 2, 0.1);
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        surround(l, cx - 34, y + 66, 68, 134, 9);
+        for (const c of [l.c, l.m]) {
+          c.fillStyle = c === l.c ? '#efece3' : '#808080';
+          c.beginPath();
+          c.moveTo(cx - 52, y + 50);
+          c.lineTo(cx, y + 20);
+          c.lineTo(cx + 52, y + 50);
+          c.fill();
+        }
+        l.shade(cx - 50, y + 50, 100, 5, 0.25);
+        l.window(cx - 34, y + 66, 68, 134, { bar: true, blind: false });
+      }
+    }
+  },
+  // Shop fronts: glass, doors, awnings and plain signs (3 bays × 1 floor, two versions).
+  shop: (l) => {
+    l.plaster(222, 8);
+    const signs = ['#2f5d4a', '#7d2f2f', '#31517c', '#3a3a3a', '#8a6a2d', '#5b3b66'];
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      l.rect(0, y + 226, SIZE, 30, '#8b867c', 'own'); // plinth
+      for (const col of [0, 1, 2]) {
+        const x = col * (SIZE / 3) + 14;
+        const w = SIZE / 3 - 28;
+        const sign = signs[Math.floor(l.rnd() * signs.length)];
+        l.rect(x, y + 20, w, 30, sign, 'own');
+        l.shade(x, y + 50, w, 6, 0.3);
+        // A line of light "lettering" (no real names).
+        for (let k = x + 14; k < x + w - 20; k += 9 + l.rnd() * 8)
+          l.rect(k, y + 29, 5 + l.rnd() * 4, 12, '#ece7d8', 'own');
+        const door = (col + row) % 3 === 1;
+        l.rect(x, y + 58, w, 178, door ? '#574a3c' : '#4a4d50', 'own');
+        if (door) {
+          l.rect(x + 12, y + 66, w * 0.36, 160, '#242b31', 'glass');
+          l.rect(x + w * 0.52, y + 66, w * 0.4, 118, '#2b333a', 'glass');
+        } else l.rect(x + 7, y + 66, w - 14, 140, '#2b333a', 'glass');
+        if (l.rnd() < 0.35)
+          for (let k = 0; k < w; k += 18) l.rect(x + k, y + 56, 9, 26, '#d8d0bf', 'own');
+      }
+    }
+  },
+  // Prefabricated blocks after insulation: smooth pastel walls, balconies in a colour band.
+  block: (l) => {
+    l.plaster(238, 4);
+    for (const row of [0, 1]) {
+      const y = row * 256;
+      l.shade(0, y + 254, SIZE, 2, 0.08);
+      l.window(24, y + 70, 118, 112, { panes: 2 });
+      l.window(386, y + 70, 102, 112, { panes: 2 });
+      // The loggia: deep shade, a door and a window behind the railing.
+      l.rect(180, y + 34, 170, 206, '#8f8a80', 'own');
+      l.shade(180, y + 34, 170, 60, 0.35);
+      l.window(196, y + 74, 62, 150, { panes: 1, sill: false, blind: false });
+      l.window(272, y + 74, 66, 96, { panes: 1, blind: false });
+      l.rect(174, y + 160, 182, 80, ['#c98f5a', '#7f9a86'][row], 'own');
+      for (let k = 176; k < 354; k += 12) l.shade(k, y + 160, 1.5, 80, 0.12);
+      l.rect(172, y + 155, 186, 6, '#dcdad4', 'own');
+    }
+  },
+  blockPlain: (l) => {
+    l.plaster(238, 4);
+    for (const row of [0, 1])
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        const w = col === 1 ? 62 : 104;
+        l.window(cx - w / 2, row * 256 + 72, w, 108, { panes: col === 1 ? 1 : 2 });
+      }
+  },
+  industrial: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(226), 'tint');
+    for (let x = 0; x < SIZE; x += 16) {
+      l.shade(x, 0, 6, SIZE, 0.09);
+      l.shade(x + 8, 0, 3, SIZE, -0.18);
+    }
+    l.rect(0, 60, SIZE, 62, '#d9dcdd', 'own');
+    for (let x = 4; x < SIZE; x += 64) l.rect(x, 65, 57, 52, '#39444d', 'glass');
+    l.shade(0, 122, SIZE, 6, 0.2);
+    // Loading doors.
+    l.rect(300, 330, 130, 182, '#9aa3a8', 'own');
+    for (let k = 334; k < 512; k += 16) l.shade(300, k, 130, 2, 0.2);
+    l.rect(60, 390, 56, 122, '#6d7579', 'own');
+    grain(l.c, SIZE, SIZE, 5, 11);
+  },
+  retail: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(228), 'tint');
+    for (let y = 0; y < SIZE; y += 64) l.shade(0, y, SIZE, 2, 0.16);
+    for (let x = 0; x < SIZE; x += 128) l.shade(x, 0, 2, SIZE, 0.16);
+    l.rect(24, 250, 464, 230, '#4d5357', 'own');
+    for (let x = 30; x < 480; x += 91) l.rect(x, 256, 85, 218, '#2a333a', 'glass');
+    l.rect(0, 210, SIZE, 30, '#d3d6d6', 'own');
+    l.shade(0, 240, SIZE, 8, 0.25);
+    grain(l.c, SIZE, SIZE, 3, 12);
+  },
+  // Log houses, as they still stand here and there in Sporysz.
+  wood: (l) => {
+    l.rect(0, 0, SIZE, SIZE, '#6e5139', 'tint');
+    for (let y = 0; y < SIZE; y += 32) {
+      l.shade(0, y, SIZE, 5, 0.45);
+      l.shade(0, y + 8, SIZE, 6, -0.1);
+      for (let k = 0; k < 14; k++)
+        l.shade(l.rnd() * SIZE, y + 6 + l.rnd() * 24, 40 + l.rnd() * 120, 1.5, 0.16);
+    }
+    for (const row of [0, 1])
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        surround(l, cx - 32, row * 256 + 84, 64, 92, 8);
+        l.window(cx - 32, row * 256 + 84, 64, 92, { bar: true, blind: false });
+      }
+    grain(l.c, SIZE, SIZE, 9, 13);
+  },
+  // Roof tiles: rows of overlapping, slightly uneven tiles (2.6 m × 2.6 m).
+  tiles: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(205), 'tint');
+    const rows = 8;
+    const cols = 12;
+    const w = SIZE / cols;
+    const h = SIZE / rows;
+    for (let r = 0; r < rows; r++)
+      for (let k = 0; k < cols; k++) {
+        const x = k * w;
+        const y = r * h;
+        l.shade(x, y, w, h, (l.rnd() - 0.5) * 0.24);
+        const g = l.c.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, 'rgba(0,0,0,0.34)');
+        g.addColorStop(0.35, 'rgba(255,255,255,0.12)');
+        g.addColorStop(1, 'rgba(0,0,0,0.06)');
+        l.c.fillStyle = g;
+        l.c.fillRect(x, y, w, h);
+        l.shade(x, y + h - 9, w, 9, 0.3);
+      }
+    blotches(l.c, SIZE, SIZE, 26, [20, 80], (r) => grey(r() < 0.6 ? 40 : 230, 0.1), 14);
+    grain(l.c, SIZE, SIZE, 8, 15);
+  },
+  sheet: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(215), 'tint');
+    for (let x = 0; x < SIZE; x += 64) {
+      l.shade(x, 0, 7, SIZE, 0.28);
+      l.shade(x + 7, 0, 5, SIZE, -0.25);
+    }
+    blotches(l.c, SIZE, SIZE, 24, [20, 90], () => grey(60, 0.07), 16);
+    grain(l.c, SIZE, SIZE, 4, 17);
+  },
+  bitumen: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(200), 'tint');
+    for (let y = 0; y < SIZE; y += 128) l.shade(0, y, SIZE, 4, 0.2);
+    blotches(l.c, SIZE, SIZE, 50, [15, 90], (r) => grey(r() < 0.7 ? 70 : 240, 0.13), 18);
+    grain(l.c, SIZE, SIZE, 14, 19);
+  },
+  // Rubble masonry (the bell tower, the castle's lower walls).
+  stone: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(120), 'tint');
+    let y = 0;
+    while (y < SIZE) {
+      const h = Math.min(SIZE - y, 34 + Math.floor(l.rnd() * 22));
+      let x = 0;
+      while (x < SIZE) {
+        const w = Math.min(SIZE - x, 40 + l.rnd() * 70);
+        l.c.fillStyle = grey(165 + l.rnd() * 75);
+        l.c.beginPath();
+        l.c.roundRect(x + 2, y + 2, w - 4, h - 4, 7);
+        l.c.fill();
+        l.shade(x + 4, y + h - 9, w - 8, 5, 0.12);
+        x += w;
+      }
+      y += h;
+    }
+    grain(l.c, SIZE, SIZE, 16, 20);
+  },
+  public: (l) => {
+    l.plaster(234, 5);
+    for (const row of [0, 1])
+      for (const col of [0, 1, 2]) {
+        const cx = (col + 0.5) * (SIZE / 3);
+        l.window(cx - 62, row * 256 + 60, 124, 130, { panes: 3 });
+      }
+  },
+  concrete: (l) => {
+    l.rect(0, 0, SIZE, SIZE, grey(214), 'tint');
+    blotches(l.c, SIZE, SIZE, 60, [12, 100], (r) => grey(r() < 0.6 ? 90 : 250, 0.12), 21);
+    for (let y = 0; y < SIZE; y += 128) l.shade(0, y, SIZE, 2, 0.14);
+    grain(l.c, SIZE, SIZE, 12, 22);
+  },
+};
+
+/** The building texture array: colour in RGB, the tint/glass mask in alpha. */
+export function buildingAtlas(): THREE.DataArrayTexture {
+  const names = Object.keys(LAYER) as (keyof typeof LAYER)[];
+  const colour = canvas(SIZE, SIZE);
+  const mask = canvas(SIZE, SIZE);
+  const size = colour && mask ? SIZE : 1;
+  const data = new Uint8Array(size * size * 4 * names.length).fill(255);
+  if (colour && mask) {
+    for (const name of names) {
+      PAINTERS[name](new Layer(colour.c, mask.c, mulberry32(77 + LAYER[name])));
+      const a = colour.c.getImageData(0, 0, SIZE, SIZE).data;
+      const b = mask.c.getImageData(0, 0, SIZE, SIZE).data;
+      // Flip rows: texture v runs up, canvas y runs down.
+      const at = LAYER[name] * SIZE * SIZE * 4;
+      for (let y = 0; y < SIZE; y++) {
+        const src = (SIZE - 1 - y) * SIZE * 4;
+        const dst = at + y * SIZE * 4;
+        for (let x = 0; x < SIZE * 4; x += 4) {
+          data[dst + x] = a[src + x];
+          data[dst + x + 1] = a[src + x + 1];
+          data[dst + x + 2] = a[src + x + 2];
+          data[dst + x + 3] = b[src + x];
+        }
+      }
+    }
+  }
+  const t = new THREE.DataArrayTexture(data, size, size, names.length);
+  t.format = THREE.RGBAFormat;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}

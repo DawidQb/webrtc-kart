@@ -1,5 +1,5 @@
 /** Every track, in menu order. */
-export const TRACK_IDS = ['coastal', 'neon', 'zywiec', 'kielce'] as const;
+export const TRACK_IDS = ['coastal', 'neon', 'zywiec', 'kielce', 'zywiec-real'] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
 export function isTrackId(x: unknown): x is TrackId {
@@ -46,6 +46,8 @@ export interface TrackTheme {
   night: boolean;
   /** Colour at the top of the sky, for a gradient down to `sky` at the horizon. */
   skyTop?: number;
+  /** How near and far the camera sees (m), for wide-open landscapes. */
+  view?: { near: number; far: number };
   /** Sunlight other than the default midday sun. */
   light?: TrackLight;
   /** The two colours of paved setts (default: two shades of the road colour). */
@@ -76,6 +78,10 @@ export interface TrackDef {
   theme: TrackTheme;
   /** Lap ranges (fractions, from < to) drawn as cobblestones. Visual only: drives like road. */
   paved?: [number, number][];
+  /** Laps in a race (default 3): one is enough for a very long lap. */
+  laps?: number;
+  /** Who made the map data the track is built from (names, the same in every language). */
+  credits?: string;
   /** Seed for scenery placement. */
   seed: number;
 }

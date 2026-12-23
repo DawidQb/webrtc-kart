@@ -4,6 +4,7 @@ import { buildKielceScenery } from './kielce-scenery';
 import { buildNeonScenery } from './neon-scenery';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
 import type { TrackId } from './types';
+import { buildZywiecRealScenery } from './zywiec-real/scenery';
 import { buildZywiecScenery } from './zywiec-scenery';
 
 type SceneryBuilder = (
@@ -12,13 +13,18 @@ type SceneryBuilder = (
   disposables: { dispose(): void }[],
 ) => { update(time: number): void };
 
-/** Each track's surroundings. `ownGround`: the scenery shapes the ground next to the road. */
-const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean }> = {
-  coastal: { build: (t, g, d) => buildCoastalScenery(t, g, d) },
-  neon: { build: buildNeonScenery },
-  zywiec: { build: buildZywiecScenery, ownGround: true },
-  kielce: { build: buildKielceScenery, ownGround: true },
-};
+/**
+ * Each track's surroundings. `ownGround`: the scenery shapes the ground next to the road;
+ * `ownRoad`: it also draws the road itself, with its edges and barriers.
+ */
+const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; ownRoad?: boolean }> =
+  {
+    coastal: { build: (t, g, d) => buildCoastalScenery(t, g, d) },
+    neon: { build: buildNeonScenery },
+    zywiec: { build: buildZywiecScenery, ownGround: true },
+    kielce: { build: buildKielceScenery, ownGround: true },
+    'zywiec-real': { build: buildZywiecRealScenery, ownGround: true, ownRoad: true },
+  };
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
 export interface TrackView {
@@ -83,22 +89,9 @@ export function edgeAt(t: Track, d: number, h = 0): Edge {
 export const flat = (opts: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, ...opts });
 
-export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
+/** The road as most tracks have it: flat colour, shoulders, curbs, centre dashes, barriers. */
+function buildPlainRoad(t: Track, add: (mesh: THREE.Mesh) => THREE.Mesh): void {
   const th = t.def.theme;
-  const group = new THREE.Group();
-  group.name = `track-${t.def.id}`;
-  const disposables: { dispose(): void }[] = [];
-  const add = (mesh: THREE.Mesh, shadows = true) => {
-    mesh.receiveShadow = shadows;
-    group.add(mesh);
-    disposables.push(mesh.geometry, mesh.material as THREE.Material);
-    return mesh;
-  };
-
-  scene.background = th.skyTop ? skyGradient(th.sky, th.skyTop) : color(th.sky);
-  if (scene.background instanceof THREE.Texture) disposables.push(scene.background);
-  scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
-
   const hw = t.halfWidth;
   const wall = t.wallOffset;
   const roadColor = color(th.road);
@@ -129,29 +122,6 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
         flat(),
       ),
     );
-  }
-
-  const groundY = -0.3;
-  const scenery = SCENERY[t.def.id];
-  if (scenery.ownGround) {
-    // The scenery's ground meets the road itself.
-  } else if (!t.hasBridge) {
-    // Embankments from the barrier down to the ground (visible where the road is raised).
-    const groundColor = color(th.ground);
-    for (const side of [1, -1]) {
-      const outer: Edge = (i) => {
-        const spread = wall + 1.5 + Math.max(0, t.py[i] - groundY) * 2.2;
-        const [x, , z] = edgeAt(t, side * spread)(i);
-        return [x, groundY, z];
-      };
-      const geo =
-        side > 0
-          ? ribbon(t, outer, edgeAt(t, wall, 0.01), () => groundColor)
-          : ribbon(t, edgeAt(t, -wall, 0.01), outer, () => groundColor);
-      add(new THREE.Mesh(geo, flat()));
-    }
-  } else {
-    buildViaduct(t, add, groundY);
   }
 
   // Curbs on corners: alternating stripes every 2 samples.
@@ -198,6 +168,52 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     const m = add(new THREE.Mesh(geo, flat({ side: THREE.DoubleSide })));
     m.castShadow = true;
   }
+}
+
+export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
+  const th = t.def.theme;
+  const group = new THREE.Group();
+  group.name = `track-${t.def.id}`;
+  const disposables: { dispose(): void }[] = [];
+  const add = (mesh: THREE.Mesh, shadows = true) => {
+    mesh.receiveShadow = shadows;
+    group.add(mesh);
+    disposables.push(mesh.geometry, mesh.material as THREE.Material);
+    return mesh;
+  };
+
+  scene.background = th.skyTop ? skyGradient(th.sky, th.skyTop) : color(th.sky);
+  if (scene.background instanceof THREE.Texture) disposables.push(scene.background);
+  scene.fog = new THREE.Fog(th.fog, th.fogNear, th.fogFar);
+
+  const hw = t.halfWidth;
+  const wall = t.wallOffset;
+
+  const scenery = SCENERY[t.def.id];
+
+  const groundY = -0.3;
+  if (scenery.ownGround) {
+    // The scenery's ground meets the road itself.
+  } else if (!t.hasBridge) {
+    // Embankments from the barrier down to the ground (visible where the road is raised).
+    const groundColor = color(th.ground);
+    for (const side of [1, -1]) {
+      const outer: Edge = (i) => {
+        const spread = wall + 1.5 + Math.max(0, t.py[i] - groundY) * 2.2;
+        const [x, , z] = edgeAt(t, side * spread)(i);
+        return [x, groundY, z];
+      };
+      const geo =
+        side > 0
+          ? ribbon(t, outer, edgeAt(t, wall, 0.01), () => groundColor)
+          : ribbon(t, edgeAt(t, -wall, 0.01), outer, () => groundColor);
+      add(new THREE.Mesh(geo, flat()));
+    }
+  } else {
+    buildViaduct(t, add, groundY);
+  }
+
+  if (!scenery.ownRoad) buildPlainRoad(t, add);
 
   // Start / finish line: checkered strip.
   {

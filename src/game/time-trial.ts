@@ -4,7 +4,7 @@ import { lerpAngle } from './kart-physics';
 export const RECORDS_KEY = 'wk.records';
 /** Ghost sample rate (Hz). */
 export const GHOST_HZ = 20;
-const MAX_SAMPLES = GHOST_HZ * 180;
+const MAX_SAMPLES = GHOST_HZ * 420;
 
 /** A recorded lap: poses sampled every 1/GHOST_HZ s from the lap start. */
 export interface Ghost {

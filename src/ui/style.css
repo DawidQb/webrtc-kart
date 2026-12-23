@@ -383,11 +383,12 @@ table.results tr.me td {
 }
 .track-cards {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
   width: 100%;
 }
 .track-card {
-  flex: 1;
+  flex: 1 1 8rem;
   height: 110px;
   border-radius: 12px;
   border: 3px solid transparent;
@@ -435,6 +436,28 @@ table.results tr.me td {
     #9a6458 71%,
     #7d7f83 100%
   );
+}
+.track-card.zywiec-real {
+  /* The town from above: summer sky, blue ridges, wooded Grojec, red roofs, the Koszarawa. */
+  background: linear-gradient(
+    168deg,
+    #9cc8ec 0%,
+    #dfe9ee 30%,
+    #7f9ab0 31%,
+    #6b8699 40%,
+    #3f6b39 41%,
+    #5f8f45 58%,
+    #b0503a 59%,
+    #c9694c 74%,
+    #6d8f93 75%,
+    #4d7078 100%
+  );
+}
+.track-credits {
+  flex-basis: 100%;
+  margin: -0.2rem 0 0;
+  font-size: 0.7rem;
+  opacity: 0.65;
 }
 .track-card.active {
   border-color: #ff5533;

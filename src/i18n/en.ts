@@ -46,6 +46,7 @@ export const en: Messages = {
   'track.neon': 'Neon City',
   'track.zywiec': 'Żywiec',
   'track.kielce': 'Kielce',
+  'track.zywiec-real': 'Żywiec Opus 5.6',
   'settings.language': 'Language',
   'settings.music': 'Music',
   'settings.sfx': 'Sound effects',

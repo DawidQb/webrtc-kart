@@ -260,13 +260,14 @@ function building(
       if (shops && town.balconies)
         for (let k = (b.look + i) % 4; k < bays; k += 4) {
           const d = (k + 0.5) / bays;
-          // Only where there is room for it behind the barrier.
+          // Only behind the barrier, or well above the karts.
           const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
           const free = [-1.1, 1.1].every((u) => {
             const e = d + u / len;
             const x = q[0] + (p[0] - q[0]) * e + ox;
             const z = q[1] + (p[1] - q[1]) * e + oz;
-            return Math.abs(t.project(x, y0, z).d) > t.wallOffset + 0.1;
+            const pr = t.project(x, y0, z);
+            return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
           });
           if (free)
             for (let f = 1; f < b.floors; f++) balcony(m, q, p, d * len, base + f * s.floor);

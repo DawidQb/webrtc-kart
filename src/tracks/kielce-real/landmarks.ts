@@ -40,7 +40,7 @@ export const LETTERS: Lettering[] = [
   {
     x: -874.2,
     z: -283,
-    up: 17.2,
+    up: 14.9,
     ground: [-894, -289],
     face: [0.958, 0.287],
     w: 17,
@@ -60,14 +60,14 @@ export const LETTERS: Lettering[] = [
     text: 'KORONA',
   },
   {
-    x: ROTUNDA[0] + 0.93 * 36.3,
-    z: ROTUNDA[1] - 0.37 * 36.3,
+    x: ROTUNDA[0] + 0.93 * 37.4,
+    z: ROTUNDA[1] - 0.37 * 37.4,
     up: 22.2,
     ground: [1180, -960],
     face: [0.93, -0.37],
     w: 22,
     h: 2.6,
-    bend: 36.2,
+    bend: 37.3,
     fg: '#ffffff',
     text: 'GALERIA ECHO',
   },
@@ -566,10 +566,10 @@ function echo(m: Masonry, terrain: RealTerrain): void {
       const a = (i / n) * Math.PI * 2;
       return [ROTUNDA[0] + Math.cos(a) * r, ROTUNDA[1] + Math.sin(a) * r];
     });
-  walls(m, round(35.5), [low, y + 4.6], 'glazing', 0x31373b, [6, 4.4]);
-  walls(m, round(35.7), [y + 4.6, y + 21.6], 'curtain', 0xcfe6e0, [4.7, 4.25]);
-  walls(m, round(36), [y + 21.6, y + 25.2], 'sheet', 0x4a5257, [3, 3.6]);
-  deck(m, round(36), y + 25, 'bitumen', 0x6d6c68);
+  walls(m, round(36.4), [low, y + 4.6], 'glazing', 0x31373b, [6, 4.4]);
+  walls(m, round(36.6), [y + 4.6, y + 21.6], 'curtain', 0xcfe6e0, [4.7, 4.25]);
+  walls(m, round(37), [y + 21.6, y + 25.2], 'sheet', 0x4a5257, [3, 3.6]);
+  deck(m, round(37), y + 25, 'bitumen', 0x6d6c68);
   // The red glass corner, at the far end of the Świętokrzyska front.
   const dir = Math.atan2(99, 159);
   walls(m, plan([1002, -1153.5], 13, 13, dir), [low, y + 22.4], 'curtain', 0xb4262f, [6.5, 4.5], {

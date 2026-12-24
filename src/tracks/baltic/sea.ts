@@ -1,5 +1,5 @@
 import { PLACES } from '../baltic';
-import type { Conditions, Projection, Track } from '../track';
+import type { Noise, Projection, Track, World } from '../track';
 import data from './data.json';
 
 /**
@@ -187,7 +187,7 @@ export const BREAKERS = {
 /** How the pontoon takes the waves: it is long, and lies behind the breakwater. */
 const PONTOON = 0.6;
 
-export class Sea implements Conditions {
+export class Sea implements World {
   time = 0;
   /** Fraction of the race driven by whoever leads it: the weather never turns back. */
   progress = 0;
@@ -263,6 +263,22 @@ export class Sea implements Conditions {
   sweepTime(i: number, time = this.time): number {
     const c = (time / BREAKERS.period + this.breakers[i].phase) % 1;
     return c * BREAKERS.period - BREAKERS.warning;
+  }
+
+  moves(p: Projection): boolean {
+    return this.floating(p.s) > 0 && !this.track.onDetour(p.index);
+  }
+
+  get news() {
+    const stage = stageOf(this.weather);
+    return stage === 'calm' ? null : (`sea.${stage}` as const);
+  }
+
+  noises(before: number): Noise[] {
+    return this.crashes(before).map((s) => {
+      const { x, z } = this.track.pointAt(s);
+      return { sound: 'crash', x, z };
+    });
   }
 
   /** Lap distances where a wave has come down on the road since `before` (race clock). */

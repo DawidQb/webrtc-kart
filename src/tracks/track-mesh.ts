@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../util/rng';
 import { buildBalticScenery } from './baltic/scenery';
-import type { Sea } from './baltic/sea';
+import { buildMaltaScenery } from './malta/scenery';
 import { buildKielceScenery } from './kielce-scenery';
 import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
 import { buildPigeonScenery } from './pigeons/scenery';
 import { NEUKOELLN } from './neukoelln-real/town';
-import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track } from './track';
+import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track, type World } from './track';
 import type { TrackId } from './types';
 import { buildTownScenery } from './real-town/scenery';
 import { ZYWIEC } from './zywiec-real/town';
@@ -15,10 +15,10 @@ import { buildZywiecScenery } from './zywiec-scenery';
 
 interface Living {
   /**
-   * `passers`: the karts, for scenery that reacts to them. `sea`: the race's sea and weather
-   * (Baltic track), drawn as it is at race time `at`.
+   * `passers`: the karts, for scenery that reacts to them. `world`: what takes part in the
+   * race besides them, drawn as it is at race time `at`.
    */
-  update(time: number, passers?: readonly Passer[], sea?: Sea | null, at?: number): void;
+  update(time: number, passers?: readonly Passer[], world?: World | null, at?: number): void;
   /** Sky, fog and light now, where they change during the race. */
   mood?(): Mood;
   /** Where birds have taken off since the last call (for their sound). */
@@ -54,6 +54,7 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     },
     pigeons: { build: buildPigeonScenery, ownGround: true },
     baltic: { build: buildBalticScenery, ownGround: true, ownRoad: true },
+    malta: { build: buildMaltaScenery, ownGround: true, ownRoad: true },
   };
 
 /** Sky, fog and light at one moment (colours, distances in metres, light intensities). */
@@ -66,6 +67,8 @@ export interface Mood {
   sun: number;
   sunlight: number;
   skylight: number;
+  /** Where the sun stands (towards it), if it moves. */
+  dir?: [number, number, number];
 }
 
 /** Somebody on the track (x, z), whom living scenery may notice. */
@@ -77,7 +80,7 @@ export interface Passer {
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */
 export interface TrackView {
   group: THREE.Group;
-  update(time: number, passers?: readonly Passer[], sea?: Sea | null, at?: number): void;
+  update(time: number, passers?: readonly Passer[], world?: World | null, at?: number): void;
   startled(): Passer[];
   /** Light that changes during the race (null: it stays as the theme has it). */
   mood(): Mood | null;
@@ -397,8 +400,8 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   scene.add(group);
   return {
     group,
-    update(time, passers, sea, at) {
-      view.update(time, passers, sea, at);
+    update(time, passers, world, at) {
+      view.update(time, passers, world, at);
       const mood = view.mood?.() ?? null;
       if (!mood || mood === shown) return;
       shown = mood;

@@ -25,7 +25,8 @@ const SELF_STALL = 1000;
 /**
  * Until the friend's race has got past the countdown, they may still be building the race or
  * drawing its first frames (a slow device can freeze for seconds there, compiling shaders and
- * uploading textures, even after sending its first kart state): wait this long (ms) instead.
+ * uploading textures, even after sending its first kart state): wait this long (ms) instead,
+ * as long as their browser still answers. A page closed while it was that busy can't say goodbye.
  */
 export const STARTUP_GRACE = 20000;
 
@@ -34,7 +35,7 @@ export interface RaceNet {
   readonly role: 'host' | 'guest';
   /**
    * The friend is gone: the connection closed, they left, or nothing arrived for
-   * SILENCE_TIMEOUT. Sticky; there is no reconnect.
+   * SILENCE_TIMEOUT (STARTUP_GRACE while their race may still be loading). Sticky; there is no reconnect.
    */
   readonly lost: boolean;
   /** Called once by the session: our race clock (seconds since the session started). */
@@ -93,13 +94,17 @@ export class LinkRaceNet implements RaceNet {
       this.quietSince = now;
     }
     this.lastCheck = now;
-    const silent = this.racing
-      ? now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT
-      : now - this.quietSince > STARTUP_GRACE;
+    // If their browser no longer answers, neither a page still loading nor our own freeze is the
+    // reason for the silence.
+    const silent = l.conn.unreachable
+      ? now - l.lastHeard > SILENCE_TIMEOUT
+      : this.racing
+        ? now - Math.max(l.lastHeard, this.quietSince) > SILENCE_TIMEOUT
+        : now - this.quietSince > STARTUP_GRACE;
     if (l.conn.status === 'closed' || l.peerLeft || silent) {
       // Why the friend is considered gone, for anyone debugging a dropped race.
       console.warn(
-        `net: friend lost (connection ${l.conn.status}, left ${l.peerLeft}, silent ${silent}, ` +
+        `net: friend lost (connection ${l.conn.status}${l.conn.unreachable ? ' (unreachable)' : ''}, left ${l.peerLeft}, silent ${silent}, ` +
           `racing ${this.racing}, last heard ${now - l.lastHeard} ms ago, ` +
           `quiet window ${now - this.quietSince} ms)`,
       );

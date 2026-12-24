@@ -158,6 +158,52 @@ export const SFX = {
       attack: 0.2,
     });
   },
+  /** One of the guns of a saluting battery. */
+  gun(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('gun');
+    noise(a, gain, { dur: 0.9, vol: 0.7, filter: 'lowpass', freq: 1500, to: 70 });
+    tone(a, gain, { type: 'sine', freq: 95, to: 32, dur: 0.6, vol: 0.5 });
+  },
+  /** Church bells: two of them, answering each other. */
+  bell(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('bell');
+    for (let i = 0; i < 5; i++) {
+      const f = i % 2 ? 392 : 523;
+      // A bell's partials: hum, prime, minor third, fifth, octave.
+      for (const [k, v] of [
+        [0.5, 0.05],
+        [1, 0.08],
+        [1.2, 0.05],
+        [1.5, 0.03],
+        [2, 0.03],
+      ])
+        tone(a, gain, { type: 'sine', freq: f * k, dur: 1.9 / k, vol: v, start: i * 0.62 });
+    }
+  },
+  /** A firework bursting: a thump, then the crackle. */
+  firework(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('firework');
+    noise(a, gain, { dur: 0.45, vol: 0.32, filter: 'lowpass', freq: 900, to: 90 });
+    noise(a, gain, {
+      dur: 0.9,
+      vol: 0.05,
+      filter: 'highpass',
+      freq: 5200,
+      start: 0.18,
+      attack: 0.1,
+    });
+  },
+  /** Thousands of tons of rock falling into the sea. */
+  collapse(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('collapse');
+    noise(a, gain, { dur: 4.2, vol: 0.8, filter: 'lowpass', freq: 240, to: 45, attack: 0.25 });
+    noise(a, gain, { dur: 2.2, vol: 0.3, filter: 'bandpass', freq: 700, to: 160, attack: 0.3 });
+    noise(a, gain, { dur: 3, vol: 0.3, filter: 'highpass', freq: 1600, start: 1.5, attack: 0.5 });
+  },
   wings: ((a, g = 1) => {
     a.note('wings');
     // A pigeon taking off claps its wings, quick at first.

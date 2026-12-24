@@ -117,7 +117,7 @@ export const baltic: TrackDef = {
     // A July morning: the sun stands over the bay.
     light: { sun: 0xfff2d6, intensity: 2.7, sky: 0xdcefff, ground: 0xb9a882, dir: [52, 74, 50] },
   },
-  sea: true,
+  world: 'sea',
   ambience: 'sea',
   credits: 'Overture Maps, © OpenStreetMap contributors',
   seed: 2004,

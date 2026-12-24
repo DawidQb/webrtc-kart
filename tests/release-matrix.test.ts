@@ -51,9 +51,10 @@ describe('release matrix: race vs AI', () => {
               pause: false,
             }),
           });
+          // Long laps take longer: at 18 m/s with a minute to spare.
+          const limit = Math.max(200, 60 + (laps * getTrack(track).length) / 18);
           let steps = 0;
-          while (s.phase !== 'results' && steps++ < (laps === 1 ? 420 : 200) / SIM_DT)
-            s.step(SIM_DT);
+          while (s.phase !== 'results' && steps++ < limit / SIM_DT) s.step(SIM_DT);
           expect(s.phase).toBe('results');
           expect(s.items.enabled).toBe(powerUps);
 

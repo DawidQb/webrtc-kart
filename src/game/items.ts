@@ -112,8 +112,8 @@ export class ItemSystem {
   pucks: Puck[] = [];
   readonly held = new Map<string, Holding | null>();
   private nextId: number;
-  /** What the sea is doing to the road: pucks ride on the pontoon like everybody else. */
-  sea: Conditions | null = null;
+  /** What the surroundings do to the road: pucks ride on a pontoon like everybody else. */
+  world: Conditions | null = null;
 
   constructor(
     private readonly track: Track,
@@ -243,7 +243,7 @@ export class ItemSystem {
         const pt = this.track.pointAt(p.s, p.d, !!target && this.track.onDetour(target.kart.hint));
         p.x = pt.x;
         p.z = pt.z;
-        const lift = this.sea?.lift(this.track.projectionAt(p.s)) ?? 0;
+        const lift = this.world?.lift(this.track.projectionAt(p.s)) ?? 0;
         p.y = pt.y + lift + 0.5;
       }
       // Anyone in its way gets hit (not the thrower).

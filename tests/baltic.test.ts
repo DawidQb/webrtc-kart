@@ -7,7 +7,8 @@ import { createKart, KART, stepKart, wadingSpeed } from '../src/game/kart-physic
 import { getTrack } from '../src/tracks';
 import { PLACES } from '../src/tracks/baltic';
 import data from '../src/tracks/baltic/data.json';
-import { Bay, kinds, laneTable } from '../src/tracks/baltic/ground';
+import { Bay, kinds } from '../src/tracks/baltic/ground';
+import { laneTable } from '../src/tracks/soup';
 import { buildBalticScenery, flashing, moodOf } from '../src/tracks/baltic/scenery';
 import {
   amplitudes,
@@ -292,7 +293,7 @@ describe('Baltic: the race', () => {
       const p = track.project(k.x, k.y, k.z, k.hint);
       // Its middle: where the two ways part, a kart may be on either.
       detour ||= track.onDetour(p.index) && Math.abs(p.index - track.n - way.n / 2) < way.n / 5;
-      const input = ai.drive(k, 1 / 60, { karts: [], sea });
+      const input = ai.drive(k, 1 / 60, { karts: [], cond: sea });
       stepKart(k, input, track, 1 / 60, sea);
       let ds = p.s - last;
       if (ds < -track.length / 2) ds += track.length;

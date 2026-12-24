@@ -96,3 +96,15 @@ test('the Baltic: a whole race from fine weather to the storm', async ({ page })
   await expect(page.locator('table.results tbody tr')).toHaveCount(4);
   expect(errors).toEqual([]);
 });
+
+test('Malta: one lap from the morning in Valletta to the fireworks', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // A long lap: the simulation runs at its fastest.
+  await page.goto('./?race=1&track=malta&laps=1&autoplay=1&simspeed=8');
+  await expect(page.locator('.results-screen')).toBeVisible({ timeout: 100_000 });
+  await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});

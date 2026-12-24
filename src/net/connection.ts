@@ -105,6 +105,14 @@ export class Connection {
     return this.transport !== null;
   }
 
+  /**
+   * The peer's network stack stopped answering (it may still come back). The browser answers for
+   * a page that is merely busy, so this tells a closed or crashed page from a frozen one.
+   */
+  get unreachable(): boolean {
+    return this.status === 'connected' && this.pc?.connectionState === 'disconnected';
+  }
+
   close(): void {
     this.setStatus('closed');
   }

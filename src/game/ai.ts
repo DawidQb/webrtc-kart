@@ -188,9 +188,9 @@ export interface AiContext {
   gapAhead?: number | null;
   gapBehind?: number | null;
   /** Things to steer around, e.g. oil slicks. */
-  hazards?: readonly { x: number; z: number }[];
-  /** What the sea is doing to the road. */
-  sea?: Conditions | null;
+  hazards?: readonly { x: number; z: number; r?: number }[];
+  /** What the surroundings are doing to the road (a flood, say). */
+  cond?: Conditions | null;
 }
 
 /**
@@ -323,7 +323,7 @@ export class AiDriver {
     if (before > 60 || k.s > way.to) this.detour = null;
     else if (this.detour === null && before > 0) {
       const careful = this.rnd() < (this.skill.driftTier > 0 ? 1 : 0.65);
-      this.detour = careful ? detourGain(this.track, ctx.sea ?? null) > 0 : this.rnd() < 0.5;
+      this.detour = careful ? detourGain(this.track, ctx.cond ?? null) > 0 : this.rnd() < 0.5;
     }
   }
 
@@ -404,23 +404,26 @@ export class AiDriver {
         this.avoidD = left <= lim && (o.d <= 0 || right < -lim) ? left : right;
       }
     }
-    for (const h of ctx.hazards ?? []) {
+    for (const h of [...(ctx.hazards ?? []), ...(ctx.cond?.rocks?.() ?? [])]) {
+      // Oil can be brushed; a boulder needs its whole width, and more notice.
+      const wide = 'r' in h && h.r ? h.r + 1.7 : 3;
+      const notice = 'r' in h && h.r ? range * 1.6 : range;
       const dx = h.x - k.x;
       const dz = h.z - k.z;
       const ahead = dx * fx + dz * fz;
       const side = dx * fz - dz * fx;
       if (
         ahead > 0 &&
-        ahead < range &&
-        Math.abs(side) < 2.4 &&
+        ahead < notice &&
+        Math.abs(side) < wide - 0.6 &&
         forwardSpeed(k) > 2 &&
         ahead < best
       ) {
         best = ahead;
         const hd = this.track.project(h.x, k.y, h.z, k.hint).d;
         const lim = this.track.halfWidth - 1.3;
-        const left = hd + 3;
-        const right = hd - 3;
+        const left = hd + wide;
+        const right = hd - wide;
         this.avoidD = left <= lim && (hd <= 0 || right < -lim) ? left : right;
       }
     }

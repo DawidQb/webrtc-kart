@@ -660,6 +660,28 @@ table.results tr.me td {
       #ecd9ac 76%
     );
 }
+.track-card.malta {
+  /* Valletta over its harbour: evening sky, the great dome and a spire, walls of golden stone,
+     blue water with a boat of five colours. */
+  background:
+    radial-gradient(ellipse 11% 34% at 52% 44%, #d9b778 0 97%, transparent 100%) 0 0 / 100% 44%
+      no-repeat,
+    linear-gradient(180deg, transparent 0 14%, #cfa868 14% 44%, transparent 44%) 68% 0 / 2.5% 100%
+      no-repeat,
+    linear-gradient(180deg, transparent 0 32%, #e3c78c 32% 62%, transparent 62%) 54% 0 / 40% 100%
+      no-repeat,
+    linear-gradient(180deg, transparent 0 48%, #c99f5e 48% 66%, transparent 66%),
+    linear-gradient(
+        180deg,
+        transparent 0 74%,
+        #f6c026 74% 77%,
+        #cf3a2b 77% 80%,
+        #1d5fa8 80% 86%,
+        transparent 86%
+      )
+      92% 0 / 16% 100% no-repeat,
+    linear-gradient(180deg, #4a7fc0 0, #ffb984 66%, #17809e 66%, #2bb8c4 100%);
+}
 .track-card.active {
   border-color: #ff5533;
 }

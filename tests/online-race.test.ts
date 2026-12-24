@@ -497,6 +497,30 @@ describe('silence detection', () => {
     expect(guest.netLost).toBe(false);
   });
 
+  it('a friend whose page is closed while it is still loading is not waited for that long', async () => {
+    const { host, guest, links } = await onlineRace({});
+    for (let t = 0; t < 2; t += SIM_DT) tick(host, guest);
+    // The host's page is killed, too busy to say goodbye; ICE notices some seconds later.
+    const wait = (s: number) => {
+      for (let t = 0; t < s; t += SIM_DT) {
+        guest.step(SIM_DT);
+        vi.advanceTimersByTime(1000 * SIM_DT);
+      }
+    };
+    wait(4);
+    expect(guest.netLost).toBe(false);
+    const [, pc] = FakePeer.all;
+    pc.connectionState = 'disconnected';
+    expect(links.gl.conn.unreachable).toBe(true);
+    // Not at the first sign: a hiccup of the network looks the same.
+    wait(0.5);
+    expect(guest.netLost).toBe(false);
+    wait(1);
+    expect(guest.netLost).toBe(true);
+    host.dispose();
+    guest.dispose();
+  });
+
   it('a friend whose race never starts is gone after the grace period', async () => {
     const { host } = await onlineRace({ laps: 1 });
     for (let i = 0; i < 19 / SIM_DT; i++) {

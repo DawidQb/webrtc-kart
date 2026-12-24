@@ -186,7 +186,7 @@ Desktop only (keyboard + Gamepad API).
 - **Host authority**: race start, bots, item boxes and final results.
 
 ### 15.3 Disconnects
-- Detected when the DataChannel closes or no messages arrive for ~5 s.
+- Detected when the DataChannel closes or no messages arrive for ~5 s. A friend whose race is still loading is waited for up to 20 s, unless their browser no longer answers at all (their page is gone, not just busy).
 - If the guest drops, the host continues and the guest's kart is removed.
 - If the host drops, the guest takes over the bots from their last known states and continues.
 - Either way, a "Friend disconnected" banner is shown and the missing player is marked DNF. There is no reconnect in v1.

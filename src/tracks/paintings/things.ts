@@ -1810,6 +1810,20 @@ export function stanczyk(k: Kit): void {
     limb(k, [e * 0.52, 1.14, -0.1], [e * 0.07, 1, -0.46], 0.125, 0.08, red, 12);
     ball(k, 0.085, skin, [e * 0.05, 0.99, -0.5], [1.2, 0.8, 1], 8);
   }
+  // The skirt of his tunic lies over his lap.
+  k.lathe(
+    [
+      [0.62, 0.8],
+      [0.58, 0.94],
+      [0.4, 1.06],
+      [0.36, 1.16],
+    ],
+    16,
+    dark,
+    0,
+    0,
+    -0.02,
+  );
   // The face looks past everybody, at the floor.
   ball(k, 0.2, skin, [0, 1.98, -0.06], [0.92, 1.15, 1], 12);
   limb(k, [0, 2.02, -0.24], [0, 1.93, -0.31], 0.03, 0.045, 0xc88f68, 6);

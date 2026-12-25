@@ -2,7 +2,16 @@ import type { TrackId } from '../tracks/types';
 import { mulberry32 } from '../util/rng';
 
 export type SongId =
-  'menu' | 'coastal' | 'neon' | 'zywiec' | 'kielce' | 'neukoelln' | 'pigeons' | 'baltic' | 'malta';
+  | 'menu'
+  | 'coastal'
+  | 'neon'
+  | 'zywiec'
+  | 'kielce'
+  | 'neukoelln'
+  | 'pigeons'
+  | 'baltic'
+  | 'malta'
+  | 'paintings';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
@@ -82,7 +91,7 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const MINOR = [0, 2, 3, 5, 7, 8, 10];
 
 /** Note names for chord roots in authoring: C4 = 60. */
-const N = { C: 48, D: 50, E: 52, F: 53, 'F#': 54, G: 55, A: 57, Bb: 58, B: 59 } as const;
+const N = { C: 48, D: 50, Eb: 51, E: 52, F: 53, 'F#': 54, G: 55, A: 57, Bb: 58, B: 59 } as const;
 
 const PITCH: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -680,6 +689,66 @@ export const SONGS: Record<SongId, Song> = {
       snare: '....o.......o.o.',
       hat: '..x...x...x...x.',
       fill: '....x.x.x.xxx.x.',
+    },
+    arp: false,
+    leadOctave: 5,
+    leadDensity: 0,
+    leadVoice: 'fiddle',
+  }),
+  // A walk through the gallery, at a run: the theme of the Promenade from Mussorgsky's "Pictures at
+  // an Exhibition" (1874), whose eleven beats get a twelfth here to go round in fours; the
+  // passages between are new, in its manner. 132 bpm, 24 bars (43.6 s).
+  paintings: build({
+    id: 'paintings',
+    bpm: 132,
+    seed: 1874,
+    key: 10,
+    scale: MAJOR,
+    chords: [
+      ...[C('Bb'), C('Bb'), C('F')],
+      ...[C('G', 'min'), C('Bb'), C('F')],
+      // Before the pictures.
+      ...[C('G', 'min'), C('D', 'min'), C('Eb'), C('F'), C('G', 'min'), C('F')],
+      // The theme again, higher.
+      ...[C('Bb'), C('G', 'min'), C('F')],
+      ...[C('Eb'), C('Bb'), C('F')],
+      // Night in the gallery, and out through the great gate.
+      ...[C('G', 'min'), C('Eb'), C('C', 'min'), C('F'), C('Bb'), C('F')],
+    ],
+    melody: [
+      'G5:4 F5:4 Bb5:4 C6:2 F6:2',
+      'D6:4 C6:2 F6:2 D6:4 Bb5:4',
+      'C6:4 G5:4 F5:6 r:2',
+      'G5:4 F5:4 Bb5:4 C6:2 F6:2',
+      'D6:4 C6:2 F6:2 D6:4 Bb5:4',
+      'C6:4 G5:2 A5:2 F5:6 r:2',
+      'D5:2 G5:2 Bb5:2 A5:2 G5:4 D5:4',
+      'F5:2 A5:2 D6:4 C6:2 A5:2 F5:4',
+      'G5:2 Bb5:2 D#6:4 D6:2 C6:2 Bb5:4',
+      'A5:2 C6:2 F6:4 D#6:2 C6:2 A5:4',
+      'Bb5:2 A5:2 G5:2 A5:2 Bb5:2 C6:2 D6:4',
+      'C6:4 A5:4 F5:6 r:2',
+      'G5:2 G5:2 F5:4 Bb5:4 C6:2 F6:2',
+      'D6:4 C6:2 F6:2 D6:4 Bb5:4',
+      'C6:4 G5:4 F5:2 G5:2 A5:4',
+      'Bb5:4 G5:4 D#6:4 D6:2 C6:2',
+      'D6:4 F6:4 D6:2 C6:2 Bb5:4',
+      'C6:4 A5:2 G5:2 F5:6 r:2',
+      'D6:3 Bb5:3 G5:2 D6:3 Bb5:3 G5:2',
+      'D#6:3 Bb5:3 G5:2 D#6:3 Bb5:3 G5:2',
+      'D#6:2 D6:2 C6:4 G5:2 C6:2 D#6:4',
+      'C6:2 D6:2 D#6:2 C6:2 A5:4 F5:4',
+      'Bb5:4 D6:4 F6:4 D6:4',
+      'C6:2 D6:2 C6:2 A5:2 F5:6 r:2',
+    ],
+    bass: 'r---r-f-r---o-f-',
+    bassVel: 0.8,
+    comp: 'x...x...x...x...',
+    drums: {
+      kick: 'x.....x.x.......',
+      snare: '....x.......x...',
+      hat: 'x.x.x.x.x.x.x.x.',
+      fill: '....x.x.x.x.xxxx',
     },
     arp: false,
     leadOctave: 5,

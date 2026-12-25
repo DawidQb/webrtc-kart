@@ -48,7 +48,7 @@ export interface Conditions {
 
 /** Something heard at a place: a wave coming down, a gun, a firework, a cliff falling. */
 export interface Noise {
-  sound: 'crash' | 'gun' | 'bell' | 'firework' | 'collapse';
+  sound: 'crash' | 'gun' | 'bell' | 'firework' | 'collapse' | 'gate' | 'toll' | 'scream';
   x: number;
   z: number;
 }
@@ -66,7 +66,7 @@ export interface World extends Conditions {
   /** May the road move up and down here (so things lying on it move too)? */
   moves(p: Projection): boolean;
   /** What to tell the player now, once: a message key. */
-  readonly news: 'sea.clouds' | 'sea.storm' | 'malta.window' | null;
+  readonly news: 'sea.clouds' | 'sea.storm' | 'malta.window' | 'museum.midnight' | null;
   /** What has been heard since `before` (race clock). */
   noises(before: number): Noise[];
 }

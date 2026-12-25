@@ -135,7 +135,7 @@ export class RaceAudio {
   /** Something is heard at a place beside the track. */
   noise(n: Noise, l: Listener): void {
     // Loud things carry further than an engine does.
-    const far = n.sound === 'crash' ? 1 : 3;
+    const far = n.sound === 'crash' || n.sound === 'gate' || n.sound === 'scream' ? 1 : 3;
     SFX[n.sound](this.a, distanceGain(Math.hypot(n.x - l.x, n.z - l.z) / far));
   }
 

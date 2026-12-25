@@ -32,6 +32,14 @@ export class Kit {
     this.frame = prev;
   }
 
+  /** Build `fn` `f` times as big. */
+  scaled(f: number, fn: () => void): void {
+    const prev = this.frame;
+    this.frame = prev.clone().multiply(new THREE.Matrix4().makeScale(f, f, f));
+    fn();
+    this.frame = prev;
+  }
+
   /** Record the world-space box of everything added by `fn` under `name`. */
   named(name: string, fn: () => void): void {
     const from = this.parts.length;

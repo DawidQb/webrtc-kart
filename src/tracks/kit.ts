@@ -21,6 +21,9 @@ export class Kit {
   readonly footprints: { name: string; box: THREE.Box3; parts: THREE.Box3[] }[] = [];
   private readonly tmp = new THREE.Matrix4();
 
+  /** `smooth`: round parts keep their own normals; otherwise every face is flat. */
+  constructor(private readonly smooth = false) {}
+
   /** Build `fn` in a frame moved to (x, y, z) and turned by `ry` around +y. */
   at(x: number, y: number, z: number, ry: number, fn: () => void): void {
     const prev = this.frame;
@@ -28,6 +31,14 @@ export class Kit {
       .clone()
       .multiply(new THREE.Matrix4().makeTranslation(x, y, z))
       .multiply(new THREE.Matrix4().makeRotationY(ry));
+    fn();
+    this.frame = prev;
+  }
+
+  /** Build `fn` `f` times as big. */
+  scaled(f: number, fn: () => void): void {
+    const prev = this.frame;
+    this.frame = prev.clone().multiply(new THREE.Matrix4().makeScale(f, f, f));
     fn();
     this.frame = prev;
   }
@@ -61,7 +72,8 @@ export class Kit {
     let g = geo.index ? geo.toNonIndexed() : geo;
     if (g !== geo) geo.dispose();
     g.deleteAttribute('uv');
-    g.deleteAttribute('normal');
+    if (!this.smooth) g.deleteAttribute('normal');
+    else if (!g.getAttribute('normal')) g.computeVertexNormals();
     g.applyMatrix4(local ? this.tmp.multiplyMatrices(this.frame, local) : this.frame);
     const c = new THREE.Color(hex);
     const n = g.getAttribute('position').count;
@@ -216,7 +228,7 @@ export class Kit {
   build(material: THREE.Material): THREE.Mesh {
     const merge = (parts: THREE.BufferGeometry[]) => {
       const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
-      merged.computeVertexNormals();
+      if (!this.smooth) merged.computeVertexNormals();
       return merged;
     };
     const mesh = new THREE.Mesh(merge(this.parts.filter((_, i) => !this.fine[i])), material);

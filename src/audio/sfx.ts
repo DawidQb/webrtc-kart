@@ -204,6 +204,71 @@ export const SFX = {
     noise(a, gain, { dur: 2.2, vol: 0.3, filter: 'bandpass', freq: 700, to: 160, attack: 0.3 });
     noise(a, gain, { dur: 3, vol: 0.3, filter: 'highpass', freq: 1600, start: 1.5, attack: 0.5 });
   },
+  /** Through the canvas of a painting: a soft tear, and a shimmer of small bells. */
+  gate(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('gate');
+    noise(a, gain, {
+      dur: 0.5,
+      vol: 0.16,
+      filter: 'bandpass',
+      freq: 500,
+      to: 3800,
+      q: 0.8,
+      attack: 0.09,
+    });
+    [784, 1175, 1568, 2349].forEach((freq, i) =>
+      tone(a, gain, { type: 'sine', freq, dur: 0.7 - i * 0.08, vol: 0.05, start: 0.05 + i * 0.05 }),
+    );
+  },
+  /** One stroke of the museum's great clock. */
+  toll(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('toll');
+    for (const [k, v] of [
+      [0.5, 0.1],
+      [1, 0.13],
+      [1.19, 0.07],
+      [1.5, 0.04],
+      [2.01, 0.05],
+      [2.74, 0.02],
+    ])
+      tone(a, gain, { type: 'sine', freq: 233 * k, dur: 2.6 / Math.sqrt(k), vol: v });
+    noise(a, gain, { dur: 0.05, vol: 0.12, filter: 'bandpass', freq: 1400 });
+  },
+  /** The scream that goes through nature: a wavering cry, more wind than voice. */
+  scream(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('scream');
+    tone(a, gain, { type: 'sawtooth', freq: 520, to: 830, dur: 0.5, vol: 0.05, attack: 0.12 });
+    tone(a, gain, {
+      type: 'sawtooth',
+      freq: 830,
+      to: 330,
+      dur: 1.2,
+      vol: 0.055,
+      attack: 0.1,
+      start: 0.4,
+    });
+    tone(a, gain, {
+      type: 'triangle',
+      freq: 845,
+      to: 322,
+      dur: 1.2,
+      vol: 0.08,
+      attack: 0.1,
+      start: 0.4,
+    });
+    noise(a, gain, {
+      dur: 1.7,
+      vol: 0.12,
+      filter: 'bandpass',
+      freq: 900,
+      to: 380,
+      q: 3,
+      attack: 0.35,
+    });
+  },
   wings: ((a, g = 1) => {
     a.note('wings');
     // A pigeon taking off claps its wings, quick at first.

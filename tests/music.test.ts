@@ -31,6 +31,7 @@ const IDS: SongId[] = [
   'pigeons',
   'baltic',
   'malta',
+  'paintings',
 ];
 /** Nodes started per note, by instrument (see Playback.play). */
 const NODES = {
@@ -277,7 +278,16 @@ describe('MusicPlayer', () => {
     expect(ctx.started.length).toBeGreaterThan(0);
   });
 
-  it.each(['coastal', 'zywiec', 'kielce', 'neukoelln', 'pigeons', 'baltic', 'malta'] as const)(
+  it.each([
+    'coastal',
+    'zywiec',
+    'kielce',
+    'neukoelln',
+    'pigeons',
+    'baltic',
+    'malta',
+    'paintings',
+  ] as const)(
     '%s loops seamlessly: every step is scheduled exactly once, on time, across the loop seam',
     async (id) => {
       const { ctx, music } = await setup();
@@ -349,7 +359,15 @@ describe('MusicPlayer', () => {
     };
     const races = await Promise.all((['coastal', 'neon'] as const).map(loudness));
     const mean = (races[0] + races[1]) / 2;
-    for (const id of ['zywiec', 'kielce', 'neukoelln', 'pigeons', 'baltic', 'malta'] as const) {
+    for (const id of [
+      'zywiec',
+      'kielce',
+      'neukoelln',
+      'pigeons',
+      'baltic',
+      'malta',
+      'paintings',
+    ] as const) {
       const ratio = (await loudness(id)) / mean;
       expect(ratio, id).toBeGreaterThan(0.6);
       expect(ratio, id).toBeLessThan(1.6);

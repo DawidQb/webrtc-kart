@@ -5,6 +5,7 @@ import { buildMaltaScenery } from './malta/scenery';
 import { buildKielceScenery } from './kielce-scenery';
 import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
+import { buildPaintingsScenery } from './paintings/scenery';
 import { buildPigeonScenery } from './pigeons/scenery';
 import { NEUKOELLN } from './neukoelln-real/town';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track, type World } from './track';
@@ -55,6 +56,7 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     pigeons: { build: buildPigeonScenery, ownGround: true },
     baltic: { build: buildBalticScenery, ownGround: true, ownRoad: true },
     malta: { build: buildMaltaScenery, ownGround: true, ownRoad: true },
+    paintings: { build: buildPaintingsScenery, ownGround: true, ownRoad: true },
   };
 
 /** Sky, fog and light at one moment (colours, distances in metres, light intensities). */

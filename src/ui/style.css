@@ -682,6 +682,30 @@ table.results tr.me td {
       92% 0 / 16% 100% no-repeat,
     linear-gradient(180deg, #4a7fc0 0, #ffb984 66%, #17809e 66%, #2bb8c4 100%);
 }
+.track-card.paintings {
+  /* On a red museum wall, two gilded frames: a starry night, and the great wave before Fuji. */
+  background:
+    radial-gradient(circle at 24% 34%, #ffe98a 0 4%, #8fc0b4 5% 8%, transparent 9%),
+    radial-gradient(
+      circle at 38% 44%,
+      transparent 0 3%,
+      #d5e6d8 3% 5%,
+      transparent 5% 8%,
+      #a9cdd2 8% 9%,
+      transparent 9%
+    ),
+    linear-gradient(76deg, transparent 0 44%, #1c3326 45% 60%, transparent 61%) 13% 58% / 9% 42%
+      no-repeat,
+    linear-gradient(180deg, #16306e 0, #4d7fc0 70%, #27496b 70%) 14% 42% / 34% 56% no-repeat,
+    radial-gradient(ellipse 40% 60% at 28% 100%, #1f3f70 0 62%, #f6efdc 63% 74%, transparent 75%)
+      86% 42% / 34% 56% no-repeat,
+    linear-gradient(135deg, transparent 0 50%, #3d5a80 50%) 74% 56% / 7% 12% no-repeat,
+    linear-gradient(225deg, transparent 0 50%, #3d5a80 50%) 81% 56% / 7% 12% no-repeat,
+    linear-gradient(180deg, #dcc592 0, #f4ead0 72%, #20416f 72%) 86% 42% / 34% 56% no-repeat,
+    linear-gradient(180deg, #f3d27a, #b8862c) 12.5% 38% / 40% 66% no-repeat,
+    linear-gradient(180deg, #f3d27a, #b8862c) 87.5% 38% / 40% 66% no-repeat,
+    linear-gradient(180deg, #7c1f2c 0 80%, #4a2d1a 80%);
+}
 .track-card.active {
   border-color: #ff5533;
 }

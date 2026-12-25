@@ -10,6 +10,7 @@ export const TRACK_IDS = [
   'pigeons',
   'baltic',
   'malta',
+  'paintings',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -109,8 +110,9 @@ export interface TrackDef {
   /**
    * What takes part in the race besides the karts. `sea`: the weather worsens lap by lap, and
    * the sea floods the shore. `malta`: a whole day passes, and the Azure Window falls.
+   * `museum`: on the last lap the clock strikes midnight, and the paintings get mixed up.
    */
-  world?: 'sea' | 'malta';
+  world?: 'sea' | 'malta' | 'museum';
   /** Seed for scenery placement. */
   seed: number;
 }

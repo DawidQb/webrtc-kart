@@ -4,7 +4,7 @@ import type { Track, World } from '../track';
 import type { Mood, Passer } from '../track-mesh';
 import { horizon, paint, palette, SUN, type Palette } from './brush';
 import { buildShell, lifted, LOW } from './build';
-import { Night } from './night';
+import { Night, SCREAM } from './night';
 import { GATE, inside, roomsOf, type Room, type RoomId } from './rooms';
 import { SCENES, type Mover } from './scenes';
 import { clockFace, frame } from './things';
@@ -13,10 +13,10 @@ type Disposable = { dispose(): void };
 
 /** The light the karts are seen in, room by room: sun, its strength, the sky's strength. */
 const LIGHT: Record<RoomId, [number, number, number]> = {
-  hall: [0xffe0b0, 1.9, 1.15],
-  court: [0xffe0b0, 1.9, 1.15],
-  sculpture: [0xe8ecff, 2, 1.2],
-  attic: [0xffe8c4, 2.1, 1.25],
+  hall: [0xffdcb0, 1.5, 0.95],
+  court: [0xffdcb0, 1.5, 0.95],
+  sculpture: [0xd4dcff, 1.6, 1],
+  attic: [0xffdcae, 1.6, 1],
   starry: [0xaecbff, 1.7, 1.2],
   wave: [0xfff0d4, 2.4, 1.5],
   seurat: [0xfff2d0, 2.9, 1.6],
@@ -80,7 +80,12 @@ export function buildPaintingsScenery(t: Track, group: THREE.Group, disposables:
     const shell = buildShell(t, room);
     const { site } = shell;
     const scene = SCENES[room.id](site);
-    const own = paint(share, room, { low: LOW[room.id] ?? 0 });
+    const at = t.pointAt(room.from + SCREAM.into, SCREAM.d);
+    const own = paint(share, room, {
+      low: LOW[room.id] ?? 0,
+      lamps: scene.lamps,
+      figure: [at.x, at.z],
+    });
     const others = new Map<RoomId, THREE.ShaderMaterial>();
     const by = (manner?: RoomId) => {
       if (!manner || manner === room.id) return own;
@@ -147,7 +152,7 @@ export function buildPaintingsScenery(t: Track, group: THREE.Group, disposables:
   };
   const gilt = paint(share, open);
   const gates = rooms.map((room) => {
-    const k = new Kit();
+    const k = new Kit(true);
     const p = t.pointAt(room.from);
     k.at(p.x, p.y, p.z, p.yaw, () => frame(k, GATE.half * 2, GATE.height));
     const m = k.build(gilt);
@@ -166,7 +171,7 @@ export function buildPaintingsScenery(t: Track, group: THREE.Group, disposables:
   // The great clock over the first frame, seen all the way from the start line.
   const clock = new THREE.Group();
   {
-    const k = new Kit();
+    const k = new Kit(true);
     clockFace(k, 1.75);
     const face = k.build(gilt);
     const p = t.pointAt(rooms[0].to - 0.8);

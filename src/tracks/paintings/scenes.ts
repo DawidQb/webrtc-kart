@@ -8,6 +8,12 @@ import * as T from './things';
 
 /** What stands where in each picture and each hall. */
 
+/** To and fro over `long` metres. */
+const there = (u: number, long: number) => {
+  const f = (((u / long) % 2) + 2) % 2;
+  return (f > 1 ? 2 - f : f) * long;
+};
+
 /** A thing that moves by itself: built at the origin, then placed and moved by `pose`. */
 export interface Mover {
   k: Kit;
@@ -24,17 +30,19 @@ export interface Scene {
   guests: { manner: RoomId; k: Kit }[];
   /** Ink the edges of what stands here (Hokusai, Leonardo). */
   outline?: number;
+  /** A hall's lamps. */
+  lamps?: THREE.Vector3[];
 }
 
 const mover = (build: (k: Kit) => void, rest: Omit<Mover, 'k'>): Mover => {
-  const k = new Kit();
+  const k = new Kit(true);
   build(k);
   return { k, ...rest };
 };
 
 /** Guests are built in the room's frame, but painted by their own painter. */
 function visit(site: Site, manner: RoomId, fn: (s: Site) => void): Scene['guests'][number] {
-  const k = new Kit();
+  const k = new Kit(true);
   fn({ ...site, k });
   return { manner, k };
 }
@@ -63,6 +71,9 @@ function starry(site: Site): Scene {
   for (let s = 34; s < 150; s += 2.6)
     if (rnd() < 0.55)
       beside(site, s, (rnd() < 0.5 ? 1 : -1) * (9 + rnd() * 1.6), () => T.sunflower(k, rnd));
+  // The café terrace, its awning yellow with gaslight.
+  keep(site, 122, 15, 6);
+  beside(site, 122, 15, () => T.cafe(k, rnd));
   // At midnight: ladies float down under their parasols.
   const movers = [
     [30, 3, 9],
@@ -163,14 +174,47 @@ function seurat(site: Site): Scene {
   }
   k.add(water.geometry(), 0x7fb4dc);
   k.add(shore.geometry(), 0xe4d6a4);
-  for (const [s, d] of [
-    [92, -33],
-    [118, -37],
-    [140, -31],
-    [165, -36],
-    [190, -33],
-  ])
-    towards(site, s, d, () => k.at(0, 0.3, 0, rnd() * 3, () => k.scaled(1.4, () => T.sailboat(k))));
+  // Boats go up and down the river, and people walk along the hedges.
+  const boats = [
+    [-33, 2.2, 0],
+    [-38, -1.7, 40],
+    [-31.5, 1.4, 75],
+    [-36, -2.6, 105],
+  ].map(([d, pace, phase]) =>
+    mover((m) => m.scaled(1.4, () => T.sailboat(m)), {
+      pose(o, time) {
+        const p = spot(site, 82 + there(time * Math.abs(pace) + phase, 116), d);
+        o.position.set(p.x, 0.3 + Math.sin(time + phase) * 0.08, p.z);
+        o.rotation.set(0, p.yaw + Math.PI / 2, Math.sin(time * 0.8 + phase) * 0.05, 'YXZ');
+      },
+    }),
+  );
+  const walkers = [
+    [12, 60, 10.2, 1.1],
+    [84, 40, 10.4, 0.9],
+    [150, 60, 10.2, 1.2],
+    [20, 44, -10.2, 1],
+    [140, 70, -10.3, 1.1],
+  ].map(([from, long, d, pace], i) =>
+    mover(
+      (m) =>
+        m.scaled(1.5, () => {
+          T.lady(m, () => 0.1 + i * 0.17);
+          m.at(0.95, 0, 0.15, 0, () => (i % 2 ? T.sitter : T.gent)(m, () => 0.2));
+          if (i % 2 === 0) m.at(-0.9, 0, -0.4, 0, () => T.dog(m));
+        }),
+      {
+        pose(o, time) {
+          const u = time * pace + i * 17;
+          const s = there(u, long);
+          const p = spot(site, from + s, d);
+          const back = Math.floor(u / long) % 2;
+          o.position.set(p.x, p.y + Math.abs(Math.sin(time * 4)) * 0.05, p.z);
+          o.rotation.set(0, p.yaw + (back ? 0 : Math.PI), Math.sin(time * 4) * 0.025, 'YXZ');
+        },
+      },
+    ),
+  );
   // The couple of the picture, large in front, with the monkey; the others all about.
   keep(site, 44, 11.5, 2.5);
   beside(
@@ -190,7 +234,7 @@ function seurat(site: Site): Scene {
     near: 1.5,
     where: (x, z) => !river(x, z),
   });
-  const land = { far: 25, where: (x: number, z: number) => !river(x, z) };
+  const land = { near: 2.6, far: 25, where: (x: number, z: number) => !river(x, z) };
   scatter(site, 30, 0.9, () => k.scaled(1.35, () => T.lady(k, rnd)), land);
   scatter(
     site,
@@ -210,6 +254,8 @@ function seurat(site: Site): Scene {
   const c = spot(site, 128, 21);
   return {
     movers: [
+      ...boats,
+      ...walkers,
       // At midnight a wave washes into the park.
       mover((m) => T.greatWave(m, 11, 30, rnd, 1), {
         manner: 'wave',
@@ -235,21 +281,21 @@ function seurat(site: Site): Scene {
 function grunwald(site: Site): Scene {
   const { k, rnd, t, room } = site;
   // Grand Duke Witold in red, sword up, on the top of the hill; the Grand Master opposite.
-  keep(site, 112, -12, 3);
+  keep(site, 112, -14, 4.5);
   beside(
     site,
     112,
-    -12,
-    () => k.scaled(1.55, () => T.knight(k, () => 0.1, { arm: 'sword', horse: 0xd8d0c0 })),
+    -14,
+    () => k.scaled(2.3, () => T.knight(k, () => 0.1, { arm: 'sword', horse: 0xd8d0c0 })),
     0.5,
   );
-  keep(site, 124, 12, 3);
+  keep(site, 126, 14, 4.5);
   beside(
     site,
-    124,
-    12,
+    126,
+    14,
     () =>
-      k.scaled(1.5, () => T.knight(k, () => 0.2, { arm: 'sword', order: true, horse: 0xe6e0d2 })),
+      k.scaled(2.2, () => T.knight(k, () => 0.2, { arm: 'sword', order: true, horse: 0xe6e0d2 })),
     -0.4,
   );
   // Two armies ride at each other from both sides.
@@ -261,12 +307,12 @@ function grunwald(site: Site): Scene {
   for (const order of [true, false]) {
     scatter(
       turned(site),
-      34,
-      1.9,
+      38,
+      1.8,
       () => T.knight(k, rnd, { order, arm: rnd() < 0.62 ? 'lance' : 'sword' }),
       {
-        near: 0.6,
-        far: 36,
+        near: 4.2,
+        far: 34,
         where: (x, z) =>
           left(x, z) === order && t.wrapS(t.project(x, 0, z).s - room.from) < room.length,
       },
@@ -275,9 +321,43 @@ function grunwald(site: Site): Scene {
       where: (x, z) => left(x, z) === order,
     });
   }
-  scatter(site, 26, 1.6, () => T.wreck(k, rnd), { far: 26 });
+  scatter(site, 26, 1.6, () => T.wreck(k, rnd), { near: 4, far: 26 });
+  for (const order of [true, false])
+    scatter(turned(site), 120, 0.7, () => T.soldier(k, rnd, order), {
+      near: 4,
+      far: 42,
+      where: (x, z) => left(x, z) === order,
+    });
+  // Riders gallop along both sides of the road: with the karts on the right, against them on the left.
+  const long = room.length - 24;
+  const riders = Array.from({ length: 10 }, (_, i): Mover => {
+    const order = i % 2 === 0;
+    const pace = 9 + (i % 3);
+    const d = (order ? 1 : -1) * (10.6 + (i % 4 > 1 ? 1.9 : 0));
+    return mover(
+      (m) => T.knight(m, () => 0.4 + i * 0.05, { order, arm: i % 5 ? 'lance' : 'sword' }),
+      {
+        pose(o, time) {
+          const u = (((time * pace + (i * long) / 10) % long) + long) % long;
+          const p = spot(site, 12 + (order ? long - u : u), d);
+          const leap = Math.sin(time * 7 + i * 2);
+          o.position.set(p.x, p.y + 0.25 + leap * 0.25, p.z);
+          o.rotation.set(
+            Math.cos(time * 7 + i * 2) * 0.13,
+            p.yaw + (order ? 0 : Math.PI),
+            0,
+            'YXZ',
+          );
+          // Out of the dust, and into it again.
+          o.scale.setScalar(
+            1.15 * Math.min(1, Math.max(0.01, u / 8), Math.max(0.01, (long - u) / 8)),
+          );
+        },
+      },
+    );
+  });
   return {
-    movers: [],
+    movers: riders,
     guests: [
       visit(site, 'mondrian', (s) => {
         for (const [into, d, h] of [
@@ -314,8 +394,8 @@ function klimt(site: Site): Scene {
   tree(36, 12.5, 27);
   tree(172, -12.5, 25);
   tree(120, 26, 21);
-  keep(site, 84, -15, 6.5);
-  beside(site, 84, -15, () => k.scaled(2, () => T.kiss(k)), 0.25);
+  keep(site, 84, -17, 9);
+  beside(site, 84, -17, () => k.scaled(2.9, () => T.kiss(k)), 0.25);
   scatter(site, 46, 1.1, () => T.birch(k, rnd, 13 + rnd() * 8), { near: 5 });
   scatter(site, 34, 0.6, () => T.sunflower(k, rnd), { far: 16 });
   const c = spot(site, 100, 0);
@@ -363,7 +443,7 @@ function flying(
 }
 
 /** Where the figure of The Scream stands, how much bigger than life. */
-const FIGURE = 1.55;
+const FIGURE = 2.3;
 
 function scream(site: Site): Scene {
   const { k, rnd, t, room } = site;
@@ -594,6 +674,19 @@ function mondrian(site: Site): Scene {
 
 const WALL = 14.75;
 
+/** A lamp `high` metres over the floor. */
+const lamp = (site: Site, into: number, d: number, high: number) => {
+  const p = spot(site, into, d);
+  return new THREE.Vector3(p.x, high, p.z);
+};
+/** The lamps over the pictures of a `gallery`. */
+function shine(site: Site, from: number, to: number, step: number, sides: number[]) {
+  const out: THREE.Vector3[] = [];
+  for (let s = from; s <= to; s += step)
+    for (const e of sides) out.push(lamp(site, s, e * 13, 6.5));
+  return out;
+}
+
 /** Portraits along both walls of a hall, and columns between them. */
 function gallery(
   site: Site,
@@ -625,6 +718,7 @@ function look(
   d: number,
   f: number,
   e: NonNullable<T.Hung['eyes']>,
+  high = 4,
 ): Mover {
   const at = spot(site, into, d);
   const ry = at.yaw + (Math.sign(d) * Math.PI) / 2;
@@ -632,7 +726,7 @@ function look(
     new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry)),
     new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry)),
   ];
-  const mid = new THREE.Vector3(at.x, 4 + e.y * f, at.z)
+  const mid = new THREE.Vector3(at.x, high + e.y * f, at.z)
     .addScaledVector(right, e.x * f)
     .addScaledVector(front, 0.22 * f);
   const to = new THREE.Vector3();
@@ -679,6 +773,9 @@ function dancer(site: Site, into: number, d: number, kind: number, f = 1.6): Mov
 
 function hall(site: Site): Scene {
   const { k, room } = site;
+  // The race starts under velvet and gold.
+  const line = spot(site, -room.from, 0);
+  k.at(line.x, 4.62, line.z, line.yaw, () => T.pelmet(k, 14.6));
   const movers = gallery(site, 10, room.length - 12, 15.2);
   for (const s of [24, 70, 100])
     for (const e of [-1, 1]) beside(site, s, e * 10.6, () => T.bench(k));
@@ -687,14 +784,19 @@ function hall(site: Site): Scene {
     [92, -10.8],
   ])
     beside(site, s, d, () => k.scaled(1.25, () => T.guard(k)), 0.3);
-  return { movers, guests: [] };
+  return {
+    movers,
+    guests: [],
+    lamps: shine(site, 10, room.length - 12, 15.2, [1, -1]),
+  };
 }
 
 function court(site: Site): Scene {
   const { k, room } = site;
   const movers = gallery(site, 9, room.length - 9, 13, [-1], false);
   // Stańczyk sits where the gallery bends: the only one here who isn't surprised.
-  beside(site, 48, 11.8, () => k.scaled(2, () => T.stanczyk(k)), 0.25);
+  keep(site, 48, 13, 3);
+  beside(site, 48, 13, () => k.scaled(2.7, () => T.stanczyk(k)), -0.35);
   for (const [s, d] of [
     [16, 11],
     [27, 11.5],
@@ -707,40 +809,53 @@ function court(site: Site): Scene {
       T.plinth(k, 1);
       k.at(0, 1, 0, 0, () => T.vase(k, 2));
     });
-  return { movers, guests: [] };
+  return {
+    movers,
+    guests: [],
+    lamps: [
+      ...shine(site, 9, room.length - 9, 13, [-1]),
+      ...[16, 27, 37, 61, 72, 82].map((s) => lamp(site, s, 12, 4)),
+      lamp(site, 48, 10, 5),
+      lamp(site, 49, 13, 3),
+    ],
+  };
 }
 
 function sculpture(site: Site): Scene {
   const { k, room } = site;
   const movers: Mover[] = [];
+  const lamps: THREE.Vector3[] = [];
   let i = 0;
   for (let s = 9; s < room.length - 6; s += 11.5)
-    for (const e of [-1, 1]) movers.push(dancer(site, s, e * 11.4, i++ % 4, i % 3 ? 1.6 : 1.9));
+    for (const e of [-1, 1]) {
+      movers.push(dancer(site, s, e * 11.4, i++ % 5, i % 3 ? 1.7 : 2));
+      lamps.push(lamp(site, s, e * 11, 5));
+    }
   for (let s = 15; s < room.length - 6; s += 11.5)
     for (const e of [-1, 1]) beside(site, s, e * 12.8, () => k.scaled(1.4, () => T.armour(k)));
-  return { movers, guests: [] };
+  return { movers, guests: [], lamps };
 }
 
 function attic(site: Site): Scene {
   const { k, rnd, room } = site;
-  const canvases = [0xf4efe2, 0x4d7fc0, 0xe0bf80, 0xd8a83c, 0xf4efe2, 0xb0503a];
-  for (let s = 6, i = 0; s < room.length - 4; s += 7.4, i++) {
-    beside(
-      site,
-      s,
-      i % 2 ? 11 : -11.4,
-      () => k.scaled(1.6, () => T.easel(k, canvases[i % 6], rnd)),
-      rnd() * 0.6 - 0.3,
-    );
-    beside(
-      site,
-      s + 3,
-      i % 2 ? -11.2 : 11.2,
-      () => T.paintTube(k, [0xd8352a, 0x2458b0, 0xf0c21c, 0x3f8f4a, 0xe8702a, 0x7a3f9a][i % 6]),
-      rnd() * 0.8,
-    );
+  const paints = [0xd8352a, 0x2458b0, 0xf0c21c, 0x3f8f4a, 0xe8702a, 0x7a3f9a];
+  const movers: Mover[] = [];
+  const lamps: THREE.Vector3[] = [];
+  for (let s = 8, i = 0; s < room.length - 5; s += 9.4, i++) {
+    const e = i % 2 ? 1 : -1;
+    // Great portraits, not quite finished, on easels; somebody already looks out of them.
+    const p = T.PORTRAITS[(i * 3 + 1) % T.PORTRAITS.length];
+    beside(site, s, e * 11.6, () => k.scaled(1.6, () => T.stand(k, p)));
+    if (p.eyes) movers.push(look(site, s, e * 11.6, 1.6, p.eyes, 1.75));
+    beside(site, s + 4.6, e * 10.6, () => T.paintTube(k, paints[i % 6]), rnd() * 0.8);
+    beside(site, s, -e * 11.2, () => T.brushes(k, rnd, 1.5 + rnd() * 0.5));
+    beside(site, s + 3.4, -e * 12.6, () => T.stack(k, rnd));
+    beside(site, s - 2.6, -e * 10.4, () => T.pot(k, paints[(i + 3) % 6]));
+    lamps.push(lamp(site, s, e * 10, 6), lamp(site, s + 1, -e * 10.5, 5));
+    // A bare bulb on its cord.
+    beside(site, s + 1, e * 9, () => k.at(0, 0, 0, 0, () => T.bulb(k, room.height, 8.4)));
   }
-  return { movers: [], guests: [] };
+  return { movers, guests: [], lamps };
 }
 
 export const SCENES: Record<RoomId, (site: Site) => Scene> = {

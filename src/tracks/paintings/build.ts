@@ -3,7 +3,8 @@ import { mulberry32 } from '../../util/rng';
 import { Kit } from '../kit';
 import { laneTable, side, Soup } from '../soup';
 import type { Track } from '../track';
-import { BACKDROP, GROUND } from './brush';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BACKDROP, GROUND, RUNNING } from './brush';
 import { swellWeight } from './night';
 import { GATE, inside, isHall, type Room, type RoomId } from './rooms';
 
@@ -37,6 +38,8 @@ interface RoadLook {
   rails: [number, number];
   /** Coloured squares along the edge stripes. */
   squares?: readonly number[];
+  /** Lines along which squares run to the beat: how far left of the middle, how wide. */
+  running?: readonly (readonly [number, number])[];
 }
 
 const ROADS: Record<RoomId, RoadLook> = {
@@ -124,6 +127,11 @@ const ROADS: Record<RoomId, RoadLook> = {
     rail: 'wall',
     rails: [0x121212, 0xf4f1e8],
     squares: [0xf4c80f, 0xd21f1a, 0xf4c80f, 0x1b3f9c, 0xf4c80f, 0xf4f1e8],
+    running: [
+      [5.5, 1],
+      [0, 0.6],
+      [-5.5, 1],
+    ],
   },
 };
 
@@ -253,7 +261,7 @@ export function buildShell(t: Track, room: Room): Shell {
   const site: Site = {
     t,
     room,
-    k: new Kit(),
+    k: new Kit(true),
     rnd: mulberry32(1000 + room.index * 77),
     ground,
     off: (x, z) => near(x, z).d,
@@ -413,5 +421,31 @@ function buildRoad({ t, room, k }: Site): THREE.BufferGeometry {
         }
       }
   }
-  return soup.geometry();
+  const road = soup.geometry();
+  if (!look.running) return road;
+  const [pos, col]: [number[], number[]] = [[], []];
+  look.running.forEach(([d, w], l) => {
+    for (let q = 0; q < count; q++) {
+      const [i, j] = [at(q), at(q + 1)];
+      const [a, b] = [q, q + 1].map((f) => (f * t.length) / t.n);
+      const [p0, p1] = [side(t, i, d + w / 2, 0.045), side(t, i, d - w / 2, 0.045)];
+      const [p2, p3] = [side(t, j, d - w / 2, 0.045), side(t, j, d + w / 2, 0.045)];
+      for (const [p, s] of [
+        [p0, a],
+        [p1, a],
+        [p2, b],
+        [p0, a],
+        [p2, b],
+        [p3, b],
+      ] as const) {
+        pos.push(...p);
+        col.push(RUNNING, s, l);
+      }
+    }
+  });
+  const lines = new THREE.BufferGeometry();
+  lines.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  lines.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  lines.computeVertexNormals();
+  return mergeGeometries([road, lines]);
 }

@@ -121,6 +121,37 @@ export function olive(k: Kit, rnd: () => number): void {
     );
 }
 
+/** The café terrace at night: a yellow awning, a lantern, small tables. */
+export function cafe(k: Kit, rnd: () => number): void {
+  k.box(13, 9, 5, 0x6f8fb8, 0, -1, 3.2);
+  k.gableRoof(13.6, 5.8, 2.6, 0x37475f, 0, 8, 3.2);
+  for (const x of [-4.4, -1.5, 1.5, 4.4])
+    k.box(1.2, 1.9, 0.14, x > 0 ? LAMP : 0x35589a, x, 4.9, 0.66);
+  k.box(11, 3.6, 0.2, 0xf0b63a, 0, 0, 0.62);
+  k.slab(
+    [
+      [-0.6, 3.9],
+      [3.6, 2.9],
+      [3.6, 3.15],
+      [-0.6, 4.3],
+    ],
+    11.6,
+    0xf4c43c,
+    0,
+    0,
+    0,
+    Math.PI / 2,
+  );
+  for (const x of [-5.5, 5.5]) limb(k, [x, 0, -3.3], [x, 3, -3.3], 0.07, 0.07, 0x3a5a4a, 5);
+  k.box(0.5, 0.7, 0.5, 0xfff2a6, 0, 3.4, -0.4);
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = [-4.6 + (i % 3) * 4.4 + rnd(), i < 3 ? -1 : -2.7];
+    k.cyl(0.55, 0.55, 0.06, 10, 0xf4ead0, x, 0.85, z);
+    k.cyl(0.05, 0.05, 0.85, 5, 0x3a4a5a, x, 0, z);
+    for (const e of [-1, 1]) k.box(0.42, 0.5, 0.42, 0xc06a34, x + e * 0.95, 0, z);
+  }
+}
+
 // ---------------------------------------------------------------- The Great Wave
 
 const FOAM = 0xf6efdc;
@@ -173,80 +204,139 @@ const HOOK: readonly (readonly [number, number])[] = [
   [0.12, 0],
 ];
 
-/**
- * A great wave, `h` high and `long` metres along z, breaking towards +x with claws of foam. Its
- * stripes run with the water, as Hokusai cut them.
- */
-export function greatWave(k: Kit, h: number, long: number, rnd: () => number, claws = 1): void {
-  const n = Math.round(long / 2.2);
-  const m = HOOK.length;
-  const wide = h * 0.95;
-  const at = (i: number, j: number): number[] => {
-    const u = (i / n) * 2 - 1;
-    // Highest in the middle, falling away to nothing at both ends.
-    const f = Math.max(0, Math.cos((u * Math.PI) / 2)) ** 0.75;
-    const [x, y] = HOOK[j];
-    const curl = Math.min(1, f * 1.2);
-    const jag = j >= 4 && j <= 8 ? 0.03 * Math.sin(i * 2.4 + j) : 0;
-    return [
-      (x * (0.45 + 0.55 * curl) + jag) * wide - (1 - f) * wide * 0.35,
-      Math.max(-0.6, y * h * f - 0.6),
-      u * (long / 2) + Math.sin(j * 0.8) * 0.5,
-    ];
-  };
-  const blues = [0x1e3d6e, 0x5c86a8, 0x23477c, 0x9fbcc4, 0x1e3d6e, 0x3f6a96];
-  for (let j = 0; j < m - 1; j++) {
-    // The back is dark; the hollow is striped lengthwise, as is the crest's rim of foam.
-    const foam = j >= 5 && j <= 8;
-    for (let part = 0; part < 2; part++) {
-      const pos: number[] = [];
-      for (let i = 0; i < n; i++) {
-        if (i % 2 !== part) continue;
-        const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
-        pos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      k.add(g, foam ? FOAM : blues[(j + (j > 8 ? part * 3 : 0)) % 6]);
+/** A bar that gets thinner towards its end. */
+function taper(k: Kit, pts: P3[], r0: number, r1: number, hex: number, n: number, seg = 5): void {
+  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+  const g = new THREE.TubeGeometry(curve, n, 1, seg);
+  const pos = g.getAttribute('position');
+  const c = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    curve.getPointAt(i / n, c);
+    const r = r0 + (r1 - r0) * (i / n) ** 0.8;
+    for (let j = 0; j <= seg; j++) {
+      const q = i * (seg + 1) + j;
+      pos.setXYZ(
+        q,
+        c.x + (pos.getX(q) - c.x) * r,
+        c.y + (pos.getY(q) - c.y) * r,
+        c.z + (pos.getZ(q) - c.z) * r,
+      );
     }
   }
-  // Its rim breaks up into claws of foam, all hooked the same way.
-  k.detail(() => {
-    for (let i = 1; i < n; i++)
-      for (let c = 0; c < 2 * claws; c++) {
-        const j = 5 + Math.floor(rnd() * 4);
-        const [x, y, z] = at(Math.min(n, i + rnd()), j);
-        if (y < h * 0.48) continue;
-        const s = h * (0.035 + rnd() * 0.03);
-        ball(k, s, FOAM, [x, y, z], [1.1, 0.9, 1.2], 6);
-        if (j < 7) continue;
-        const fingers = 3 + Math.floor(rnd() * 3);
-        for (let q = 0; q < fingers; q++) {
-          const f = (q / (fingers - 1)) * 2 - 1;
-          const l = s * (1.5 + rnd());
-          const root: P3 = [x + s * 0.5, y - s * 0.2, z + f * s * 0.9];
-          const knee: P3 = [x + s * 0.9 + l * 0.5, y - l * 0.35, z + f * (s + l * 0.35)];
-          limb(k, root, knee, s * 0.34, s * 0.2, FOAM, 4);
-          limb(
-            k,
-            knee,
-            [knee[0] - l * 0.05, knee[1] - l * 0.7, knee[2] + f * l * 0.1],
-            s * 0.2,
-            0.01,
-            FOAM,
-            4,
-          );
-        }
+  k.add(g, hex);
+}
+
+/**
+ * A great wave, `h` high and `long` metres along z, breaking towards +x with claws of foam. Its
+ * stripes run with the water, up the back and down the hollow, as Hokusai cut them.
+ */
+export function greatWave(k: Kit, h: number, long: number, rnd: () => number, claws = 1): void {
+  const big = h > 7;
+  const rows = big ? 40 : 18;
+  const wide = h * 0.95;
+  const hook = new THREE.SplineCurve(HOOK.map(([x, y]) => new THREE.Vector2(x, y)));
+  const profile = hook.getPoints(rows);
+  /** Row in which the crest's foam begins (at the back) and ends (under the lip). */
+  const [back, lip] = [4.4 / (HOOK.length - 1), 8.1 / (HOOK.length - 1)].map((f) => f * rows);
+  const at = (u: number, j: number): number[] => {
+    // Highest in the middle, falling away to nothing at both ends.
+    const f = Math.max(0, Math.cos((u * Math.PI) / 2)) ** 0.75;
+    const a = profile[Math.floor(j)];
+    const b = profile[Math.min(rows, Math.floor(j) + 1)];
+    const [x, y] = [a.x + (b.x - a.x) * (j % 1), a.y + (b.y - a.y) * (j % 1)];
+    const curl = Math.min(1, f * 1.2);
+    return [
+      x * (0.45 + 0.55 * curl) * wide - (1 - f) * wide * 0.35,
+      Math.max(-0.6, y * h * f - 0.6),
+      u * (long / 2) + Math.sin((j / rows) * 9) * h * 0.05,
+    ];
+  };
+  // Stripes, uneven, that lean into the break and get narrow towards the lip.
+  const n = Math.round(long / (big ? 0.62 : 1.1));
+  const edge: number[] = [0];
+  for (let i = 0; i < n; i++) edge.push(edge[i] + 0.4 + rnd() * (i % 2 ? 0.7 : 1.3));
+  const bend = (i: number, j: number) => {
+    const u = (edge[i] / edge[n]) * 2 - 1;
+    return (
+      u + (1 - u * u) * (0.1 * Math.sin((j / rows) * 5 + 0.6) + 0.02 * Math.sin(u * 23 + j * 0.3))
+    );
+  };
+  const strip = (i: number, j0: number, j1: number, hex: number) => {
+    const g = new THREE.BufferGeometry();
+    const [pos, normal, idx]: [number[], number[], number[]] = [[], [], []];
+    const [p, q, v] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let j = j0; j <= j1; j++)
+      for (const e of [i, i + 1]) {
+        const u = bend(e, j);
+        pos.push(...at(u, j));
+        p.set(...(at(u + 0.01, j) as [number, number, number]));
+        p.sub(v.set(...(at(u - 0.01, j) as [number, number, number])));
+        q.set(...(at(u, Math.min(rows, j + 1)) as [number, number, number]));
+        q.sub(v.set(...(at(u, Math.max(0, j - 1)) as [number, number, number])));
+        v.crossVectors(q, p).normalize();
+        normal.push(v.x, v.y, v.z);
       }
+    for (let a = 0; a < (j1 - j0) * 2; a += 2) idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    g.setIndex(idx);
+    k.add(g, hex);
+  };
+  const deep = [0x1e3d6e, 0x23477c, 0x19335f];
+  const light = [0x5c86a8, 0x9fbcc4, 0x3f6a96, 0xf0ead6];
+  for (let i = 0; i < n; i++) {
+    // The foam reaches down the back in tongues.
+    const j0 = Math.round(back + (rnd() - 0.5) * rows * 0.16);
+    const j1 = Math.round(lip + (rnd() - 0.3) * rows * 0.05);
+    strip(i, 0, j0, i % 4 === 3 ? light[2] : deep[i % 3]);
+    strip(i, j0, j1, FOAM);
+    strip(i, j1, rows, i % 2 ? light[Math.floor(rnd() * 3.35)] : deep[i % 3]);
+  }
+  // Its rim breaks up into claws, each with fingers, all hooked the same way.
+  k.detail(() => {
+    const m = Math.round((long / h) * 9 * claws);
+    for (let i = 0; i < m; i++) {
+      const u = -0.8 + (1.6 * (i + rnd() * 0.7)) / m;
+      const j = lip - rnd() * rows * 0.13;
+      const [x, y, z] = at(u, j);
+      if (y < h * 0.45) continue;
+      const s = h * (0.05 + rnd() * 0.045) * (big ? 1 : 1.3);
+      const lean = (rnd() - 0.5) * 0.9;
+      const p = (a: number, b: number, c: number): P3 => [
+        x + a * s,
+        y + b * s,
+        z + (c + a * lean) * s,
+      ];
+      taper(
+        k,
+        [p(-0.7, 0.1, 0), p(0.5, 0.35, 0), p(1.5, -0.1, 0), p(1.9, -0.9, 0), p(1.5, -1.6, 0)],
+        s * 0.42,
+        0.02,
+        FOAM,
+        7,
+      );
+      for (const e of [-1, 1]) {
+        const f = 0.45 + rnd() * 0.3;
+        taper(
+          k,
+          [p(0.1, 0.15, 0), p(0.9, 0.1, e * f), p(1.3, -0.5, e * f * 1.5), p(1, -1.1, e * f * 1.5)],
+          s * 0.26,
+          0.015,
+          FOAM,
+          6,
+          4,
+        );
+      }
+    }
     // Spray.
-    for (let i = 0; i < n * 3 * claws; i++) {
-      const [x, y, z] = at(rnd() * n, 8);
+    for (let i = 0; i < m * 1.5; i++) {
+      const [x, y, z] = at(rnd() * 1.2 - 0.6, lip);
       if (y > h * 0.55)
         ball(
           k,
-          h * (0.006 + rnd() * 0.01),
+          h * (0.005 + rnd() * 0.009),
           FOAM,
-          [x + rnd() * h * 0.3, y - (rnd() - 0.4) * h * 0.4, z + rnd()],
+          [x + (0.05 + rnd() * 0.3) * h, y - (rnd() - 0.45) * h * 0.4, z + rnd()],
           [1, 1, 1],
           5,
         );
@@ -543,6 +633,30 @@ export function knight(
       k.box(0.36, 0.06, 0.06, 0xc8a040, 0.78, 3.42, -0.23);
     }
   });
+}
+
+/** A soldier on foot, to fill the field: few faces, many colours. */
+export function soldier(k: Kit, rnd: () => number, order: boolean): void {
+  const cloth = order
+    ? pick([0xe9e2cf, 0xd8d0ba, 0x3a3634], rnd)
+    : pick([0xb0232a, 0x2a4a80, 0xc8962c, 0x7a5a3a], rnd);
+  k.add(new THREE.CylinderGeometry(0.2, 0.36, 1.45, 5).translate(0, 0.8, 0), cloth);
+  k.add(
+    new THREE.SphereGeometry(0.2, 6, 4).scale(1, 1.2, 1).translate(0, 1.72, 0),
+    order ? 0x9aa0a4 : 0xb8b4a8,
+  );
+  const lean = (rnd() - 0.5) * 1.4;
+  limb(k, [0.36, 0.7, -0.1], [0.36 + lean, 3 + rnd() * 1.8, -0.8], 0.04, 0.03, 0x4a3018, 3);
+  if (rnd() < 0.7)
+    k.box(
+      0.55,
+      0.75,
+      0.08,
+      order ? 0xf2ecda : pick([0x8e1f20, 0xe0b43a, 0x2f4f86], rnd),
+      -0.2,
+      0.7,
+      -0.36,
+    );
 }
 
 /** A banner on its pole: 0 the White Eagle, 1 the Order's cross, 2 the Pahonia, 3 plain stripes. */
@@ -1230,6 +1344,83 @@ export const PORTRAITS: Hung[] = [
     },
   },
   {
+    // Van Gogh, by himself, before a wall of whirls.
+    w: 2.6,
+    h: 3.3,
+    eyes: { x: -0.06, y: 2.22, gap: 0.2, r: 0.05 },
+    paint(k) {
+      k.box(2.6, 3.3, 0.05, 0x6fa3b4);
+      for (const [x, y, r] of [
+        [-0.85, 2.7, 0.36],
+        [0.9, 2.85, 0.32],
+        [-0.95, 1.6, 0.3],
+        [1, 1.7, 0.28],
+        [0.1, 3.05, 0.2],
+      ])
+        for (let i = 0; i < 3; i++)
+          disc(k, r * (1 - i * 0.3), i % 2 ? 0x8cc0c8 : 0x4a7f9c, x, y, -0.03 - i * 0.02);
+      k.slab(
+        [
+          [-1.2, 0],
+          [1.2, 0],
+          [0.95, 1],
+          [0.4, 1.35],
+          [-0.4, 1.35],
+          [-0.95, 1],
+        ],
+        0.06,
+        0x4f7f94,
+        0,
+        0,
+        -0.09,
+      );
+      disc(k, 0.56, 0xc8642c, 0, 1.85, -0.11, 0.92, 1.15);
+      disc(k, 0.47, 0xe8b47c, 0, 2.18, -0.14, 0.88, 1.12);
+      disc(k, 0.42, 0xb8562a, 0, 1.62, -0.16, 0.9, 0.75);
+      disc(k, 0.5, 0xc8642c, 0, 2.66, -0.16, 0.95, 0.42);
+      k.box(0.11, 0.4, 0.06, 0xd89a60, 0, 1.9, -0.18);
+      k.box(0.28, 0.05, 0.05, 0x8a3a2a, 0, 1.68, -0.19);
+      for (const e of [-1, 1]) k.box(0.26, 0.06, 0.05, 0xa84e24, e * 0.2 - 0.06, 2.33, -0.17);
+    },
+  },
+  {
+    // Boznańska: the girl with chrysanthemums, all grey but for her black eyes.
+    w: 2.4,
+    h: 3.4,
+    eyes: { x: 0, y: 2.36, gap: 0.19, r: 0.085 },
+    paint(k) {
+      k.box(2.4, 3.4, 0.05, 0x9aa0a0);
+      k.box(2.4, 1.4, 0.06, 0x858c90);
+      k.slab(
+        [
+          [-0.95, 0],
+          [0.95, 0],
+          [0.62, 1.5],
+          [0.3, 1.85],
+          [-0.3, 1.85],
+          [-0.62, 1.5],
+        ],
+        0.06,
+        0x5f676e,
+        0,
+        0,
+        -0.06,
+      );
+      disc(k, 0.55, 0xc89a5a, 0, 2.42, -0.07, 1, 1.12);
+      disc(k, 0.42, 0xf0dcc8, 0, 2.34, -0.11, 0.88, 1.12);
+      k.box(0.13, 0.04, 0.05, 0xc06a5a, 0, 2.06, -0.14);
+      for (let i = 0; i < 9; i++)
+        ball(
+          k,
+          0.15,
+          i % 3 ? 0xf6f2e8 : 0xe8dca8,
+          [Math.sin(i * 2.4) * 0.3, 0.95 + Math.cos(i * 2.4) * 0.26, -0.16],
+          [1, 1, 0.5],
+          7,
+        );
+    },
+  },
+  {
     // Malevich: Black Square.
     w: 2.8,
     h: 2.8,
@@ -1316,32 +1507,6 @@ export function hang(k: Kit, p: Hung): void {
   k.box(0.5, 0.28, 0.04, 0xf3e6c4, 0, -1);
 }
 
-/** A rope between brass posts, `long` metres along x. */
-export function rope(k: Kit, long: number): void {
-  const n = Math.max(1, Math.round(long / 3.2));
-  for (let i = 0; i <= n; i++) {
-    const x = -long / 2 + (i / n) * long;
-    k.cyl(0.05, 0.05, 1, 6, 0xd8a93c, x);
-    k.cyl(0.22, 0.26, 0.08, 9, 0xb8862c, x);
-    ball(k, 0.1, 0xf3d27a, [x, 1.04, 0], [1, 1, 1], 6);
-    if (i < n) {
-      const s = long / n;
-      tube(
-        k,
-        [
-          [x, 0.93, 0],
-          [x + s / 2, 0.55, 0],
-          [x + s, 0.93, 0],
-        ],
-        0.055,
-        0x9a1f2c,
-        7,
-        5,
-      );
-    }
-  }
-}
-
 export function bench(k: Kit): void {
   k.box(2.6, 0.16, 0.8, 0x8a2430, 0, 0.42);
   k.box(2.4, 0.12, 0.7, 0x4a2d1a, 0, 0.32);
@@ -1412,9 +1577,29 @@ export function plinth(k: Kit, h = 1.1, w = 1.3): void {
   k.box(w * 1.15, 0.14, w * 1.15, 0xc9c2b4, 0, h - 0.14);
 }
 
-/** Marble figures: 0 a discus thrower, 1 an armless Venus, 2 the winged Victory, 3 a bust. */
+/** Marble figures: 0 a discus thrower, 1 an armless Venus, 2 the winged Victory, 3 a bust, 4 the Thinker. */
 export function statue(k: Kit, kind: number): void {
   const m = MARBLE;
+  if (kind === 4) {
+    ball(k, 0.6, 0xc9c2b4, [0, 0.35, 0.15], [1.05, 0.8, 0.95], 9);
+    for (const e of [-1, 1]) {
+      limb(k, [e * 0.22, 0.95, 0.1], [e * 0.3, 1.08, -0.55], 0.22, 0.16, m, 9);
+      limb(k, [e * 0.3, 1.08, -0.55], [e * 0.26, 0.1, -0.4], 0.15, 0.09, m, 8);
+      ball(k, 0.13, m, [e * 0.26, 0.08, -0.52], [0.8, 0.6, 1.5], 7);
+      ball(k, 0.2, m, [e * 0.36, 1.92, -0.2], [1, 0.95, 1], 8);
+    }
+    limb(k, [0, 0.95, 0.15], [0, 1.45, 0.08], 0.3, 0.34, m, 10);
+    limb(k, [0, 1.4, 0.08], [0, 1.95, -0.2], 0.35, 0.3, m, 10);
+    // The right elbow on the left knee, the chin on the hand.
+    limb(k, [0.4, 1.9, -0.25], [-0.2, 1.24, -0.68], 0.14, 0.11, m, 8);
+    limb(k, [-0.2, 1.24, -0.68], [0, 1.98, -0.66], 0.11, 0.08, m, 8);
+    ball(k, 0.12, m, [0, 2.02, -0.64], [1, 0.8, 1], 7);
+    limb(k, [-0.42, 1.88, -0.2], [-0.42, 1.3, -0.35], 0.14, 0.11, m, 8);
+    limb(k, [-0.42, 1.3, -0.35], [-0.05, 1.18, -0.6], 0.11, 0.08, m, 8);
+    ball(k, 0.24, m, [0, 2.32, -0.46], [0.88, 1.1, 1.05], 10);
+    ball(k, 0.25, 0xd8d2c4, [0, 2.42, -0.38], [0.95, 0.85, 1], 9);
+    return;
+  }
   if (kind === 3) {
     k.lathe(
       [
@@ -1429,7 +1614,7 @@ export function statue(k: Kit, kind: number): void {
       9,
       m,
     );
-    ball(k, 0.29, m, [0, 1.48, -0.02], [0.88, 1.2, 1]);
+    ball(k, 0.29, m, [0, 1.48, -0.02], [0.88, 1.2, 1], 12);
     ball(k, 0.3, 0xd8d2c4, [0, 1.6, 0.06], [1, 0.95, 1.02]);
     k.box(0.07, 0.17, 0.12, m, 0, 1.4, -0.3);
     return;
@@ -1458,37 +1643,65 @@ export function statue(k: Kit, kind: number): void {
       m,
     );
     for (const e of [-1, 1]) limb(k, [e * 0.3, 2.08, 0], [e * 0.4, 1.78, 0], 0.11, 0.09, m, 6);
-    ball(k, 0.2, m, [0, 2.55, 0], [0.9, 1.2, 1]);
+    ball(k, 0.2, m, [0, 2.55, 0], [0.9, 1.2, 1], 12);
     ball(k, 0.13, 0xd8d2c4, [0, 2.68, 0.16]);
     return;
   }
   if (kind === 2) {
-    k.lathe(
-      [
-        [0.62, 0],
-        [0.42, 0.8],
-        [0.3, 1.35],
-        [0.36, 1.8],
-        [0.14, 2.05],
-      ],
-      10,
-      m,
-    );
-    for (const e of [-1, 1])
-      for (let i = 0; i < 5; i++)
-        k.slab(
-          [
-            [0, 0],
-            [e * (1.9 - i * 0.18), 1.1 - i * 0.34],
-            [e * (1.75 - i * 0.18), 0.8 - i * 0.34],
-            [0, -0.25],
-          ],
-          0.09,
+    // She has just landed: the wind presses the cloth to her and blows it out behind.
+    k.box(1.1, 0.35, 1.5, 0xc9c2b4, 0, 0, 0.05);
+    limb(k, [-0.16, 0.3, -0.4], [-0.1, 1.15, -0.02], 0.13, 0.2, m, 10);
+    limb(k, [0.18, 0.3, 0.3], [0.1, 1.15, 0.02], 0.13, 0.2, m, 10);
+    limb(k, [0, 1.05, 0], [0, 1.75, -0.08], 0.27, 0.33, m, 14);
+    ball(k, 0.34, m, [0, 1.85, -0.08], [1.1, 0.7, 0.85], 12);
+    ball(k, 0.11, 0xd8d2c4, [0, 2.05, -0.06], [1, 0.5, 1], 8);
+    for (let i = 0; i < 9; i++) {
+      const u = i / 8 - 0.5;
+      tube(
+        k,
+        [
+          [u * 0.5, 1.2, 0.08 - Math.abs(u) * 0.1],
+          [u * 0.75, 0.75, 0.25 + (i % 2) * 0.1],
+          [u * 1.15, 0.38, 0.55 + (i % 3) * 0.14],
+        ],
+        0.085,
+        i % 2 ? 0xd8d2c4 : m,
+        7,
+        7,
+      );
+    }
+    for (const e of [-1, 1]) {
+      const arm = (u: number): P3 => [
+        e * (0.2 + 1.15 * u),
+        1.95 + 0.85 * Math.sin(u * 1.5),
+        0.15 + 0.55 * u,
+      ];
+      tube(k, [arm(0), arm(0.5), arm(1)], 0.12, m, 8, 8);
+      for (let i = 0; i < 9; i++) {
+        const u = i / 8;
+        const [x, y, z] = arm(u);
+        const long = 0.75 + 0.75 * u;
+        const a = 1.45 - 1.15 * u;
+        limb(
+          k,
+          [x, y, z],
+          [x + e * Math.cos(a) * long, y - Math.sin(a) * long, z + 0.3],
+          0.13,
+          0.04,
           i % 2 ? 0xd8d2c4 : m,
-          e * 0.15,
-          1.75 - i * 0.12,
-          0.25 + i * 0.03,
+          7,
         );
+        limb(
+          k,
+          [x, y, z - 0.07],
+          [x + e * Math.cos(a) * long * 0.5, y - Math.sin(a) * long * 0.5, z + 0.08],
+          0.12,
+          0.05,
+          m,
+          7,
+        );
+      }
+    }
     return;
   }
   limb(k, [-0.15, 0, 0.1], [0.05, 1, 0], 0.13, 0.17, m, 7);
@@ -1560,67 +1773,224 @@ export function armour(k: Kit): void {
   );
 }
 
-/** Stańczyk, the jester, deep in thought in his chair (Matejko, 1862). */
+/** Stańczyk, the jester, deep in thought in his chair (Matejko, 1862): the news is bad. */
 export function stanczyk(k: Kit): void {
-  const red = 0xb5202a;
-  k.box(1.5, 0.5, 1.3, 0x4a2a1a, 0, 0.1);
-  k.box(1.5, 1.6, 0.25, 0x5a2f1c, 0, 0.5, 0.6);
-  for (const e of [-1, 1]) k.box(0.22, 0.6, 1.2, 0x5a2f1c, e * 0.7, 0.55);
+  const [red, dark, skin] = [0x9c1c24, 0x74141c, 0xd8a47c];
+  // The chair.
+  k.box(1.6, 0.5, 1.3, 0x3d2214, 0, 0.1, 0.1);
+  k.box(1.5, 1.9, 0.2, 0x4a2a18, 0, 0.5, 0.75);
+  k.box(1.7, 0.16, 0.3, 0x6a4024, 0, 2.4, 0.75);
+  for (const e of [-1, 1]) {
+    k.box(0.2, 0.55, 1.2, 0x4a2a18, e * 0.78, 0.55, 0.1);
+    k.box(0.28, 0.1, 1.35, 0x6a4024, e * 0.78, 1.1, 0.05);
+  }
+  // He has sunk into it: back bent, legs stretched out, hands clasped in his lap.
+  limb(k, [0, 0.72, 0.2], [0, 1.25, 0.24], 0.36, 0.38, red, 14);
+  limb(k, [0, 1.2, 0.24], [0, 1.68, 0.12], 0.38, 0.26, red, 14);
   k.lathe(
     [
-      [0.42, 0.6],
-      [0.36, 1.1],
-      [0.42, 1.5],
-      [0.16, 1.74],
+      [0.5, 1.5],
+      [0.34, 1.72],
+      [0.17, 1.82],
     ],
-    9,
-    red,
+    12,
+    dark,
     0,
     0,
-    0.12,
+    0.1,
   );
   for (const e of [-1, 1]) {
-    limb(k, [e * 0.2, 0.75, 0], [e * 0.24, 0.72, -0.72], 0.18, 0.14, red, 6);
-    limb(k, [e * 0.24, 0.72, -0.72], [e * 0.2 + 0.1, 0.05, -1.15], 0.13, 0.09, red, 6);
-    limb(k, [e * 0.4, 1.5, 0.1], [e * 0.16, 1, -0.45], 0.13, 0.1, red, 6);
+    limb(k, [e * 0.19, 0.76, 0.1], [e * 0.3, 0.86, -0.62], 0.2, 0.15, red, 12);
+    ball(k, 0.155, red, [e * 0.3, 0.86, -0.62], [1, 1, 1], 9);
+    limb(k, [e * 0.3, 0.86, -0.62], [e * 0.22, 0.12, -1.12], 0.145, 0.085, red, 12);
+    limb(k, [e * 0.22, 0.09, -1.1], [e * 0.28, 0.07, -1.5], 0.09, 0.05, dark, 9);
+    ball(k, 0.19, red, [e * 0.36, 1.58, 0.14], [1, 1, 1], 10);
+    limb(k, [e * 0.38, 1.56, 0.14], [e * 0.52, 1.14, -0.1], 0.17, 0.13, red, 12);
+    ball(k, 0.13, red, [e * 0.52, 1.14, -0.1], [1, 1, 1], 9);
+    limb(k, [e * 0.52, 1.14, -0.1], [e * 0.07, 1, -0.46], 0.125, 0.08, red, 12);
+    ball(k, 0.085, skin, [e * 0.05, 0.99, -0.5], [1.2, 0.8, 1], 8);
   }
-  ball(k, 0.2, 0xd8a47c, [0, 1.86, -0.1], [0.95, 1.15, 1]);
+  // The face looks past everybody, at the floor.
+  ball(k, 0.2, skin, [0, 1.98, -0.06], [0.92, 1.15, 1], 12);
+  limb(k, [0, 2.02, -0.24], [0, 1.93, -0.31], 0.03, 0.045, 0xc88f68, 6);
+  k.box(0.13, 0.025, 0.03, 0x7a3a2a, 0, 1.83, -0.24);
+  for (const e of [-1, 1]) {
+    k.box(0.09, 0.025, 0.03, 0x2a1a12, e * 0.075, 1.99, -0.25);
+    k.box(0.11, 0.03, 0.03, 0x5a3422, e * 0.08, 2.07, -0.24);
+  }
   // His hood, with its two ears and their bells.
-  ball(k, 0.25, red, [0, 1.95, 0.02], [1, 1.05, 0.95]);
+  ball(k, 0.25, red, [0, 2.06, 0.03], [1, 1.05, 0.95], 12);
   for (const e of [-1, 1]) {
     tube(
       k,
       [
-        [e * 0.1, 2.12, 0],
-        [e * 0.42, 2.34, 0],
-        [e * 0.58, 2.02, -0.04],
+        [e * 0.12, 2.24, 0.02],
+        [e * 0.42, 2.38, 0.02],
+        [e * 0.52, 2.05, -0.02],
       ],
-      0.085,
-      red,
-      7,
-      5,
+      0.075,
+      e > 0 ? red : dark,
+      10,
+      8,
     );
-    ball(k, 0.07, 0xf3d27a, [e * 0.59, 1.94, -0.04], [1, 1, 1], 6);
+    ball(k, 0.07, 0xf3d27a, [e * 0.53, 1.96, -0.02], [1, 1, 1], 7);
+  }
+  // Beside him a table under a carpet, with the letter on it.
+  k.box(1.5, 1.15, 1.2, 0x2f4a3a, -1.9, 0, 0.3);
+  k.box(1.6, 0.06, 1.3, 0x8a5a28, -1.9, 1.15, 0.3);
+  k.box(0.55, 0.03, 0.4, 0xf0e6cc, -1.7, 1.21, 0.1, 0.4);
+  k.box(0.4, 0.03, 0.3, 0xe0d4b4, -2.2, 1.21, 0.4, -0.5);
+}
+
+/** The banner over the start: velvet in a gilt frame, `wide` metres across, its fringe at 0. */
+export function pelmet(k: Kit, wide: number): void {
+  for (const y of [0.72, 2.02]) k.box(wide + 0.5, 0.2, 0.62, GILT, 0, y);
+  for (const e of [-1, 1]) {
+    k.box(0.75, 1.8, 0.75, GILT, e * (wide / 2 - 0.1), 0.6);
+    ball(k, 0.28, 0xf6d27a, [e * (wide / 2 - 0.1), 2.6, 0], [1, 1, 1], 9);
+  }
+  k.box(wide, 1.3, 0.5, 0xa01c36, 0, 0.8);
+  // Swags along the bottom.
+  const n = 8;
+  for (const z of [-0.3, 0.3])
+    for (let i = 0; i < n; i++) {
+      const w = wide / n;
+      const x = -wide / 2 + (i + 0.5) * w;
+      const arc = Array.from({ length: 9 }, (_, q): [number, number] => [
+        (0.5 - q / 8) * w,
+        0.75 - 0.6 * Math.sin((q / 8) * Math.PI),
+      ]);
+      k.slab([[w / 2, 0.8], ...arc, [-w / 2, 0.8]], 0.05, i % 2 ? 0xb4223e : 0x96192f, x, 0, z);
+      tube(
+        k,
+        arc.map(([a, b]): P3 => [x + a, b, z]),
+        0.05,
+        GILT,
+        8,
+        5,
+      );
+    }
+  // The sun of the museum's crest, with a chequered ring for the race.
+  for (const z of [-0.3, 0.3]) {
+    k.slab(ring(0.52, 20), 0.08, GILT, 0, 1.45, z);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * TAU;
+      k.box(
+        0.17,
+        0.17,
+        0.12,
+        i % 2 ? 0x16120f : 0xf4f0e6,
+        Math.cos(a) * 0.38,
+        1.365 + Math.sin(a) * 0.38,
+        z,
+      );
+    }
+    for (const e of [-1, 1])
+      for (let i = 0; i < 16; i++)
+        k.box(
+          0.3,
+          0.3,
+          0.06,
+          (i + Math.floor(i / 2)) % 2 ? 0x16120f : 0xf4f0e6,
+          e * (1.4 + Math.floor(i / 2) * 0.3),
+          1.15 + (i % 2) * 0.3,
+          z,
+        );
   }
 }
 
-export function easel(k: Kit, canvas: number, rnd: () => number): void {
-  for (const e of [-1, 1]) limb(k, [e * 0.7, 0, 0], [e * 0.1, 2.9, 0.35], 0.05, 0.05, 0x8a5a30, 4);
-  limb(k, [0, 0, 1.1], [0, 2.8, 0.35], 0.05, 0.05, 0x8a5a30, 4);
-  k.box(1.5, 0.08, 0.2, 0x8a5a30, 0, 0.9, 0.05);
-  k.box(1.5, 1.6, 0.06, canvas, 0, 1, 0.05);
-  k.detail(() => {
-    for (let i = 0; i < 6; i++)
-      k.box(
-        0.2 + rnd() * 0.5,
-        0.1 + rnd() * 0.3,
-        0.03,
-        pick([0xd8452f, 0x2f6fb0, 0xf0c23a, 0x4f9a5a, 0xf4efe2], rnd),
-        (rnd() - 0.5) * 0.9,
-        1.15 + rnd() * 1.1,
-        0.005,
+/** A portrait at work: on an easel, half of its frame still wood. */
+export function stand(k: Kit, p: Hung): void {
+  const [w, h] = [p.w, p.h];
+  for (const e of [-1, 1])
+    limb(k, [e * (w / 2 + 0.35), 0, -0.3], [e * 0.28, h + 1.9, 0.35], 0.09, 0.07, 0x7a4e2a, 5);
+  limb(k, [0, 0, 1.7], [0, h + 1.5, 0.35], 0.08, 0.07, 0x7a4e2a, 5);
+  k.box(w + 0.7, 0.13, 0.4, 0x8a5a30, 0, 0.95);
+  k.at(0, 1.09, 0, 0, () => p.paint(k));
+  for (const e of [-1, 1]) k.box(0.09, h, 0.12, 0xe8dcc0, e * (w / 2 + 0.045), 1.09);
+  k.box(w + 0.18, 0.09, 0.12, 0xe8dcc0, 0, 1.09 + h);
+}
+
+/** A jar of brushes as high as a kart is long. */
+export function brushes(k: Kit, rnd: () => number, f: number): void {
+  k.scaled(f, () => {
+    k.lathe(
+      [
+        [0.62, 0],
+        [0.72, 0.5],
+        [0.66, 1.3],
+        [0.76, 1.42],
+      ],
+      14,
+      pick([0x8fb0bc, 0xb8643c, 0xd8cdb0], rnd),
+    );
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * TAU + rnd() * 0.5;
+      const top: P3 = [Math.cos(a) * 0.95, 2.7 + rnd() * 0.8, Math.sin(a) * 0.95];
+      const root: P3 = [Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2];
+      const on = (u: number): P3 =>
+        [0, 1, 2].map((q) => root[q] + (top[q] - root[q]) * u) as unknown as P3;
+      limb(k, root, top, 0.05, 0.07, pick([0xc89a5a, 0x9a2f28, 0x3a5a7a], rnd), 6);
+      limb(k, top, on(1.1), 0.09, 0.1, 0xc8c8c4, 7);
+      limb(
+        k,
+        on(1.1),
+        on(1.24),
+        0.11,
+        0.02,
+        pick([0xd8352a, 0x2458b0, 0xf0c21c, 0x3f8f4a, 0x2a1c14], rnd),
+        7,
       );
+    }
   });
+}
+
+/** Canvases that lean on each other against the wall, their backs to the room. */
+export function stack(k: Kit, rnd: () => number): void {
+  for (let i = 0; i < 4; i++) {
+    const [w, h] = [2.2 + rnd() * 1.6, 2.4 + rnd() * 2];
+    const tilt = 0.16 + i * 0.03;
+    const [x, z] = [(rnd() - 0.5) * 1.6, 1 - i * 0.42];
+    const lean = new THREE.Matrix4().makeRotationX(tilt).setPosition(x, 0, z);
+    k.add(new THREE.BoxGeometry(w, h, 0.06).translate(0, h / 2, 0.05), 0xd9cdb0, lean);
+    for (const [a, b, u, v] of [
+      [w, 0.16, 0, 0.08],
+      [w, 0.16, 0, h - 0.08],
+      [0.16, h, -w / 2 + 0.08, h / 2],
+      [0.16, h, w / 2 - 0.08, h / 2],
+      [w, 0.12, 0, h / 2],
+    ])
+      k.add(new THREE.BoxGeometry(a, b, 0.12).translate(u, v, -0.02), 0x9a6a3c, lean);
+  }
+}
+
+/** An open pot of paint that has run over. */
+export function pot(k: Kit, hex: number): void {
+  k.cyl(0.7, 0.7, 1.15, 14, 0xb8bcc0);
+  k.cyl(0.72, 0.72, 0.5, 14, 0xe8e0cc, 0, 0.3);
+  k.cyl(0.66, 0.66, 0.04, 14, hex, 0, 1.14);
+  for (const [a, l] of [
+    [-1.2, 0.8],
+    [-1.8, 1.1],
+    [-2.3, 0.6],
+  ])
+    limb(
+      k,
+      [Math.cos(a) * 0.7, 1.16, Math.sin(a) * 0.7],
+      [Math.cos(a) * 0.74, 1.16 - l, Math.sin(a) * 0.74],
+      0.07,
+      0.1,
+      hex,
+      5,
+    );
+  k.cyl(1.25, 1.3, 0.05, 14, hex, 0.1, 0, -0.75);
+}
+
+/** A bulb on a cord from the ceiling. */
+export function bulb(k: Kit, from: number, y: number): void {
+  limb(k, [0, from, 0], [0, y + 0.4, 0], 0.03, 0.03, 0x1c1814, 4);
+  k.add(new THREE.ConeGeometry(0.75, 0.5, 12, 1, true).translate(0, y + 0.35, 0), 0x3f6a58);
+  ball(k, 0.24, 0xffffff, [0, y, 0], [1, 1.1, 1], 9);
 }
 
 /** Tubes of paint as big as a kart, some of it squeezed out. */

@@ -2,8 +2,11 @@ import * as THREE from 'three';
 import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
 import { TREE_KINDS, type TreeKind } from './map';
+import { polePlaces } from './props';
+import { contains, type P2 } from './roof';
 import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
+import type { FreeGround } from './place';
 import { canvas, paint } from './textures';
 
 /**
@@ -100,7 +103,7 @@ function drawTree(
       c.lineWidth = w * (0.03 - k * 0.0022);
       c.beginPath();
       c.moveTo(cx, y);
-      c.lineTo(cx + (k % 2 ? 1 : -1) * w * (0.16 + rnd() * 0.16), y - h * (0.09 + rnd() * 0.1));
+      c.lineTo(cx + (k % 2 ? 1 : -1) * w * (0.08 + rnd() * 0.12), y - h * (0.09 + rnd() * 0.08));
       c.stroke();
     }
   const top = h * 0.03;
@@ -108,7 +111,7 @@ function drawTree(
   // Dark leaves first and deepest, light ones last, towards the sun and the top.
   const lumps = s.conifer
     ? []
-    : Array.from({ length: 26 }, () => [rnd(), rnd() * 2 - 1, 0.1 + rnd() * 0.14]);
+    : Array.from({ length: 26 }, () => [rnd(), rnd() * 2 - 1, 0.1 + rnd() * 0.1]);
   const total = s.conifer ? 3600 : 5200;
   for (let k = 0; k < total; k++) {
     const layer = k / total;
@@ -122,13 +125,14 @@ function drawTree(
       y = bottom - t * (bottom - top) + Math.abs(u) * h * 0.028;
     } else {
       const [lt, lu, lr] = lumps[Math.floor(rnd() * lumps.length)];
-      const half = s.crown(lt) * w * 0.37;
+      const half = s.crown(lt) * w * 0.29;
       const a = rnd() * Math.PI * 2;
       const r = Math.sqrt(rnd()) * lr * w;
       x = cx + lu * half + Math.cos(a) * r - layer * w * 0.03;
       y =
-        bottom - lt * (bottom - top) * 0.88 - h * 0.05 + Math.sin(a) * r * 0.85 - layer * h * 0.025;
-      y = Math.max(top + 3, y);
+        bottom - lt * (bottom - top) * 0.76 - h * 0.05 + Math.sin(a) * r * 0.85 - layer * h * 0.025;
+      // (Cut off at the edge, a crown would have a flat top.)
+      if (y < top + 3 || Math.abs(x - cx) > w * 0.45) continue;
     }
     // Clear of the tile's edges, or the neighbours bleed in from afar.
     x = Math.min(x0 + w * 0.95, Math.max(x0 + w * 0.05, x));
@@ -171,6 +175,8 @@ function cards(n: number, tile: number, tiles: number): THREE.BufferGeometry {
 /**
  * A whole tree for close by: a trunk and dozens of leafy sprays set round the crown, each lit
  * as part of the crown's round surface and darker towards the inside. Unit height and width.
+ * The sprays of leafy trees turn to the camera (see `spray`): seen edge-on, a flat one would
+ * be a green streak hanging in the air.
  */
 function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE.BufferGeometry {
   const rnd = mulberry32(seed);
@@ -178,6 +184,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
   const nor: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
+  const spray: number[] = []; // centre, and where the corner is from it
   const idx: number[] = [];
   const aspect = s.height / s.width; // sprays are square on the real tree
   const quad = (
@@ -186,7 +193,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
     up: THREE.Vector3,
     n: THREE.Vector3,
     shade: number,
-    bark = false,
+    turns = false,
   ) => {
     const b = pos.length / 3;
     for (const [i, j] of [
@@ -201,16 +208,23 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
         c.z + right.z * i + up.z * j,
       );
       nor.push(n.x, n.y, n.z);
-      // The atlas row below holds the sprays; the last tile's corner is bark.
-      if (bark) uv.push((tile + 0.02 + (i + 1) * 0.02) / tiles, 0.02 + (j + 1) * 0.02);
-      else uv.push((tile + 0.5 + i * 0.44) / tiles, 0.25 + (j * 0.44) / 2 + 0);
+      // The atlas row below holds the sprays.
+      uv.push((tile + 0.5 + i * 0.44) / tiles, 0.25 + (j * 0.44) / 2);
+      if (turns) {
+        // Each at its own slant, or the same picture would show everywhere.
+        const a = b * 0.7;
+        const r = right.length();
+        const [x, y] = [i * r, j * r];
+        spray.push(c.x, c.y, c.z);
+        spray.push(x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a));
+      } else spray.push(...pos.slice(-3), 0, 0);
       col.push(shade, shade, shade);
     }
     idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   };
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
   // Trunk: a tapering prism up into the crown.
-  const topT = s.conifer ? 0.9 : s.from + 0.24;
+  const topT = s.conifer ? 0.9 : s.from + 0.14;
   const r0 = s.conifer ? 0.028 : 0.032;
   for (let k = 0; k < 6; k++) {
     const [a, b] = [k, k + 1].map((q) => (q / 6) * Math.PI * 2);
@@ -224,6 +238,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
       pos.push(Math.cos(an) * r, y, Math.sin(an) * r);
       nor.push(Math.cos(an) * 0.95, 0.3, Math.sin(an) * 0.95);
       uv.push((tile + 0.03) / tiles, 0.47);
+      spray.push(...pos.slice(-3), 0, 0);
       col.push(1, 1, 1);
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -261,7 +276,9 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
     quad(v(0, 0.975, 0), v(0, 0, 0.035), v(0, 0.06 * aspect, 0), v(0, 1, 0), 1.1);
   } else {
     const mid = s.from + (1 - s.from) * 0.48;
-    const N = 38;
+    const N = 44;
+    // Tall, slim crowns have more to cover.
+    const full = Math.min(1.3, Math.max(1, Math.sqrt(aspect * (1 - s.from))));
     for (let k = 0; k < N; k++) {
       // Even spread over a ball; the first few fill the dark inside.
       const inner = k < 7;
@@ -282,7 +299,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
       if (right.lengthSq() < 0.01) right.set(1, 0, 0);
       right.normalize();
       const up = face.clone().cross(right);
-      const size = (0.165 + rnd() * 0.07) * (inner ? 1.25 : 1);
+      const size = (0.165 + rnd() * 0.07) * (inner ? 1.25 : 1) * full;
       const shade = inner ? 0.6 : 0.95 + 0.45 * Math.max(0, h * 0.9 + rnd() * 0.25);
       quad(
         c,
@@ -290,6 +307,7 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
         up.multiplyScalar(size),
         n.setY(n.y + 0.35).normalize(),
         shade,
+        true,
       );
     }
   }
@@ -298,6 +316,9 @@ function leafyTree(s: Species, tile: number, tiles: number, seed: number): THREE
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const five = new THREE.InterleavedBuffer(Float32Array.from(spray), 5);
+  g.setAttribute('heart', new THREE.InterleavedBufferAttribute(five, 3, 0));
+  g.setAttribute('corner', new THREE.InterleavedBufferAttribute(five, 2, 3));
   g.setIndex(idx);
   return g;
 }
@@ -373,6 +394,7 @@ export function buildTrees(
   t: Track,
   town: Town,
   terrain: RealTerrain,
+  free: FreeGround,
 ): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
   const names = [...TREE_KINDS];
   const atlas = paint(
@@ -400,6 +422,18 @@ export function buildTrees(
     side: THREE.DoubleSide,
   });
   leaves.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute vec3 heart;\nattribute vec2 corner;',
+      )
+      .replace(
+        '#include <project_vertex>',
+        `transformed = heart;
+#include <project_vertex>
+mvPosition.xy += corner * length(instanceMatrix[0].xyz);
+gl_Position = projectionMatrix * mvPosition;`,
+      );
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\nnormal = normalize(vNormal);',
@@ -446,7 +480,30 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
   const pos = [...map.pos, ...extra.flatMap(([x, z]) => [x, z])];
   const kind = [...map.kind, ...extra.map((e) => names.indexOf(e[2]))];
   const size = [...map.size, ...extra.map((e) => e[3])];
+  const ponds = town.map
+    .water()
+    .filter((w) => w.kind === 'pond')
+    .map(({ outline: o }) => {
+      const ring = Array.from({ length: o.length / 2 }, (_, i): P2 => [o[i * 2], o[i * 2 + 1]]);
+      const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
+      return { ring, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] };
+    });
+  const wet = (x: number, z: number) =>
+    ponds.some(
+      ({ ring, box: [x0, x1, z0, z1] }) =>
+        x > x0 && x < x1 && z > z0 && z < z1 && contains(ring, [x, z]),
+    );
   const rnd = mulberry32(88);
+  // Room for signs, with the view of them, and for the poles of the power line.
+  const clear = town.signs.flatMap((s) =>
+    [0, 6, 12].map((back) => {
+      const p = t.pointAt(s.at * t.length - back, s.side * (t.wallOffset + 0.6 + s.w / 2));
+      return { x: p.x, z: p.z, r: back ? 0.7 : 1 };
+    }),
+  );
+  for (const [a, b] of town.poles)
+    for (const p of polePlaces(t, [a * t.length, b * t.length], free))
+      clear.push({ x: p.x, z: p.z, r: 0.75 });
   // Map squares, so that only the trees in view are drawn.
   const lists = new Map<string, { m: THREE.Matrix4; c: THREE.Color; kind: number }[]>();
   const q = new THREE.Quaternion();
@@ -459,10 +516,24 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     const pr = t.project(x, 0, z);
     const bare = ([a, b]: [number, number]) => pr.s > a * t.length - 8 && pr.s < b * t.length + 8;
     if (Math.abs(pr.d) < 15 && town.treeless.some(bare)) continue;
+    if (wet(x, z)) continue;
     const at = t.pointAt(pr.s, 0);
     const d = Math.hypot(x - at.x, z - at.z);
     const near = d < 48;
-    const k = (size[i] / 100) * (0.9 + rnd() * 0.2);
+    let k = (size[i] / 100) * (0.9 + rnd() * 0.2);
+    let wide = s.width * k * (0.9 + rnd() * 0.2);
+    if (d < 60) {
+      // Clear of the houses: a slimmer tree close to a wall, none right against it.
+      if (!free(x, z, 0.9)) continue;
+      if (clear.some((c) => Math.hypot(c.x - x, c.z - z) < (c.r * wide) / 2 + 0.4)) continue;
+      const reach = [0.5, 0.36, 0.24].find((f) => free(x, z, wide * f)) ?? 0.18;
+      if (reach < 0.5) {
+        k *= 0.72 + reach * 0.5;
+        wide *= Math.max(0.55, reach * 2);
+      }
+      // Low branches stay behind the railing.
+      if (s.from < 0.1) wide = Math.min(wide, Math.max(1.6, 2 * (d - t.wallOffset - 0.2)));
+    }
     const cell = near ? 200 : 420;
     const key = `${near ? name : 'all'}:${near ? 'near' : 'far'}:${Math.floor(x / cell)},${Math.floor(z / cell)}`;
     let l = lists.get(key);
@@ -473,7 +544,7 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
       m: new THREE.Matrix4().compose(
         new THREE.Vector3(x, terrain.heightAt(x, z) - 0.25, z),
         q,
-        new THREE.Vector3(s.width * k * (0.9 + rnd() * 0.2), s.height * k, s.width * k),
+        new THREE.Vector3(wide, s.height * k, wide),
       ),
       c: new THREE.Color(shade * (0.96 + rnd() * 0.12), shade, shade * (0.88 + rnd() * 0.12)),
       kind: kind[i],

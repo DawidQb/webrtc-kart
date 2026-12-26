@@ -319,6 +319,7 @@ export const ZYWIEC: Town = {
     { from: P.witosaPark, to: P.castleGarden, step: 27, kind: 'lantern', shift: 4.5 },
     { from: P.komorowskich, to: P.bridgeFrom, step: 34, kind: 'tall' },
   ],
+  wash: 'rgba(116,138,78,0.15)',
   poles: [[P.bridgeTo + 0.004, P.climbTo + 0.03]],
   busStops: [
     [0.0835, -1],

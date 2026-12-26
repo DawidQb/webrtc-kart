@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../util/rng';
 import type { Track } from '../track';
 import { beam, type Masonry } from './masonry';
+import type { FreeGround } from './place';
 import type { RoadExtras } from './road';
 import type { Town, TrainRun } from './spec';
 import type { RealTerrain } from './terrain';
@@ -16,6 +17,7 @@ export function buildProps(
   terrain: RealTerrain,
   extras: RoadExtras,
   fronts: ShopFront[],
+  free: FreeGround,
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[]; update(time: number): void } {
   const meshes: THREE.Mesh[] = [];
   const textures: THREE.Texture[] = [];
@@ -85,41 +87,42 @@ export function buildProps(
   };
   const o = t.wallOffset + 0.5;
   for (const { from, to, step, kind, shift = 0 } of town.lamps)
-    each(from, to, step, (s, i) =>
-      kind === 'tall'
-        ? tall(s, i % 2 ? 1 : -1)
-        : kind === 'crook'
-          ? crook(s, i % 2 ? 1 : -1)
-          : lantern(s + shift, i % 2 ? o : -o),
-    );
+    each(from, to, step, (s, i) => {
+      const sd = i % 2 ? 1 : -1;
+      // Not against (or in) a wall: a few metres along, or left out.
+      const at = [0, 3, -3, 6, -6].find((ds) => {
+        const p = t.pointAt(s + shift + ds, sd * o);
+        return free(p.x, p.z, 0.35);
+      });
+      if (at === undefined) return;
+      if (kind === 'tall') tall(s + at, sd);
+      else if (kind === 'crook') crook(s + at, sd);
+      else lantern(s + shift + at, sd * o);
+    });
 
   // Concrete poles carrying the low-voltage lines.
-  let last: { x: number; y: number; z: number; yaw: number } | null = null;
-  const pole = (s: number) => {
-    const p = t.pointAt(s, -(t.wallOffset + 1.1));
-    m.goto(p.x, p.z, true);
-    m.box(p.x, p.y - 1, p.z, [0.3, 9.4, 0.24], -p.yaw, 'concrete', 0xc6c2b8);
-    const top = { x: p.x, y: p.y + 8.2, z: p.z, yaw: p.yaw };
-    m.box(p.x, top.y - 0.3, p.z, [1.5, 0.1, 0.1], -p.yaw, 'sheet', 0x6c6f70);
-    if (last)
-      for (const w of [-0.6, 0, 0.6]) {
-        // Wires sag: four straight pieces each.
-        const [a, b] = [last, top].map((q) => [
-          q.x + Math.cos(q.yaw) * w,
-          q.y - (w ? 0.16 : -0.1),
-          q.z - Math.sin(q.yaw) * w,
-        ]);
-        for (let k = 0; k < 4; k++) {
-          const at = (f: number) =>
-            a.map((v, i) => v + (b[i] - v) * f - (i === 1 ? 4 * f * (1 - f) * 0.7 : 0));
-          beam(m, at(k / 4), at((k + 1) / 4), [0.025, 0.025], 'sheet', 0x33373a);
-        }
-      }
-    last = top;
-  };
   for (const [a, b] of town.poles) {
-    last = null;
-    each(a, b, 33, pole);
+    let last: PoleSpot | null = null;
+    for (const p of polePlaces(t, [a * len, b * len], free)) {
+      m.goto(p.x, p.z, true);
+      m.box(p.x, p.y - 1, p.z, [0.3, 9.4, 0.24], -p.yaw, 'concrete', 0xc6c2b8);
+      m.box(p.x, p.y + 7.9, p.z, [1.5, 0.1, 0.1], -p.yaw, 'sheet', 0x6c6f70);
+      if (last)
+        for (const w of [-0.6, 0, 0.6]) {
+          // Wires sag: four straight pieces each.
+          const [a, b] = [last, p].map((q) => [
+            q.x + Math.cos(q.yaw) * w,
+            q.y + 8.2 - (w ? 0.16 : -0.1),
+            q.z - Math.sin(q.yaw) * w,
+          ]);
+          for (let k = 0; k < 4; k++) {
+            const at = (f: number) =>
+              a.map((v, i) => v + (b[i] - v) * f - (i === 1 ? 4 * f * (1 - f) * 0.7 : 0));
+            beam(m, at(k / 4), at((k + 1) / 4), [0.025, 0.025], 'sheet', 0x33373a);
+          }
+        }
+      last = p;
+    }
   }
 
   railway(m, town, terrain);
@@ -127,10 +130,56 @@ export function buildProps(
   const signs = buildSigns(m, t, terrain, town, fronts);
   meshes.push(...signs.meshes);
   textures.push(...signs.textures);
-  for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd);
+  for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd, free);
   const trains = town.trains.map((run) => buildTrain(town, terrain, run));
   meshes.push(...trains.map((v) => v.mesh));
   return { meshes, textures, update: (time) => trains.forEach((v) => v.update(time)) };
+}
+
+export interface PoleSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+}
+
+/**
+ * Where the poles of a line stand: about every 33 m, on whichever side of the road keeps the
+ * poles and the wires between them clear of the houses.
+ */
+export function polePlaces(t: Track, [from, to]: [number, number], free: FreeGround): PoleSpot[] {
+  interface Option {
+    at: PoleSpot;
+    side: number;
+    cost: number;
+    before: Option | null;
+  }
+  let row: Option[] = [];
+  for (let s = from + 16; s < to; s += 33) {
+    const next: Option[] = [];
+    for (const side of [-1, 1])
+      for (const ds of [0, -5, 5, -10, 10]) {
+        const at = t.pointAt(s + ds, side * (t.wallOffset + 1.1));
+        const own = Math.abs(ds) * 0.1 + (free(at.x, at.z, 1) ? 0 : 60);
+        let best: Option = { at, side, cost: own, before: null };
+        if (row.length) best.cost = Infinity;
+        for (const b of row) {
+          let cost = b.cost + own + (b.side === side ? 0 : 6);
+          for (let k = 1; k < 9; k++) {
+            const f = k / 9;
+            const [x, z] = [b.at.x + (at.x - b.at.x) * f, b.at.z + (at.z - b.at.z) * f];
+            if (!free(x, z, 1.4)) cost += 5;
+          }
+          if (cost < best.cost) best = { at, side, cost, before: b };
+        }
+        next.push(best);
+      }
+    row = next;
+  }
+  const out: PoleSpot[] = [];
+  let o = row.length ? row.reduce((a, b) => (b.cost < a.cost ? b : a)) : null;
+  for (; o; o = o.before) out.push(o.at);
+  return out.reverse();
 }
 
 /** The railway: two rails on sleepers along the surveyed track. */
@@ -199,20 +248,43 @@ function levelCrossing(m: Masonry, t: Track, s: number, gates: boolean): void {
   }
 }
 
-function busStop(m: Masonry, t: Track, s: number, sd: number): void {
-  const d = sd * (t.wallOffset + 2);
+/** A glass shelter with a bench, moved along the road to where there is room for it. */
+function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGround): void {
+  const d = sd * (t.wallOffset + 1.7);
+  const s = [0, 6, -6, 12, -12, 20, -20, 30, -30, 42, -42]
+    .map((ds) => where + ds)
+    .find((v) =>
+      [-2.4, 0, 2.4].every((k) => {
+        const p = t.pointAt(v + k, d + sd * 0.2);
+        return free(p.x, p.z, 1.6);
+      }),
+    );
+  if (s === undefined) return;
   const p = t.pointAt(s, d);
   const a = -p.yaw + Math.PI / 2; // the long side runs along the road
+  const steel = 0x4d5a61;
+  const at = (u: number, out: number) => t.pointAt(s + u, d + sd * out);
+  const post = (u: number, out: number) => {
+    const q = at(u, out);
+    m.box(q.x, p.y - 0.4, q.z, [0.09, 2.8, 0.09], a, 'sheet', steel);
+  };
   m.goto(p.x, p.z, true);
-  const back = t.pointAt(s, d + sd * 0.8);
-  m.box(back.x, back.y, back.z, [4, 2.4, 0.06], a, 'sheet', 0xa9bcc4);
-  m.box(p.x, p.y + 2.4, p.z, [4.4, 0.12, 2], a, 'sheet', 0x4d5a61);
-  for (const k of [-1.9, 1.9]) {
-    const q = t.pointAt(s + k, d - sd * 0.7);
-    m.box(q.x, q.y, q.z, [0.08, 2.4, 0.08], a, 'sheet', 0x4d5a61);
+  m.box(p.x, p.y + 2.4, p.z, [4.4, 0.14, 1.9], a, 'sheet', steel);
+  for (const u of [-2, -0.67, 0.67, 2]) post(u, 0.75);
+  for (const u of [-2, 2]) post(u, -0.55);
+  // Panes between the posts, off the ground.
+  const pane = (u: number, out: number, w: number, turn: number) => {
+    const q = at(u, out);
+    m.box(q.x, p.y + 0.3, q.z, [w, 1.9, 0.03], turn, 'plaster', 0xa9c3cb);
+  };
+  for (const u of [-1.335, 0, 1.335]) pane(u, 0.75, 1.24, a);
+  pane(-2, 0.1, 1.2, a + Math.PI / 2);
+  const b = at(0, 0.4);
+  m.box(b.x, p.y + 0.42, b.z, [2.6, 0.07, 0.42], a, 'wood', 0xb08a62);
+  for (const u of [-1, 1]) {
+    const q = at(u, 0.4);
+    m.box(q.x, p.y - 0.2, q.z, [0.08, 0.62, 0.36], a, 'sheet', steel);
   }
-  const b = t.pointAt(s, d + sd * 0.4);
-  m.box(b.x, b.y + 0.42, b.z, [2.6, 0.07, 0.42], a, 'wood', 0xb08a62);
 }
 
 // --- signs -------------------------------------------------------------------------------------

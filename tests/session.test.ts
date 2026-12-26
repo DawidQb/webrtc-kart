@@ -323,7 +323,8 @@ describe('shader warm-up', () => {
       onQuit: () => {},
       readInput: () => ({ ...NO_INPUT, pause: false }),
     });
-    expect(calls).toBe(1);
+    // Once as they are, once with the karts see-through (ghosts).
+    expect(calls).toBe(2);
     rc.scene.traverse((o) => {
       if (!o.visible) hiddenBefore.push(o);
     });

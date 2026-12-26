@@ -10,6 +10,9 @@ export const RACE_EVENTS = [
   'item-pickup',
   'item-use',
   'item-hit',
+  'item-block',
+  'item-swap',
+  'item-catch',
   'results',
   'leave',
 ] as const;

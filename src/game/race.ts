@@ -92,6 +92,28 @@ export function updateProgress(
 }
 
 /**
+ * A kart was put somewhere else on the lap (from `from` to `to`, a short way off): count the
+ * checkpoints and the line in between as if it had driven there.
+ */
+export function carryProgress(
+  p: Progress,
+  track: Track,
+  from: number,
+  to: number,
+  time: number,
+  laps = LAPS,
+): ProgressEvent[] {
+  const events: ProgressEvent[] = [];
+  const way = track.deltaS(to, from);
+  const steps = Math.max(1, Math.ceil(Math.abs(way) / 5));
+  for (let i = 1; i <= steps; i++) {
+    const s = (from + (way * i) / steps + track.length) % track.length;
+    events.push(...updateProgress(p, track, s, time, laps));
+  }
+  return events;
+}
+
+/**
  * Continuous race distance: laps since the line plus position in the lap. Near the line, `s`
  * may disagree with the checkpoint state; trust the checkpoint for which side we're on.
  * (Online, a remote racer's lap/checkpoint come from its owner and `s` from its position.)

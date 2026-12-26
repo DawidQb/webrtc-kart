@@ -37,6 +37,7 @@ export class RaceAudio {
   private readonly deep: Deep | null;
   private weatherNow: Weather = weatherAt(0);
   private lastWings = -1;
+  private lastAlert = -1;
 
   constructor(
     private readonly a: AudioEngine,
@@ -115,8 +116,27 @@ export class RaceAudio {
         SFX.use(this.a, e.kind, this.gainFor(r, l));
       } else if (e.type === 'hit') {
         SFX.spinOut(this.a, this.gainFor(r, l));
+      } else if (e.type === 'block') {
+        SFX.block(this.a, this.gainFor(r, l));
+      } else if (e.type === 'swap') {
+        SFX.swapped(this.a, this.gainFor(r, l));
+      } else if (e.type === 'catch') {
+        if (r.isPlayer) SFX.caught(this.a);
+      } else if (e.type === 'bounce') {
+        SFX.miniTurbo(this.a, 1, this.gainFor(r, l));
       }
     }
+  }
+
+  /** Something is after the player: beeps, the quicker the nearer it is (0..1; null: nothing). */
+  alert(near: number | null, now: number): void {
+    if (near === null) {
+      this.lastAlert = -1;
+      return;
+    }
+    if (this.lastAlert >= 0 && now - this.lastAlert < 0.75 - 0.62 * near) return;
+    this.lastAlert = now;
+    SFX.alert(this.a, near);
   }
 
   /** Birds taking off at these places: the nearest one is heard, at most four times a second. */

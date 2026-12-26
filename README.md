@@ -24,7 +24,8 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
   Copernicus, Maria Skłodowska-Curie, the Wawel dragon, a Jukac from Żywiec and a witch of Łysa
   Góra. The bots are drawn from the rest.
 - **Driving**: drifting with two-stage mini-turbos, boost pads, jumps, kart bumping.
-- **Power-ups** (can be switched off): turbo, oil slick, homing puck.
+- **Power-ups** (can be switched off): turbo, oil slick (drop it or throw it), homing puck, bubble,
+  grappling hook, spring, magnet, boomerang, ghost, chameleon (a fake item box), swap, pocket ramp.
 - **AI**: easy, normal or hard.
 - **Online**: room code or link, a lobby where the host picks the settings, smoothed remote
   karts, rematch, and graceful handling of a disconnect.

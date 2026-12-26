@@ -95,8 +95,22 @@ After **Start!** (online: on both devices) a **loading screen** with the track's
 - Item boxes are placed in rows on each track. A box respawns ~3 s after being hit. A kart holds 1 item at a time.
 - **Equal random odds**, no position weighting:
   - **Turbo**: a short speed burst.
-  - **Oil slick**: dropped behind your kart; a kart that drives over it spins out.
+  - **Oil slick**: a tap drops it behind your kart; holding the button throws it ahead. A kart that drives over it spins out.
   - **Homing puck**: flies to the kart directly ahead and spins it out.
+  - **Bubble**: for 6 s it stops one hit; bursting, it pushes the karts around away.
+  - **Grappling hook**: catches the kart ahead (up to 60 m) and pulls the two together; its driver can shake it off by steering hard from side to side.
+  - **Spring**: the kart leaps over oil, pucks and rivals; a clean landing gives a small boost.
+  - **Magnet**: for 5 s it takes item boxes from right across the road and draws the kart along behind a rival.
+  - **Boomerang**: flies out and back and can hit on both ways; caught, it can be thrown again (3 throws at most).
+  - **Ghost**: for 4 s the kart passes through karts, oil and missiles, but can't use anything against the others.
+  - **Chameleon**: leaves a fake item box behind. What gives it away: it turns the other way round.
+  - **Swap**: after a 1 s warning, changes places with the kart directly ahead (up to 120 m); a bubble or a ghost prevents it.
+  - **Pocket ramp**: puts a ramp on the road ahead for 20 s, for everyone.
+- With nobody in reach, a hook or a swap gives a small boost instead, so that they are worth something to the leader too.
+- **Warning**: the target of a puck, a hook or a swap sees it on the HUD (for a puck with an arrow showing the side it comes from) and hears beeps, the quicker the nearer it is.
+- After a spin-out a kart flickers and nothing can hit it for 2 s.
+- The HUD names the power-up in hand and says in one line what it does.
+- In MP, the device that owns a kart decides whether that kart was hit, hooked or swapped.
 - When power-ups are off, there are no item boxes; boost pads and drift boosts remain.
 
 ## 9. AI
@@ -155,7 +169,7 @@ All tracks are spline-based roads with elevation, procedurally modeled, with a m
 | Brake / reverse | S / ↓ | B / LT |
 | Steer | A D / ← → | Left stick / D-pad |
 | Drift | Space | RB / R1 |
-| Use item | Shift / E | X / LB |
+| Use item (hold: throw oil ahead) | Shift / E | X / LB |
 | Pause / menu | Esc | Start |
 
 Desktop only (keyboard + Gamepad API).

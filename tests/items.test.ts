@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AiDriver } from '../src/game/ai';
-import { ItemSystem, ITEMS, racerAhead, type ItemRacer } from '../src/game/items';
+import {
+  ITEM_KINDS,
+  ItemSystem,
+  ITEMS,
+  racerAhead,
+  type ItemKind,
+  type ItemRacer,
+} from '../src/game/items';
 import { createKart, KART, stepKart, type KartState } from '../src/game/kart-physics';
 import { SIM_DT } from '../src/game/loop';
 import { getTrack } from '../src/tracks';
@@ -63,9 +70,13 @@ describe('item boxes', () => {
 
   it('rolls each item with equal odds', () => {
     const sys = new ItemSystem(track, true, mulberry32(3));
-    const counts = { turbo: 0, oil: 0, puck: 0 };
-    for (let i = 0; i < 6000; i++) counts[sys.roll()]++;
-    for (const c of Object.values(counts)) expect(c / 6000).toBeCloseTo(1 / 3, 1);
+    const counts = new Map<ItemKind, number>();
+    for (let i = 0; i < 12000; i++) {
+      const kind = sys.roll();
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(ITEM_KINDS.length);
+    for (const c of counts.values()) expect(c / 12000).toBeCloseTo(1 / ITEM_KINDS.length, 1.7);
   });
 });
 

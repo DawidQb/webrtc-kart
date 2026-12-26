@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onlineLineup } from '../src/app';
 import { autopilot } from '../src/game/autopilot';
+import type { ItemKind } from '../src/game/items';
 import { NO_INPUT } from '../src/game/kart-physics';
 import { SIM_DT } from '../src/game/loop';
 import { DNF_TIMEOUT, RaceSession } from '../src/game/session';
@@ -143,7 +144,9 @@ describe('online race', () => {
         let best = Infinity;
         for (const h of hist[slot]) best = Math.min(best, Math.hypot(h.x - shown.x, h.z - shown.z));
         worst = Math.max(worst, best);
-        const prev = prevShown[slot];
+        // (Changing places with somebody is a jump, of course.)
+        const moved = viewer(slot).items.effects(`s${slot}`).moved > viewer(slot).raceTime;
+        const prev = moved ? null : prevShown[slot];
         if (prev) maxJump = Math.max(maxJump, Math.hypot(shown.x - prev.x, shown.z - prev.z));
         prevShown[slot] = { x: shown.x, z: shown.z };
       }
@@ -183,6 +186,94 @@ describe('online race', () => {
     // Each side marks its own player.
     expect(host.results().find((r) => r.isPlayer)!.name).toBe('Ala');
     expect(guest.results().find((r) => r.isPlayer)!.name).toBe('Olek');
+  });
+
+  it('every power-up looks the same on both screens', async () => {
+    const { host, guest } = await onlineRace({ guestItems: false });
+    while (guest.raceTime < 8 || host.raceTime < 8) tick(host, guest);
+    const run = (seconds: number, each?: () => void) => {
+      for (let i = 0; i < seconds / SIM_DT; i++) {
+        tick(host, guest);
+        each?.();
+      }
+    };
+    /** The guest gets this item, and presses the button once. */
+    const fire = (kind: ItemKind) => {
+      guest.items.held.set('s1', { kind, readyAt: 0 });
+      let down = true;
+      const read = guestButton;
+      guestButton = () => down;
+      tick(host, guest);
+      down = false;
+      guestButton = read;
+    };
+    let guestButton = () => false;
+    (guest as unknown as { opts: { readInput: () => unknown } }).opts.readInput = () => ({
+      ...autopilot(guest.player!.kart, guest.track),
+      item: guestButton(),
+      pause: false,
+    });
+    for (const kind of ['bubble', 'ghost', 'magnet', 'spring'] as const) {
+      fire(kind);
+      run(0.3);
+      const what = kind === 'spring' ? 'aloft' : kind;
+      expect(host.items.effects('s1')[what], kind).toBeGreaterThan(host.raceTime);
+      run(6);
+    }
+    for (const [kind, list] of [
+      ['decoy', 'decoys'],
+      ['ramp', 'ramps'],
+      ['boomerang', 'boomerangs'],
+    ] as const) {
+      fire(kind);
+      const mine = guest.items[list].at(-1)!;
+      expect(mine.owner).toBe('s1');
+      run(0.2);
+      const theirs = host.items[list].find((o) => o.id === mine.id)!;
+      expect(theirs, kind).toBeDefined();
+      if (kind !== 'boomerang') expect(theirs).toMatchObject({ x: mine.x, z: mine.z });
+      run(3);
+    }
+    host.dispose();
+    guest.dispose();
+  });
+
+  it('two karts change places across the network, laps and all', async () => {
+    const { host, guest } = await onlineRace({ guestItems: false });
+    while (host.raceTime < 12) tick(host, guest);
+    // Whoever is behind takes the place of whoever is right in front.
+    const order = [0, 1].sort(
+      (a, b) => host.racers[a].progress.distance - host.racers[b].progress.distance,
+    );
+    const [rear, front] = order;
+    const sessionOf = (slot: number) => (slot === 1 ? guest : host);
+    const at = (slot: number) => ({ ...sessionOf(slot).racers[slot].kart });
+    for (const s of [host, guest]) {
+      s.items.swaps.push({
+        id: 7,
+        owner: `s${rear}`,
+        target: `s${front}`,
+        at: s.raceTime + 0.5,
+      });
+    }
+    let before = { rear: at(rear), front: at(front) };
+    const events: string[] = [];
+    for (let i = 0; i < 1.2 / SIM_DT; i++) {
+      if (!events.length) before = { rear: at(rear), front: at(front) };
+      tick(host, guest);
+      for (const s of [host, guest])
+        for (const e of s.itemEvents) if (e.type === 'swap') events.push(e.racer);
+    }
+    expect(events).toEqual([`s${front}`, `s${front}`]);
+    const gapBefore = host.track.deltaS(before.front.s, before.rear.s);
+    const gapAfter = host.track.deltaS(at(front).s, at(rear).s);
+    expect(gapBefore).toBeGreaterThan(0);
+    expect(gapAfter).toBeLessThan(0);
+    // Both devices agree on who is ahead now.
+    for (const s of [host, guest])
+      expect(s.racers[rear].progress.distance).toBeGreaterThan(s.racers[front].progress.distance);
+    host.dispose();
+    guest.dispose();
   });
 
   it('results come 30 s after the first human finishes; the other is marked DNF', async () => {

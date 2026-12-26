@@ -5,6 +5,8 @@ export const INTERP_DELAY = 0.1;
 /** At most this much extrapolation past the newest snapshot (then the kart waits). */
 export const MAX_EXTRAPOLATION = 0.25;
 const KEEP = 1.0;
+/** Snapshots further apart (m) than the kart could have driven: it was put somewhere else. */
+const JUMP = 4;
 /** Clock offset is the minimum over this many recent samples (the least-delayed packets). */
 const OFFSET_WINDOW = 90;
 
@@ -82,6 +84,9 @@ export class SnapshotBuffer {
     const ka = a.kart;
     const kb = b.kart;
     const near = f < 0.5 ? ka : kb;
+    // Changed places with somebody: it doesn't drive there.
+    const fast = Math.max(Math.hypot(ka.vx, ka.vz), Math.hypot(kb.vx, kb.vz));
+    if (Math.hypot(kb.x - ka.x, kb.z - ka.z) > JUMP + 1.5 * fast * (b.time - a.time)) return near;
     return {
       ...near,
       x: lerp(ka.x, kb.x, f),

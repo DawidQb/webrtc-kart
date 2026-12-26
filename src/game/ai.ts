@@ -1,4 +1,4 @@
-import type { ItemKind } from './items';
+import type { ItemKind, Threat } from './items';
 import type { Difficulty } from '../settings';
 import type { Conditions, Track } from '../tracks/track';
 import { mulberry32 } from '../util/rng';
@@ -187,6 +187,8 @@ export interface AiContext {
   /** Race-distance gaps to the nearest racer ahead / behind (metres), if any. */
   gapAhead?: number | null;
   gapBehind?: number | null;
+  /** What is aimed at this kart (a puck, a hook, a swap), if anything. */
+  threat?: Threat | null;
   /** Things to steer around, e.g. oil slicks. */
   hazards?: readonly { x: number; z: number; r?: number }[];
   /** What the surroundings are doing to the road (a flood, say). */
@@ -216,6 +218,10 @@ export class AiDriver {
   /** Seconds the current item has been ready. */
   private itemHeld = 0;
   private itemPressed = false;
+  /** Seconds left to hold the button (to throw oil ahead). */
+  private holdFor = 0;
+  /** Seconds on somebody's hook. */
+  private hooked = 0;
 
   constructor(
     private readonly track: Track,
@@ -282,6 +288,8 @@ export class AiDriver {
     const { line, speeds, i: i0 } = this.lineAt(k, k.s);
     let target = Infinity;
     for (let a = 0; a <= 8; a += 2) target = Math.min(target, speeds[line.after(i0, a)]);
+    // Pulled along by a power-up: as fast as it gets where the road allows it.
+    if (k.tow > 0 && target >= KART.maxSpeed * this.skill.topSpeed - 0.5) target += k.tow;
     let throttle = 1;
     let brake = 0;
     if (speed > target + 1.5) {
@@ -310,6 +318,13 @@ export class AiDriver {
         // Press (edge) to start: physics only starts a drift on a fresh press.
         drift = !k.driftHeld;
       }
+    }
+
+    // On a hook: throw the wheel from side to side, after a while.
+    this.hooked = ctx.threat?.kind === 'hook' ? this.hooked + dt : 0;
+    if (this.hooked > 0.8 + this.skill.reaction * 1.5) {
+      steer = Math.floor(this.hooked / 0.2) % 2 ? 0.8 : -0.8;
+      drift = false;
     }
 
     return { throttle, brake, steer, drift, item: this.useItem(k, ctx, dt) };
@@ -344,8 +359,23 @@ export class AiDriver {
     return { line: this.line, speeds: this.speeds, i: this.line.index(s / this.track.length) };
   }
 
+  /** Is the next stretch of road straight, or nearly? */
+  private straight(k: KartState): boolean {
+    const { line, i } = this.lineAt(k, k.s);
+    let most = 0;
+    for (let a = 0; a < 40; a += 4)
+      most = Math.max(most, Math.abs(line.curvature[line.after(i, a)]));
+    // After a long wait a gentle bend will do.
+    return most < (this.itemHeld > 12 ? 1 / 35 : 1 / 80);
+  }
+
   /** Decide whether to fire the held power-up this step (returns a one-step press). */
   private useItem(k: KartState, ctx: AiContext, dt: number): boolean {
+    if (this.holdFor > 0) {
+      this.holdFor -= dt;
+      this.itemPressed = true;
+      return true;
+    }
     if (this.itemPressed) {
       this.itemPressed = false;
       return false;
@@ -357,21 +387,51 @@ export class AiDriver {
     this.itemHeld += dt;
     if (this.itemHeld < this.skill.reaction) return false;
     let use = false;
+    const ahead = ctx.gapAhead ?? Infinity;
+    const danger = !!ctx.threat && ctx.threat.near > 0.4;
     switch (ctx.item.kind) {
-      case 'turbo': {
-        // On a straight-ish stretch ahead.
-        const { line, i } = this.lineAt(k, k.s);
-        let maxK = 0;
-        for (let a = 0; a < 40; a += 4)
-          maxK = Math.max(maxK, Math.abs(line.curvature[line.after(i, a)]));
-        use = k.boost <= 0 && maxK < 1 / 80;
+      case 'turbo':
+        use = k.boost <= 0 && this.straight(k);
         break;
-      }
       case 'oil':
         use = (ctx.gapBehind != null && ctx.gapBehind < 25) || this.itemHeld > 8;
+        // Nobody behind, somebody ahead: throw it.
+        if (!use && this.skill.driftTier > 0 && ahead > 12 && ahead < 40 && this.straight(k)) {
+          use = true;
+          this.holdFor = 0.35;
+        }
         break;
       case 'puck':
         use = (ctx.gapAhead != null && ctx.gapAhead < 120) || this.itemHeld > 10;
+        break;
+      case 'boomerang':
+        use = ahead < 45 || this.itemHeld > 8;
+        break;
+      case 'hook':
+        use = (ahead > 12 && ahead < 55) || this.itemHeld > 12;
+        break;
+      case 'swap':
+        use = (ahead > 15 && ahead < 115) || this.itemHeld > 12;
+        break;
+      case 'decoy':
+        use = (ctx.gapBehind != null && ctx.gapBehind < 40) || this.itemHeld > 8;
+        break;
+      case 'bubble':
+        use = danger || this.itemHeld > 6;
+        break;
+      case 'ghost':
+        use = danger || ahead < 9 || this.itemHeld > 8;
+        break;
+      case 'spring':
+        // Over the puck at the last moment, or for the boost after a clean landing.
+        use = (ctx.threat?.kind === 'puck' && ctx.threat.near > 0.9) || this.itemHeld > 6;
+        use &&= k.onGround && this.straight(k);
+        break;
+      case 'magnet':
+        use = ahead < 30 || this.itemHeld > 5;
+        break;
+      case 'ramp':
+        use = this.straight(k) && this.itemHeld > 1;
         break;
     }
     if (use) this.itemPressed = true;

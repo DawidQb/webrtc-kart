@@ -284,7 +284,7 @@ export class Lanterns {
   constructor(readonly bearers: readonly Bearer[]) {
     const n = bearers.length;
     this.bulbs = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.24, 8, 6),
+      new THREE.SphereGeometry(0.24, 16, 12),
       new THREE.MeshBasicMaterial({ color: 0xffdf9a, fog: false }),
       n,
     );

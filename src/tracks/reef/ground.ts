@@ -6,7 +6,7 @@ import { darkness, smooth, zone, zoneAt, type ZoneId } from './zones';
 type P3 = [number, number, number];
 
 /** How far from the middle of the Blue Hole its wall stands (m). */
-export const PIT = HOLE.r + 9.6;
+export const PIT = HOLE.r + 12.6;
 /** The sea bed on the map: from corner to corner, one point every `CELL` metres. */
 const BOUNDS = { x0: -330, x1: 440, z0: -130, z1: 480 } as const;
 const CELL = 5;
@@ -25,9 +25,11 @@ export function noise(x: number, z: number): number {
   return row(j) + (row(j + 1) - row(j)) * v;
 }
 
-/** How much higher than the road the sea bed is, `away` metres from its middle, on either side. */
-function profile(id: ZoneId, side: number, away: number, x: number, z: number): number {
-  const n = noise(x * 0.045, z * 0.045);
+/**
+ * How much higher than the road the sea bed is, `away` metres from its middle, on either side;
+ * `n`: the noise there.
+ */
+function profile(id: ZoneId, side: number, away: number, n: number): number {
   switch (id) {
     case 'reef':
     case 'garden':
@@ -75,18 +77,20 @@ export class Bed {
       const z = BOUNDS.z0 + Math.floor(k / this.nx) * CELL;
       let [sum, weight, closest] = [0, 0, Infinity];
       let kind: ZoneId = 'reef';
+      const n = noise(x * 0.045, z * 0.045);
       const pull = (h: number, away: number) => {
-        const w = 1 / Math.max(3, away) ** 4;
+        const m = Math.max(3, away) ** 2;
+        const w = 1 / (m * m);
         sum += h * w;
         weight += w;
       };
       for (const p of pulls) {
         const [dx, dz] = [x - p.x, z - p.z];
-        const away = Math.hypot(dx, dz);
-        if (away > 190) continue;
+        // (All of them count, however far: where none did, the bed would end in a tower.)
+        const away = Math.sqrt(dx * dx + dz * dz);
         if (away < closest) [closest, kind] = [away, p.id];
         const side = Math.sign(dx * p.tz - dz * p.tx);
-        pull(p.y + profile(p.id, side, away, x, z), away);
+        pull(p.y + profile(p.id, side, away, n), away);
       }
       // The reef round the Blue Hole.
       const r = Math.hypot(x - HOLE.x, z - HOLE.z);
@@ -94,13 +98,14 @@ export class Bed {
         pull(-7 + 5 * noise(x * 0.06, z * 0.06), Math.max(4, Math.abs(r - PIT - 6) * 1.15));
       const grown = { reef: 0.95, garden: 0.95, kelp: 0.55, wreck: 0.3 }[kind as 'reef'] ?? 0;
       this.reef[k] = grown * smooth(10.5, 15, closest) * (0.45 + 0.75 * noise(x * 0.13, z * 0.13));
-      const h = weight ? sum / weight : -20;
+      const h = sum / weight;
       // … and the hole itself. The road down there hangs on its wall.
       let y = h + (-74 - h) * smooth(PIT + 1.5, PIT - 3, r);
       // Never up through the road (a square of the grid reaches some way), nor into the whale.
       for (let i = 0; i < t.n; i += 3) {
-        const away = Math.hypot(x - t.px[i], z - t.pz[i]);
-        if (away > 30) continue;
+        const [dx, dz] = [x - t.px[i], z - t.pz[i]];
+        if (dx * dx + dz * dz > 900) continue;
+        const away = Math.sqrt(dx * dx + dz * dz);
         const s = t.sAt(i);
         if (s > whale.from + 14 && s < whale.to)
           y = Math.min(
@@ -132,6 +137,25 @@ export class Bed {
     );
   }
 
+  /** Which way is up from it. */
+  normal(x: number, z: number): THREE.Vector3 {
+    return new THREE.Vector3(
+      this.at(x - CELL, z) - this.at(x + CELL, z),
+      2 * CELL,
+      this.at(x, z - CELL) - this.at(x, z + CELL),
+    ).normalize();
+  }
+
+  /** How overgrown it is (0..1). */
+  grown(x: number, z: number): number {
+    const u = Math.min(this.nx - 1.001, Math.max(0, (x - BOUNDS.x0) / CELL));
+    const v = Math.min(this.nz - 1.001, Math.max(0, (z - BOUNDS.z0) / CELL));
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const q = (di: number, dj: number) => this.reef[(j + dj) * this.nx + i + di];
+    const row = (dj: number) => q(0, dj) + (q(1, dj) - q(0, dj)) * (u - i);
+    return row(0) + (row(1) - row(0)) * (v - j);
+  }
+
   /** In squares, so that what is far away need not be drawn. */
   geometries(): THREE.BufferGeometry[] {
     const out: THREE.BufferGeometry[] = [];
@@ -150,11 +174,7 @@ export class Bed {
             const z = BOUNDS.z0 + (bz + j) * CELL;
             const y = this.at(x, z);
             pos.push(x, y, z);
-            const n = new THREE.Vector3(
-              this.at(x - CELL, z) - this.at(x + CELL, z),
-              2 * CELL,
-              this.at(x, z - CELL) - this.at(x, z + CELL),
-            ).normalize();
+            const n = this.normal(x, z);
             nor.push(n.x, n.y, n.z);
             const grown = this.reef[(bz + j) * this.nx + bx + i];
             const c = bedColour(x, y, z, Math.max(1 - n.y, 0.22 * grown));
@@ -217,24 +237,43 @@ export function geometry(
   return g;
 }
 
-/** A strip along the road: at each sample a row of points, each with a colour and a glow. */
-export type Row = { p: P3; c: THREE.Color; glow?: number }[];
+/**
+ * A strip along the road: at each sample a row of points, each with a colour and a glow; `grown`:
+ * how overgrown it is; `up`: its normal, if not that of the strip, and how much of it (0..1).
+ */
+export type Row = {
+  p: P3;
+  c: THREE.Color;
+  glow?: number;
+  grown?: number;
+  up?: [THREE.Vector3, number];
+}[];
 
 export function strip(rows: Row[]): THREE.BufferGeometry {
   const [pos, col, fx, idx]: number[][] = [[], [], [], []];
   const w = rows[0].length;
   rows.forEach((row, j) =>
-    row.forEach(({ p, c, glow = 0 }, i) => {
+    row.forEach(({ p, c, glow = 0, grown = 0 }, i) => {
       pos.push(...p);
       col.push(c.r, c.g, c.b);
-      fx.push(0, glow);
+      fx.push(grown, glow);
       if (j && i) {
         const b = j * w + i;
         idx.push(b - w - 1, b - 1, b - w, b - w, b - 1, b);
       }
     }),
   );
-  return geometry(pos, col, idx, undefined, fx);
+  const g = geometry(pos, col, idx, undefined, fx);
+  const nor = g.getAttribute('normal');
+  const [n, m] = [new THREE.Vector3(), new THREE.Vector3()];
+  rows.flat().forEach(({ up }, i) => {
+    if (!up) return;
+    n.fromBufferAttribute(nor, i);
+    // (A strip wound the other way round has its normals below; the shader turns them.)
+    n.lerp(m.copy(up[0]).multiplyScalar(n.y < 0 ? -1 : 1), up[1]).normalize();
+    nor.setXYZ(i, n.x, n.y, n.z);
+  });
+  return g;
 }
 
 const at = (t: Track, i: number, d: number, h = 0): P3 => {
@@ -282,6 +321,12 @@ export function roadGeometries(t: Track): THREE.BufferGeometry[] {
           return { p, c };
         }),
       );
+      // (The planks of the ship have none.)
+      if (deck(s)) {
+        for (const l of lines) if (l.length > 1) out.push(strip(l.splice(0)));
+        lines[0].length = lines[1].length = 0;
+        continue;
+      }
       const edge = GLOW.clone().lerp(LINE, 1 - smooth(0.25, 0.7, dark));
       const glow = 0.95 * smooth(0.3, 0.75, dark);
       for (const [k, side] of [1, -1].entries())
@@ -363,17 +408,26 @@ export function vergeGeometries(bed: Bed): THREE.BufferGeometry[] {
         flush();
         continue;
       }
-      const steps = [W + 0.3, W + 1.6, W + 3.4, W + 6, W + 10];
+      const steps = [W + 0.3, W + 1.6, W + 3.4, W + 5.4, W + 7.6, W + 10.5];
       const row: Row = steps.map((d, k) => {
         const p = at(t, i, side * d);
-        const f = [0, 0.12, 0.45, 0.8, 1][k];
+        const f = [0, 0.12, 0.45, 0.8, 1, 1][k];
         // (Over the Blue Hole it is a ledge.)
         const over = Math.hypot(p[0] - HOLE.x, p[2] - HOLE.z) < PIT + 6 && s > hole.to;
-        const low = Math.max(bed.at(p[0], p[2]) - (k === 4 ? 1.2 : 0), over ? p[1] - 7 : -999);
-        const lump = (noise(p[0] * 0.5, p[2] * 0.5) - 0.35) * [0.1, 0.9, 1.5, 1.2, 0][k];
+        const low = Math.max(
+          bed.at(p[0], p[2]) - [0, 0, 0, 0, 0.15, 1.6][k],
+          over ? p[1] - 7 : -999,
+        );
+        const lump = (noise(p[0] * 0.5, p[2] * 0.5) - 0.35) * [0.05, 0.25, 1.1, 0.8, 0, 0][k];
         // Not over another part of the road.
         p[1] += (low - p[1]) * f + lump;
-        return { p, c: bedColour(p[0], p[1], p[2], 0.08 + 0.1 * Math.abs(low - p[1])) };
+        // Out there it looks like the bed it runs into, so that no seam is seen.
+        const up = bed.normal(p[0], p[2]);
+        const grown = f * f * bed.grown(p[0], p[2]);
+        const steep = Math.max(1 - up.y, 0.22 * bed.grown(p[0], p[2]));
+        const c = bedColour(p[0], p[1], p[2], 0.08 + 0.1 * Math.abs(low - p[1]));
+        c.lerp(bedColour(p[0], p[1], p[2], steep), over ? 0 : f);
+        return { p, c, grown, up: [up, over ? 0 : f] };
       });
       rows.push(side > 0 ? row.reverse() : row);
       if (rows.length > 60) {
@@ -397,6 +451,23 @@ export function holeGeometries(bed: Bed): THREE.BufferGeometry[] {
   const shelf: Row[] = [];
   const wall: Row[] = [];
   const colour = (p: P3, steep: number) => bedColour(p[0], p[1], p[2], steep);
+  // How high the wall is: up to the next turn of the road, or to the reef.
+  const heights: number[] = [];
+  for (let i = from; i <= to; i += 2) {
+    const k = i % t.n;
+    const own = t.py[k];
+    const [ox, , oz] = at(t, i, W + 1.4);
+    let top = bed.at(...rim(ox, oz, 9)) + 0.6;
+    for (let j = 0; j < t.n; j += 2)
+      if (t.py[j] > own + 6 && Math.hypot(t.px[j] - ox, t.pz[j] - oz) < W + 3)
+        top = Math.min(top, t.py[j] - 3.4);
+    heights.push(Math.max(0, (top - own) * smooth(hole.from - 8, hole.from + 34, t.sAt(k))));
+  }
+  // It rises and falls like a rock, not like the end of a slab.
+  const step = 0.7 * (t.sAt(2) - t.sAt(0));
+  for (let i = 1; i < heights.length; i++) heights[i] = Math.min(heights[i], heights[i - 1] + step);
+  for (let i = heights.length - 2; i >= 0; i--)
+    heights[i] = Math.min(heights[i], heights[i + 1] + step);
   for (let i = from; i <= to; i += 2) {
     const k = i % t.n;
     const own = t.py[k];
@@ -409,40 +480,53 @@ export function holeGeometries(bed: Bed): THREE.BufferGeometry[] {
       [-W - 0.9, -2.6],
       [-W + 2, -4.6],
       [0, -7.5],
-      [W + 0.5, -12],
+      [W + 1.5, -11],
+      [W + 4, -9.5],
+      [W + 6.2, -5.5],
+      [W + 6.6, -2],
+      [W + 4.6, -0.2],
     ];
     shelf.push(
       under
         .map(([d, h], q) => {
-          const p = at(t, i, d - (q > 0 && q < 5 ? bump(h, 3) * 0.6 : 0), h);
+          const p = at(t, i, d - (q > 0 ? bump(h, 3) * 0.6 : 0), h);
           return { p, c: colour(p, q ? 0.4 : 0.1) };
         })
         .reverse(),
     );
     if (i > t.index(hole.to) + 6) continue;
-    // As high as the next turn of the road, or up to the reef.
     const [ox, , oz] = at(t, i, W + 1.4);
-    let top = bed.at(...rim(ox, oz, 9)) + 0.6;
-    for (let j = 0; j < t.n; j += 2)
-      if (t.py[j] > own + 6 && Math.hypot(t.px[j] - ox, t.pz[j] - oz) < W + 3)
-        top = Math.min(top, t.py[j] - 3.4);
-    const grow = smooth(hole.from - 8, hole.from + 34, t.sAt(k));
-    const height = Math.max(0.6, (top - own) * grow);
-    const rows = 10;
-    const row: Row = [];
-    for (let q = 0; q <= rows; q++) {
-      const h = (q / rows) * height;
-      // Leaning out over the road a little half way up, never nearer than its edge.
-      const d = W + 0.5 + Math.max(0, 0.9 + bump(h, 9)) * smooth(0, 3, h) + (q === rows ? 0.5 : 0);
+    const tall = heights[(i - from) / 2];
+    // Where the hole is open to the sea, it is no more than a low bank of rock.
+    const open = 1 - smooth(1, 6, tall);
+    const low = 0.5 + 1.1 * noise(k * 0.21, 3);
+    const height = Math.max(low, tall);
+    const rows = 12;
+    const row: Row = [
+      [W + 0.4, 0],
+      [W + 1.3, 0.08 + 0.12 * noise(k * 0.4, 7)],
+    ].map(([d, h]) => {
       const p = at(t, i, d, h);
+      return { p, c: colour(p, 0.12) };
+    });
+    for (let q = 0; q <= rows; q++) {
+      const u = q / rows;
+      const h = 0.15 + u * (height - 0.15);
+      // Leaning out over the road a little half way up, never nearer than its edge.
+      const lean = Math.max(0, 0.9 + bump(h, 9)) * smooth(0, 3, h) + 1.7 * smooth(0.72, 1, u);
+      // A bank is round: it rises, levels out and falls off behind.
+      const p = at(
+        t,
+        i,
+        W + 1.9 + lean * (1 - open) + 2.4 * u * open,
+        h + (Math.sin((u * Math.PI) / 2) - u) * height * open,
+      );
       row.push({ p, c: colour(p, 0.3) });
     }
     const [bx, bz] = rim(ox, oz, 9);
-    const p: P3 = [
-      bx,
-      Math.min(own + height, Math.max(own + height - 4, bed.at(bx, bz))) - 0.4,
-      bz,
-    ];
+    const back = at(t, i, W + 6.2, -4);
+    const p: P3 = [bx, Math.min(own + height, bed.at(bx, bz)) - 0.4, bz];
+    for (let q = 0; q < 3; q++) p[q] += (back[q] - p[q]) * open;
     row.push({ p, c: colour(p, 0.2) });
     wall.push(row.reverse());
   }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { ball, pick, tube } from '../paintings/things';
+import { pick } from '../paintings/things';
 import type { Track } from '../track';
 import type { Home } from './colony';
-import { anemone, ANEMONE_TIPS, CORALS, fan, limb, soft, sponge } from './corals';
+import { anemone, ANEMONE_TIPS, ball, CORALS, fan, limb, soft, sponge, tube } from './corals';
 import type { Living } from './water';
 import { zone } from './zones';
 

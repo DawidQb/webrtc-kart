@@ -16,6 +16,7 @@ import {
   type Kart,
 } from '../src/tracks/reef/colony';
 import { Fishes, KIND } from '../src/tracks/reef/fish';
+import { Bed } from '../src/tracks/reef/ground';
 import { moods } from '../src/tracks/reef/mood';
 import { buildReefScenery } from '../src/tracks/reef/scenery';
 import { backAt, BUBBLES, SCHOOL, Tide, WHALE } from '../src/tracks/reef/tide';
@@ -270,6 +271,22 @@ describe('Reef and Deep: the scenery', () => {
     fish.onBeforeRender(renderer, none, camera, none, none, none);
     return at;
   };
+
+  it('stands on a sea bed that has no towers at its edges', () => {
+    const bed = new Bed(getTrack('reef'));
+    // Steep rock is there round the Blue Hole and beside the road only.
+    const t = getTrack('reef');
+    const far = (x: number, z: number) => {
+      let d = Infinity;
+      for (let i = 0; i < t.n; i += 5) d = Math.min(d, Math.hypot(x - t.px[i], z - t.pz[i]));
+      return d;
+    };
+    let worst = 0;
+    for (let x = -330; x <= 440; x += 10)
+      for (let z = -130; z <= 480; z += 10)
+        if (far(x, z) > 80) worst = Math.max(worst, bed.slope(x, z));
+    expect(worst).toBeLessThan(3);
+  });
 
   it('has nothing on the road, by day or on the night of the spawning', () => {
     const near = laneTable([track], 40);

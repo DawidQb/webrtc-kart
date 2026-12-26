@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ball, limb, tube } from '../paintings/things';
+import { ball, bar as limb, tube } from './corals';
 import { halo } from './colony';
 import { boulder } from './corals';
 import { Living } from './water';
@@ -18,6 +18,7 @@ export interface Creature {
 type Skin = THREE.Material;
 const part = (skin: Skin, fn: (k: Living) => void): THREE.Mesh => {
   const k = new Living();
+  k.round = 1.7;
   fn(k);
   const m = k.build(skin);
   m.castShadow = false;
@@ -118,7 +119,7 @@ export function manta(skin: Skin, way: Way, home: Creature['home'], size = 4): C
         [-0.03, 0xdfe8ea],
       ]) {
         const pos: number[] = [];
-        const n = 6;
+        const n = 14;
         const row = (i: number): [P3, P3] => {
           const u = i / n;
           const x = s * u * 1.75;

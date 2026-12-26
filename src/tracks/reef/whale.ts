@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Track } from '../track';
-import { ball, limb } from '../paintings/things';
+import { ball, bar as limb } from './corals';
 import { noise } from './ground';
 import { backAt } from './tide';
 import { Living } from './water';
@@ -157,7 +157,8 @@ function flukes(path: Path): THREE.BufferGeometry {
 /** A flipper, from its root at the origin out along +x. */
 function flipper(long: number): THREE.BufferGeometry {
   const k = new Living();
-  const g = new THREE.SphereGeometry(1, 12, 8);
+  k.round = 1.8;
+  const g = new THREE.SphereGeometry(1, 28, 16);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = (p.getX(i) + 1) / 2;
@@ -222,6 +223,7 @@ export class Whale {
     add('flukes', flukes(path));
 
     const k = new Living();
+    k.round = 1.4;
     const uOf = (x: number, z: number) => {
       const p = t.project(x, -40, z);
       return Math.min(1, Math.max(0, (p.s - from) / length));
@@ -231,7 +233,19 @@ export class Whale {
       for (const s of [1, -1]) {
         const [x, y, z] = path(u, s * (FLAT + 0.12), -0.05);
         k.at(x, y, z, u * 90, () => {
-          k.cyl(0.3, 0.55, 0.55, 7, 0xc9d3cc);
+          // A little crater.
+          k.lathe(
+            [
+              [0.58, -0.05],
+              [0.5, 0.2],
+              [0.36, 0.48],
+              [0.29, 0.56],
+              [0.22, 0.5],
+              [0.2, 0.36],
+            ],
+            8,
+            0xc9d3cc,
+          );
           k.glowing(0.95, () => ball(k, 0.24, 0x7dffe6, [0, 0.58, 0], [1, 0.7, 1], 6));
           k.cyl(0.14, 0.3, 0.32, 6, 0xb4c2bd, 0.6, 0, 0.2);
           k.cyl(0.12, 0.26, 0.26, 6, 0xb4c2bd, -0.4, 0, -0.5);

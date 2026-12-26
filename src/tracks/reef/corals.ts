@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ball, pick, tube } from '../paintings/things';
+import { ball as sphere, limb as rod, pick, tube as pipe } from '../paintings/things';
 import type { Living } from './water';
 
 /**
@@ -17,10 +17,33 @@ export const CORALS = [
   0x72b4ea,
 ] as const;
 
+/** The plain shapes, as round as the kit asks for. */
+export const ball = (k: Living, r: number, hex: number, at: P3, s: P3 = [1, 1, 1], seg = 8): void =>
+  sphere(k, r, hex, at, s, k.faces(seg));
+export const bar = (k: Living, a: P3, b: P3, r0: number, r1: number, hex: number, seg = 6): void =>
+  rod(k, a, b, r0, r1, hex, k.faces(seg));
+export const tube = (
+  k: Living,
+  pts: P3[],
+  r: number,
+  hex: number,
+  n = pts.length * 3,
+  seg = 5,
+): void => pipe(k, pts, r, hex, Math.round(n * Math.min(1.25, k.round)), k.faces(seg));
+
 const darker = (hex: number, f: number) => new THREE.Color(hex).multiplyScalar(f).getHex();
 
 /** A round bar from `a` to `b`, open at its ends (there are thousands of them). */
-export function limb(k: Living, a: P3, b: P3, r0: number, r1: number, hex: number, seg = 5): void {
+export function limb(
+  k: Living,
+  a: P3,
+  b: P3,
+  r0: number,
+  r1: number,
+  hex: number,
+  sides = 5,
+): void {
+  const seg = k.faces(sides);
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const l = Math.hypot(...d) || 1;
   const [dx, dy, dz] = [d[0] / l, d[1] / l, d[2] / l];
@@ -55,7 +78,17 @@ export function limb(k: Living, a: P3, b: P3, r0: number, r1: number, hex: numbe
   k.add(g, hex);
 }
 
-/** A small round thing, of as few faces as will do; `fine`: a few more. */
+/** Balls of 8, 20 and 80 faces, a metre in radius. (There are thousands of buds: made once.) */
+const BALLS = [
+  new THREE.OctahedronGeometry(1, 0),
+  new THREE.IcosahedronGeometry(1, 0),
+  new THREE.IcosahedronGeometry(1, 1),
+].map((g) => g.getAttribute('position').array as Float32Array);
+
+/**
+ * A small round thing, of as few faces as will do; `fine`: a few more. From close by it has a
+ * rounder one around it, unless it is `plain`.
+ */
 export function bud(
   k: Living,
   r: number,
@@ -63,15 +96,33 @@ export function bud(
   at: P3,
   s: P3 = [1, 1, 1],
   fine = false,
+  plain = false,
 ): void {
-  const g = fine ? new THREE.IcosahedronGeometry(1, 0) : new THREE.OctahedronGeometry(1, 0);
-  // Round, not faceted.
-  g.setAttribute('normal', g.getAttribute('position').clone());
-  k.add(g.scale(s[0] * r, s[1] * r, s[2] * r).translate(...at), hex);
+  const put = (unit: Float32Array) => {
+    const pos = new Float32Array(unit.length);
+    for (let i = 0; i < unit.length; i++) pos[i] = at[i % 3] + unit[i] * s[i % 3] * r;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    // Round, not faceted.
+    g.setAttribute('normal', new THREE.BufferAttribute(unit.slice(), 3));
+    k.add(g, hex);
+  };
+  const near = k.round > 1.4;
+  put(BALLS[fine || near ? 1 : 0]);
+  if (near && r > 0.135 && !plain) k.detail(() => put(BALLS[2]));
 }
 
 /** A lump of a ball: its surface pushed in and out. */
-export function boulder(k: Living, r: number, hex: number, at: P3, rnd: Rnd, flat = 0.75, seg = 9) {
+export function boulder(
+  k: Living,
+  r: number,
+  hex: number,
+  at: P3,
+  rnd: Rnd,
+  flat = 0.75,
+  sides = 9,
+) {
+  const seg = k.faces(sides);
   const g = new THREE.SphereGeometry(r, seg, Math.max(5, seg - 2));
   const p = g.getAttribute('position');
   const [a, b, c] = [rnd() * 9, rnd() * 9, rnd() * 9];
@@ -111,7 +162,7 @@ export function staghorn(k: Living, h: number, hex: number, rnd: Rnd): void {
 export function table(k: Living, r: number, hex: number, rnd: Rnd): void {
   const h = r * (0.45 + rnd() * 0.25);
   k.cyl(r * 0.28, r * 0.16, h, 7, darker(hex, 0.6));
-  const g = new THREE.CylinderGeometry(r, r * 0.6, r * 0.13, 16, 1);
+  const g = new THREE.CylinderGeometry(r, r * 0.6, r * 0.13, k.faces(16), 1);
   const p = g.getAttribute('position');
   const a = rnd() * 9;
   for (let i = 0; i < p.count; i++) {
@@ -171,7 +222,7 @@ export function sponge(k: Living, h: number, hex: number, rnd: Rnd): void {
     );
     k.detail(() =>
       k.add(
-        new THREE.CircleGeometry(r * 0.7, 6)
+        new THREE.CircleGeometry(r * 0.7, k.faces(6))
           .rotateX(-Math.PI / 2)
           .translate(Math.cos(a) * d, top * 0.72, Math.sin(a) * d),
         darker(hex, 0.2),
@@ -271,10 +322,10 @@ export function anemone(k: Living, r: number, y: number, rnd: Rnd, tip: number):
         const arm = () => {
           limb(k, from, mid, r * 0.1, r * 0.088, flesh, 4);
           limb(k, mid, to, r * 0.088, r * 0.062, flesh, 4);
-          k.glowing(-1, () => bud(k, r * 0.1, tip, to, [1, 1, 1], true));
+          k.glowing(-1, () => bud(k, r * 0.1, tip, to, [1, 1, 1], true, d < 0.8));
         };
-        // From afar one only sees the outermost of them, and some of the rest.
-        if (d > 0.8 || i % 3 === 0) arm();
+        // From afar one does not miss half of them.
+        if (i % (d > 0.8 ? 2 : 3) === 0) arm();
         else k.detail(arm);
       }
   });

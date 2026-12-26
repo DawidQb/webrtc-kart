@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../util/rng';
-import { ball, pick, tube } from '../paintings/things';
+import { pick } from '../paintings/things';
 import { HOLE } from '../reef';
 import { laneTable } from '../soup';
 import type { Track, World } from '../track';
@@ -19,6 +19,7 @@ import {
   anemone,
   ANEMONE_TIPS,
   anyCoral,
+  ball,
   boulder,
   brain,
   clam,
@@ -32,6 +33,7 @@ import {
   sponge,
   staghorn,
   starfish,
+  tube,
   urchin,
   whips,
   worms,
@@ -133,6 +135,8 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   const big = new Living();
   const homes: Home[] = [];
   const vent: Vent[] = [];
+  /** What one drives past closely is made rounder than what one only sees from afar. */
+  const roundness = (d: number) => (Math.abs(d) < 13.5 ? 1.55 : Math.abs(d) < 19 ? 1.2 : 0.9);
   /** Build `fn` on the sea bed at (s, d); `y`: its height there. */
   const plant = (
     kit: Living,
@@ -144,7 +148,14 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   ) => {
     const p = t.pointAt(s, d);
     const y = bed.at(p.x, p.z) - sink;
-    kit.at(p.x, y, p.z, turn, () => fn(y));
+    kit.round = roundness(d);
+    kit.at(p.x, y, p.z, turn, () => {
+      fn(y);
+      // On a steep slope it grows on a ledge.
+      if (kit === k && bed.slope(p.x, p.z) > 0.55)
+        boulder(k, 1.15, bedColour(p.x, y, p.z, 1).getHex(), [0, -0.4, 0], rnd, 0.6, 7);
+    });
+    kit.round = 1;
     return { ...p, y };
   };
   /** The same at the edge of the road, level with it. */
@@ -157,7 +168,9 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
     turn?: number,
   ) => {
     const p = t.pointAt(s, d);
+    kit.round = roundness(d);
     kit.at(p.x, p.y + h, p.z, turn ?? rnd() * TAU, () => fn(p.y + h));
+    kit.round = 1;
     return p;
   };
   const home = (s: number, across: number, r: number, h = -0.35) => {
@@ -203,9 +216,20 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
         const f = size * (0.7 + rnd() * 0.8 + u * 1.3);
         const p = t.pointAt(s, d);
         if (!free(p.x, p.z, f * 1.3) || inPit(p.x, p.z, f)) continue;
+        // Not among the seats at the start.
+        if (s > 3 && s < 48 && Math.abs(d) < 18.5) continue;
+        // On a slope things go deeper into the ground, so that no side of them hangs in the water.
+        const steep = Math.min(1.3, bed.slope(p.x, p.z));
         if (rnd() < 0.2)
-          plant(big, s, d, (y) => rock(big, f * 1.25, bedColour(p.x, y, p.z, 1).getHex(), y, rnd));
-        else plant(k, s, d, (y) => anyCoral(k, f, y, rnd));
+          plant(
+            big,
+            s,
+            d,
+            (y) => rock(big, f * 1.25, bedColour(p.x, y, p.z, 1).getHex(), y, rnd),
+            0.15 + steep * f * 0.8,
+          );
+        else if (steep < 0.9)
+          plant(k, s, d, (y) => anyCoral(k, f, y, rnd), 0.15 + steep * f * 0.22);
       }
   };
   strew(-6, Z.kelp.from + 20, 1.7, 1.5);
@@ -341,6 +365,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   for (let i = 0; i < 90; i++) {
     const s = rnd() < 0.6 ? rnd() * Z.kelp.to : Z.garden.from + 10 + rnd() * (Z.garden.length - 12);
     const d = (rnd() < 0.5 ? 1 : -1) * (9.6 + rnd() * 1.4);
+    if (s > 3 && s < 48) continue;
     edge(
       k,
       s,
@@ -570,6 +595,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
       const p = t.pointAt(from + u * 46, Math.cos(a) * 12.4);
       pts.push([p.x, p.y + 9.4 + Math.sin(a) * 3 + Math.sin(u * 20) * 0.3, p.z]);
     }
+    k.round = 1.7;
     k.glowing(0.95, () => {
       for (let i = 0; i < n; i++) {
         limb(k, pts[i], pts[i + 1], 0.07, 0.07, c, 4);
@@ -579,6 +605,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
       }
       ball(k, 0.9, c2, pts[n], [1, 1.3, 1], 10);
     });
+    k.round = 1;
   }
 
   // ---------------------------------------------------------------- The Blue Hole
@@ -615,6 +642,39 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
     [0.84, 1.4],
   ])
     home(Z.hole.from + f * Z.hole.length, t.wallOffset + 1.1, r, 0.2);
+
+  // Where the road runs onto the whale and off it, rocks lie on both sides.
+  for (const [s, turn] of [
+    [Z.whale.from, -1],
+    [Z.hole.from, 1],
+  ])
+    for (const side of [1, -1])
+      for (let i = 0; i < 7; i++) {
+        const r = 1.3 + rnd() * 1.1;
+        const d = side * (t.wallOffset + 1 + r + (i % 3) * 1.5);
+        edge(
+          big,
+          s + turn * (0.6 + i * 1.5),
+          d,
+          () => boulder(big, r, i % 2 ? 0x4a5260 : 0x5a5f6c, [0, 0, 0], rnd, 0.85, 9),
+          -0.5,
+        );
+      }
+
+  // An outcrop where the wall of the Blue Hole ends and the hole is open to the sea.
+  for (let i = 0; i < 16; i++) {
+    const r = 2 + rnd() * 1.6;
+    const up = Math.floor(i / 6) * 2.4;
+    edge(
+      big,
+      1518 + (i % 6) * 2.4,
+      t.wallOffset + 2.4 + r + up * 0.35 + rnd() * 1.5,
+      (y) => {
+        rock(big, r, bedColour(i * 7, -12, 5, 1).getHex(), y, rnd, i > 8);
+      },
+      up - 0.8,
+    );
+  }
 
   sectors(k, 'growth');
   sectors(big, 'rocks', true);
@@ -727,7 +787,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   for (let i = 0; i < 17; i++) {
     const s = deep.from - 34 + i * 19 + rnd() * 8;
     const over = i % 3 === 0;
-    const d = over ? (rnd() - 0.5) * 10 : (i % 2 ? 1 : -1) * (12 + rnd() * 10);
+    const d = over ? (rnd() - 0.5) * 10 : (i % 2 ? 1 : -1) * (10.5 + rnd() * 4.5);
     creatures.push(
       jelly(
         skin,
@@ -858,7 +918,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   });
   vent.push({ x: HOLE.x, y: -48, z: HOLE.z, high: 48, wide: 8, n: 90, size: 0.5 });
   const spout = t.pointAt(Z.whale.from + 0.83 * Z.whale.length);
-  vent.push({ x: spout.x, y: spout.y, z: spout.z, high: 14, wide: 3.2, n: 70, size: 0.42 });
+  vent.push({ x: spout.x, y: spout.y, z: spout.z, high: 12, wide: 3.2, n: 70, size: 0.42 });
   group.add(vents(w, vent));
 
   // Sunbeams: on the reef, in the kelp, through the deck of the ship, and one great one.
@@ -939,6 +999,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
     eye.setFromMatrixPosition(camera.matrixWorld);
     camera.getWorldDirection(look);
     // Points are sized in pixels.
+    w.uHigh.value = r.getDrawingBufferSize(size).y;
     const px =
       (r.getDrawingBufferSize(size).y / 2) *
       (camera as THREE.PerspectiveCamera).projectionMatrix.elements[5];
@@ -991,6 +1052,8 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
     const here = t.project(eye.x, eye.y - 2.5, eye.z).s;
     const dark = darkness(t, here);
     mood = light(here, night);
+    w.uSkyLow.value.setHex(mood.sky);
+    w.uSkyTop.value.setHex(mood.skyTop);
     w.uTime.value = time;
     w.uRace.value = race;
     w.uDark.value = Math.max(dark, 0.5 * night);
@@ -1037,7 +1100,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
       const far = Math.hypot(p.x - eye.x, p.z - eye.z) - p.r;
       p.o.visible = far < see;
       // What is small is only drawn close by.
-      for (const d of p.fine) d.visible = far < 34;
+      for (const d of p.fine) d.visible = far < 26;
     }
     for (const { m, x, z } of shafts)
       m.visible = Math.hypot(x - eye.x, z - eye.z) < 130 && night < 1;

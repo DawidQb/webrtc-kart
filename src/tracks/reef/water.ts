@@ -16,6 +16,11 @@ export interface Water {
   uSpawn: { value: number };
   uLampP: { value: THREE.Vector3[] };
   uLampD: { value: THREE.Vector3[] };
+  /** What is behind everything: the colour in the lower half of the picture and at its top. */
+  uSkyLow: { value: THREE.Color };
+  uSkyTop: { value: THREE.Color };
+  /** Height of the picture (pixels). */
+  uHigh: { value: number };
 }
 
 export const water = (): Water => ({
@@ -25,6 +30,9 @@ export const water = (): Water => ({
   uSpawn: { value: 0 },
   uLampP: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3(0, -9999, 0)) },
   uLampD: { value: Array.from({ length: LAMPS }, () => new THREE.Vector3(0, 0, 1)) },
+  uSkyLow: { value: new THREE.Color() },
+  uSkyTop: { value: new THREE.Color() },
+  uHigh: { value: 1000 },
 });
 
 /**
@@ -34,9 +42,24 @@ export const water = (): Water => ({
 export class Living extends Kit {
   private sway: { from: number; to: number; by: number } | null = null;
   private light = 0;
+  /** How round things are made: how many times as many faces they get (more near the road). */
+  round = 1;
 
   constructor() {
     super(true);
+  }
+
+  /** `n` faces round something, or more. */
+  faces(n: number): number {
+    return Math.max(3, Math.round(n * this.round));
+  }
+
+  override cyl(...[top, bottom, h, seg, ...rest]: Parameters<Kit['cyl']>): void {
+    super.cyl(top, bottom, h, this.faces(seg), ...rest);
+  }
+
+  override lathe(...[profile, seg, ...rest]: Parameters<Kit['lathe']>): void {
+    super.lathe(profile, this.faces(seg), ...rest);
   }
 
   /** Parts of `fn` sway `by` metres at height `to`, and not at all at `from` (world heights). */
@@ -252,6 +275,7 @@ attribute vec2 aFx;
 #endif
 varying float vGlow;
 varying float vGrown;
+varying float vAlong;
 varying vec3 vSea;
 varying vec3 vFace;`,
       )
@@ -269,6 +293,7 @@ float back = .5 - position.z;
 transformed.x += sin(aFish.y - back * 3.6) * aFish.z * back * back * .42;
 #elif defined(SEA_WHALE)
 vGlow = aFx.y;
+vAlong = aFx.x;
 transformed.y += ${WHALE.height.toFixed(3)} * pow(max(0., sin(PI * clamp(aFx.x, 0., 1.))), 1.5)
   * sin(PI2 * (${WHALE.waves.toFixed(3)} * aFx.x + uRace / ${WHALE.period.toFixed(3)}));
 #elif defined(SEA_GROUND)
@@ -312,6 +337,10 @@ uniform vec3 uLampP[${LAMPS}];
 uniform vec3 uLampD[${LAMPS}];
 varying float vGlow;
 varying float vGrown;
+varying float vAlong;
+uniform vec3 uSkyLow;
+uniform vec3 uSkyTop;
+uniform float uHigh;
 varying vec3 vSea;
 varying vec3 vFace;
 ${NOISE}
@@ -326,6 +355,8 @@ ${FISH_PAINT}
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
+// How far this point stands out (m), for its light and shade.
+float relief = 0.;
 #ifdef SEA_FISH
 {
   vec3 paint = fishPaint(vLocal, floor(vFish.x + .5), vFin, vFish.y);
@@ -334,7 +365,11 @@ ${FISH_PAINT}
 #endif
 #ifdef SEA_PLAIN
 // Nothing that grows is of one colour all over.
-diffuseColor.rgb *= .8 + .42 * vnoise(vSea.xy * 5. + vSea.z * 4.3);
+{
+  float grain = vnoise(vSea.xy * 5. + vSea.z * 4.3);
+  diffuseColor.rgb *= .8 + .42 * grain;
+  relief = .05 * grain;
+}
 #endif
 #ifdef SEA_WHALE
 {
@@ -344,6 +379,10 @@ diffuseColor.rgb *= .8 + .42 * vnoise(vSea.xy * 5. + vSea.z * 4.3);
   float cloud = vnoise(at * .17 + 3.);
   float scratch = smoothstep(.035, 0., abs(vnoise(at * .21 + 20.) - .5)) * smoothstep(.55, .7, vnoise(at.yx * .4));
   diffuseColor.rgb = mix(diffuseColor.rgb * (.6 + .75 * cloud), vec3(.5, .74, .82), clamp(spots + scratch * .35, 0., .75) * smoothstep(-.5, 0., vFace.y * (gl_FrontFacing ? 1. : -1.)));
+  // Sand from the road has drifted onto it at both ends.
+  float drift = max(smoothstep(.05, 0., vAlong), smoothstep(.955, 1., vAlong));
+  float sand = smoothstep(.42, .58, drift + (vnoise(at * .5 + 3.) - .5) * .8) * smoothstep(.5, .8, abs(vFace.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.102, .127, .162) * (.85 + .3 * vnoise(at * .8)), sand);
 }
 #endif
 #ifdef SEA_GROUND
@@ -357,23 +396,62 @@ diffuseColor.rgb *= .8 + .42 * vnoise(vSea.xy * 5. + vSea.z * 4.3);
   diffuseColor.rgb *= 1. + .085 * wave * sand;
   // Where the reef has grown over the sand: knobs of coral, big ones and small ones.
   float over = smoothstep(.3, .62, vGrown + .5 * (vnoise(vSea.xz * .34 + 5.) - .5) + .25 * (fine - .5));
+  // How much of it one dot of the screen covers: what is finer than that would only flicker.
+  float dot1 = max(length(dFdx(vSea.xz)), length(dFdy(vSea.xz)));
   if (over > 0.) {
+    float blurA = smoothstep(.25, .9, dot1 * .62), blurB = smoothstep(.2, .7, dot1 * 1.9);
     vec2 a = knobs(vSea.xz * .62), b = knobs(vSea.xz * 1.9 + 7.);
     float pick = fract(a.y * 5.3 + floor(vnoise(vSea.xz * .09) * 5.) * .21);
     vec3 c = pick < .2 ? vec3(.74, .27, .36) : pick < .38 ? vec3(.80, .47, .17) : pick < .55 ? vec3(.45, .29, .62)
       : pick < .7 ? vec3(.20, .50, .45) : pick < .86 ? vec3(.72, .62, .30) : vec3(.80, .52, .60);
     // Mostly of the colour of its neighbours.
-    c = mix(c, mix(vec3(.62, .40, .42), vec3(.45, .47, .40), vnoise(vSea.xz * .06 + 11.)), .5);
+    c = mix(c, mix(vec3(.62, .40, .42), vec3(.45, .47, .40), vnoise(vSea.xz * .06 + 11.)), .5 + .45 * blurA);
+    a.x = mix(a.x, .6, blurA);
+    b = mix(b, vec2(.6, .5), blurB);
     c = pow(c, vec3(1.6)) * (.34 + .62 * a.x) * (.62 + .55 * b.x);
-    c = mix(c, vec3(.95, .85, .75), .35 * smoothstep(.75, 1., b.x) * step(.6, b.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, c * 1.25, over * smoothstep(-26., -8., vSea.y));
+    c = mix(c, vec3(.95, .85, .75), .35 * smoothstep(.75, 1., b.x) * step(.6, b.y) * (1. - blurB));
+    over *= smoothstep(-26., -8., vSea.y) * smoothstep(.3, .6, up);
+    diffuseColor.rgb = mix(diffuseColor.rgb, c * 1.25, over);
+    relief = over * (.42 * a.x + .13 * b.x);
   }
   // Rock in layers.
   float layer = vnoise(vec2(vSea.y * .9 + 1.6 * big, (vSea.x + vSea.z) * .13));
   float crack = vnoise(vec2((vSea.x - vSea.z) * .5 + .8 * layer, vSea.y * .8) + 40.);
-  diffuseColor.rgb *= mix(.62 + .5 * layer + .28 * crack, 1., smoothstep(.45, .85, up));
+  float level = smoothstep(.45, .85, up);
+  diffuseColor.rgb *= mix(.62 + .5 * layer + .28 * crack, 1., level);
+  // Ledges, lumps and cracks.
+  float lump = vnoise(vec2(vSea.x + vSea.z, vSea.y * 1.3 + vSea.x * .6) * .42);
+  relief += (1. - level) * (.5 * layer + .3 * crack + .9 * lump + .12 * vnoise(vec2(vSea.x - vSea.z, vSea.y) * 1.9));
 }
 #endif`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+#if defined(SEA_PLAIN) || defined(SEA_GROUND)
+{
+  // The light falls on the relief, not on the flat face it is drawn on.
+  float fade = smoothstep(70., 25., vViewPosition.z);
+  if (fade > 0.) {
+    vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+    vec3 rx = cross(py, normal), ry = cross(normal, px);
+    float det = dot(px, rx);
+    vec3 rise = sign(det) * (dFdx(relief) * rx + dFdy(relief) * ry);
+    vec3 bent = normalize(abs(det) * normal - rise * faceDirection);
+    normal = normalize(mix(normal, bent, fade * .8));
+  }
+}
+#endif`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        /* glsl */ `
+// Into the water behind it, whatever its colour is there: nothing far away has an outline.
+{
+  float v = clamp((gl_FragCoord.y / uHigh - .45) / .55, 0., 1.);
+  vec3 behind = sRGBTransferOETF(vec4(mix(uSkyLow, uSkyTop, v * v * (3. - 2. * v)), 1.)).rgb;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, behind, smoothstep(fogNear, fogFar, vFogDepth));
+}`,
       )
       .replace(
         '#include <opaque_fragment>',

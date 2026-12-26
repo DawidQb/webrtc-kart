@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../util/rng';
 import type { Track } from '../track';
 import { beam, type Masonry } from './masonry';
-import type { FreeGround } from './place';
+import { revolve, type FreeGround } from './place';
 import type { RoadExtras } from './road';
-import type { Town, TrainRun } from './spec';
+import type { Sign, Town, TrainRun } from './spec';
 import type { RealTerrain } from './terrain';
 import type { ShopFront } from './town';
 import { paint } from './textures';
@@ -48,6 +48,7 @@ export function buildProps(
   const iron = 0x2a2f31;
   const lantern = (s: number, d: number) => {
     const p = t.pointAt(s, d);
+    m.busy.push([p.x, p.z, 0.25]);
     m.goto(p.x, p.z, true);
     m.box(p.x, p.y - 0.4, p.z, [0.34, 1, 0.34], -p.yaw, 'sheet', iron);
     m.box(p.x, p.y + 0.6, p.z, [0.13, 3.3, 0.13], -p.yaw, 'sheet', iron);
@@ -58,41 +59,79 @@ export function buildProps(
     const o = t.wallOffset + 0.7;
     const p = t.pointAt(s, sd * o);
     const e = t.pointAt(s, sd * (o - 2.6));
+    m.busy.push([p.x, p.z, 0.15]);
     m.goto(p.x, p.z, true);
     m.box(p.x, p.y - 0.6, p.z, [0.17, 9.2, 0.17], -p.yaw, 'sheet', steel);
     beam(m, [p.x, p.y + 8.5, p.z], [e.x, e.y + 8.9, e.z], [0.09, 0.09], 'sheet', steel);
     m.box(e.x, e.y + 8.84, e.z, [0.95, 0.12, 0.34], -p.yaw, 'plaster', 0xe9ecec);
   };
   // Sienkiewicza's lamps: a tall post that ends in a big scroll, with a lantern hanging from it.
+  /** An old-style post: a swan's neck over the street with a bell of a lantern under it. */
   const crook = (s: number, sd: number) => {
     const o = t.wallOffset + 0.4;
     const p = t.pointAt(s, sd * o);
+    const iron = 0x2c3633;
+    m.busy.push([p.x, p.z, 0.25]);
     m.goto(p.x, p.z, true);
-    m.box(p.x, p.y - 0.4, p.z, [0.42, 1.3, 0.42], -p.yaw, 'sheet', 0x34403d);
-    m.box(p.x, p.y + 0.9, p.z, [0.15, 5.2, 0.15], -p.yaw, 'sheet', 0x34403d);
-    // The scroll, in the plane across the street.
-    const at = (k: number) => {
-      const a = Math.PI - k * 0.62;
-      const r = k < 6 ? 0.85 : 0.85 - (k - 5) * 0.14;
-      const q = t.pointAt(s, sd * (o - 0.85 - Math.cos(a) * r));
-      return [q.x, p.y + 6.1 + Math.sin(a) * r, q.z];
+    const turned: [number, number][] = [
+      [0.24, -0.4],
+      [0.24, 0.25],
+      [0.17, 0.35],
+      [0.19, 0.9],
+      [0.1, 1.05],
+      [0.07, 3],
+      [0.1, 3.05],
+      [0.1, 3.15],
+      [0.06, 3.2],
+      [0.045, 4.9],
+    ];
+    revolve(m, [p.x, p.z], p.y, turned, 8, 'sheet', iron);
+    // `out` metres from the post towards the middle of the street, `h` above the pavement.
+    const at = (out: number, h: number) => {
+      const q = t.pointAt(s, sd * (o - out));
+      return [q.x, p.y + h, q.z];
     };
-    for (let k = 0; k < 9; k++) beam(m, at(k), at(k + 1), [0.08, 0.08], 'sheet', 0x34403d);
-    const [x, y, z] = at(5);
-    m.box(x, y - 0.75, z, [0.34, 0.5, 0.34], -p.yaw, 'plaster', 0xfff3d0);
-    m.box(x, y - 0.25, z, [0.46, 0.16, 0.46], -p.yaw, 'sheet', 0x34403d);
+    const R = 0.62;
+    const neck = (k: number) => {
+      const a = Math.PI - (k / 9) * Math.PI * 1.05;
+      return at(R + Math.cos(a) * R, 4.85 + Math.sin(a) * R * 1.15);
+    };
+    for (let k = 0; k < 9; k++) beam(m, neck(k), neck(k + 1), [0.06, 0.06], 'sheet', iron);
+    // A small curl in the corner of the bow.
+    const curl = (k: number) => {
+      const [a, r] = [-0.6 + k * 0.8, 0.27 - k * 0.026];
+      return at(0.36 + Math.cos(a) * r, 4.72 + Math.sin(a) * r);
+    };
+    for (let k = 0; k < 7; k++) beam(m, curl(k), curl(k + 1), [0.03, 0.03], 'sheet', iron);
+    const [x, , z] = at(R * 2, 0);
+    const bell: [number, number][] = [
+      [0.3, 4.36],
+      [0.24, 4.5],
+      [0.1, 4.62],
+      [0.05, 4.8],
+    ];
+    const glass: [number, number][] = [
+      [0.02, 4],
+      [0.13, 4.06],
+      [0.2, 4.2],
+      [0.2, 4.37],
+    ];
+    revolve(m, [x, z], p.y, bell, 8, 'sheet', iron);
+    revolve(m, [x, z], p.y, glass, 8, 'plaster', 0xfff3d0);
   };
   const each = (from: number, to: number, step: number, fn: (s: number, i: number) => void) => {
     for (let s = from * len + step / 2, i = 0; s < to * len; s += step, i++) fn(s, i);
   };
   const o = t.wallOffset + 0.5;
+  const signs = town.signs.map((s) => signPlace(t, s, free));
   for (const { from, to, step, kind, shift = 0 } of town.lamps)
     each(from, to, step, (s, i) => {
       const sd = i % 2 ? 1 : -1;
       // Not against (or in) a wall: a few metres along, or left out.
       const at = [0, 3, -3, 6, -6].find((ds) => {
         const p = t.pointAt(s + shift + ds, sd * o);
-        return free(p.x, p.z, 0.35);
+        const sign = signs.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 2.4);
+        return !sign && free(p.x, p.z, 0.35);
       });
       if (at === undefined) return;
       if (kind === 'tall') tall(s + at, sd);
@@ -105,9 +144,15 @@ export function buildProps(
     let last: PoleSpot | null = null;
     for (const p of polePlaces(t, [a * len, b * len], free)) {
       m.goto(p.x, p.z, true);
+      m.busy.push([p.x, p.z, 0.2]);
       m.box(p.x, p.y - 1, p.z, [0.3, 9.4, 0.24], -p.yaw, 'concrete', 0xc6c2b8);
       m.box(p.x, p.y + 7.9, p.z, [1.5, 0.1, 0.1], -p.yaw, 'sheet', 0x6c6f70);
-      if (last)
+      // (No wires through a house.)
+      const from = last;
+      const open = [0.2, 0.35, 0.5, 0.65, 0.8].every(
+        (f) => !from || free(from.x + (p.x - from.x) * f, from.z + (p.z - from.z) * f, 0.7),
+      );
+      if (last && open)
         for (const w of [-0.6, 0, 0.6]) {
           // Wires sag: four straight pieces each.
           const [a, b] = [last, p].map((q) => [
@@ -127,9 +172,9 @@ export function buildProps(
 
   railway(m, town, terrain);
   for (const f of town.crossings) levelCrossing(m, t, f * len, f === town.crossings[0]);
-  const signs = buildSigns(m, t, terrain, town, fronts);
-  meshes.push(...signs.meshes);
-  textures.push(...signs.textures);
+  const boards = buildSigns(m, t, terrain, town, fronts, free);
+  meshes.push(...boards.meshes);
+  textures.push(...boards.textures);
   for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd, free);
   const trains = town.trains.map((run) => buildTrain(town, terrain, run));
   meshes.push(...trains.map((v) => v.mesh));
@@ -248,10 +293,15 @@ function levelCrossing(m: Masonry, t: Track, s: number, gates: boolean): void {
   }
 }
 
-/** A glass shelter with a bench, moved along the road to where there is room for it. */
-function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGround): void {
+/** Where along the lap there is room for a bus shelter near `where` (m). */
+export function busStopPlace(
+  t: Track,
+  where: number,
+  sd: number,
+  free: FreeGround,
+): number | undefined {
   const d = sd * (t.wallOffset + 1.7);
-  const s = [0, 6, -6, 12, -12, 20, -20, 30, -30, 42, -42]
+  return [0, 6, -6, 12, -12, 20, -20, 30, -30, 42, -42]
     .map((ds) => where + ds)
     .find((v) =>
       [-2.4, 0, 2.4].every((k) => {
@@ -259,6 +309,11 @@ function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGrou
         return free(p.x, p.z, 1.6);
       }),
     );
+}
+
+function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGround): void {
+  const d = sd * (t.wallOffset + 1.7);
+  const s = busStopPlace(t, where, sd, free);
   if (s === undefined) return;
   const p = t.pointAt(s, d);
   const a = -p.yaw + Math.PI / 2; // the long side runs along the road
@@ -298,12 +353,34 @@ interface Picture {
   h: number;
 }
 
+/**
+ * Where a sign stands: as near its place as it is clear of the houses, and so is the view to it.
+ * In a street too narrow for it, a smaller one (`size` of the full one) does.
+ */
+export function signPlace(t: Track, s: Sign, free: FreeGround) {
+  for (const size of [1, 0.8, 0.62]) {
+    const at = (ds: number, k = 0) =>
+      t.pointAt(s.at * t.length + ds, s.side * (t.wallOffset + 0.6 + (size * s.w * (1 + k)) / 2));
+    const ds = [0, 4, -4, 8, -8, 12, -12, 17, -17, 23, -23, 30, -30].find((ds) =>
+      [0, 4].every((back) =>
+        [-1, -0.5, 0, 0.5, 1].every((k) => {
+          const p = at(ds - back, k);
+          return free(p.x, p.z, 0.25);
+        }),
+      ),
+    );
+    if (ds !== undefined || size === 0.62) return { ...at(ds ?? 0), size };
+  }
+  throw new Error('unreachable');
+}
+
 function buildSigns(
   m: Masonry,
   t: Track,
   terrain: RealTerrain,
   town: Town,
   fronts: ShopFront[],
+  free: FreeGround,
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
   const SIGNS = town.signs;
   const letters = town.letters ?? [];
@@ -368,8 +445,10 @@ function buildSigns(
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
-  SIGNS.forEach((s, i) => {
-    const p = t.pointAt(s.at * t.length, s.side * (t.wallOffset + 0.6 + s.w / 2));
+  const places = SIGNS.map((s) => signPlace(t, s, free));
+  SIGNS.forEach((sign, i) => {
+    const p = places[i];
+    const s = { ...sign, w: sign.w * p.size, h: sign.h * p.size };
     // Facing the drivers: its right is their right.
     const rx = -Math.cos(p.yaw);
     const rz = Math.sin(p.yaw);
@@ -421,6 +500,7 @@ function buildSigns(
   const taken = new Set<ShopFront>();
   for (const { on, names } of town.shops ?? []) {
     const rnd = mulberry32(first);
+    const used: { x: number; z: number; name: number }[] = [];
     for (const f of fronts) {
       if (taken.has(f) || f.s < on[0] * t.length || f.s > on[1] * t.length) continue;
       taken.add(f);
@@ -428,7 +508,7 @@ function buildSigns(
       const [dx, dz] = [(f.b[0] - f.a[0]) / len, (f.b[1] - f.a[1]) / len];
       const n = Math.floor(len / 6.2);
       for (let k = 0; k < n; k++) {
-        const row = first + Math.floor(rnd() * names.length);
+        const pick = Math.floor(rnd() * names.length);
         const awning = rnd();
         if (rnd() < 0.12) continue;
         const d = (len * (k + 0.5)) / n;
@@ -438,6 +518,26 @@ function buildSigns(
           f.a[1] + dz * (d + u) + dx * out,
         ];
         const hw = SHOP[0] / 2;
+        // (Not right behind a sign: one could read neither.)
+        const [mx, , mz] = at(0, 1.6, 0);
+        if (places.some((q) => Math.hypot(q.x - mx, q.z - mz) < 4.6)) continue;
+        // (Nor where the house next door cuts it off.)
+        const clear = [-hw, 0, hw].every((u) => {
+          const [x, , z] = at(u, 0.14, 0);
+          return free(x, z, 0);
+        });
+        if (!clear) continue;
+        // (The same trade never twice within sight, if there are enough of them.)
+        const room = (name: number) =>
+          Math.min(
+            ...used.map((q) => (q.name === name ? Math.hypot(q.x - mx, q.z - mz) : 999)),
+            999,
+          );
+        const order = names.map((_, i) => (pick + i) % names.length);
+        const far = Math.max(...order.map(room));
+        const name = order.find((i) => room(i) >= Math.min(60, far))!;
+        used.push({ x: mx, z: mz, name });
+        const row = first + name;
         const v = pos.length / 3;
         // Seen from the street, a is on the left.
         pos.push(...at(-hw, 0.1, 2.72), ...at(hw, 0.1, 2.72));

@@ -161,7 +161,7 @@ const SECTIONS: Section[] = [
 /** Real Polish signs: district and river names, direction boards, street names, monuments. */
 const SIGNS: Sign[] = [
   {
-    at: 0.048,
+    at: 0.0405,
     side: -1,
     w: 2.2,
     h: 0.5,
@@ -322,11 +322,42 @@ export const ZYWIEC: Town = {
   wash: 'rgba(116,138,78,0.15)',
   poles: [[P.bridgeTo + 0.004, P.climbTo + 0.03]],
   busStops: [
-    [0.0835, -1],
-    [0.168, 1],
+    [0.0923, -1],
+    [0.2035, 1],
     [0.2685, -1],
     [0.3355, 1],
     [0.404, -1],
+  ],
+  shops: [
+    {
+      on: [0, 1],
+      names: [
+        ['#0f6b3c', '#ffffff', 'APTEKA'],
+        ['#7a4a26', '#fff3d6', 'PIEKARNIA'],
+        ['#23364f', '#ffffff', 'KSIĘGARNIA'],
+        ['#f4efe2', '#a3264a', 'KWIATY'],
+        ['#3a2a22', '#f0dcb4', 'KAWIARNIA'],
+        ['#f2c6d2', '#7c2140', 'LODY'],
+        ['#ffffff', '#1d4f9c', 'OPTYK'],
+        ['#20262b', '#d9b95c', 'ZEGARMISTRZ'],
+        ['#6b4a2f', '#f4e6c4', 'KARCZMA'],
+        ['#2c6e49', '#ffffff', 'SPORT · GÓRY'],
+        ['#ece4d0', '#5a3a22', 'OSCYPKI · SERY'],
+        ['#8c2f2f', '#ffffff', 'RZEŹNIK'],
+      ],
+    },
+  ],
+  // (Where the houses end, the road runs through the trees.)
+  parked: [[P.komorowskich + 0.004, 1080 / 5310, -1]],
+  carParks: 0.55,
+  people: [
+    [0, P.komorowskich, 7],
+    [P.komorowskich, P.bridgeFrom, 34],
+    [P.bridgeTo, P.climbFrom, 38],
+    [P.amfiteatr - 0.02, P.footFrom, 30],
+    [P.witosaPark, P.gateFrom - 0.006, 28],
+    [P.gateTo + 0.003, P.rynekFrom, 12],
+    [P.rynekFrom, 1, 6],
   ],
   signs: SIGNS,
   banners: [

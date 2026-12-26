@@ -186,8 +186,8 @@ class Layer {
     for (let i = 0; i < panes; i++) {
       const px = x + f + i * (pw + f);
       const g = this.c.createLinearGradient(0, y, 0, y + h);
-      g.addColorStop(0, '#39434c');
-      g.addColorStop(1, '#1d2329');
+      g.addColorStop(0, '#55626d');
+      g.addColorStop(1, '#262e36');
       this.rect(px, y + f, pw, h - 2 * f, '#232a31', 'glass');
       this.c.fillStyle = g;
       this.c.fillRect(px, y + f, pw, h - 2 * f);
@@ -212,6 +212,63 @@ class Layer {
       this.shade(x - 5, y + h + 5, w + 10, 5, 0.2);
     }
   }
+}
+
+/**
+ * A pane of shop glass with the shop behind it: a lit ceiling, shelves of goods along the back
+ * wall and something on show in front.
+ */
+function display(l: Layer, x: number, y: number, w: number, h: number) {
+  l.rect(x, y, w, h, '#4a443c', 'glass');
+  const { c, rnd } = l;
+  c.save();
+  c.beginPath();
+  c.rect(x, y, w, h);
+  c.clip();
+  const back = c.createLinearGradient(0, y, 0, y + h);
+  const warm = rnd() < 0.6;
+  back.addColorStop(0, warm ? '#a08c68' : '#8f9698');
+  back.addColorStop(0.45, warm ? '#6e6250' : '#666d70');
+  back.addColorStop(1, '#2b2a29');
+  c.fillStyle = back;
+  c.fillRect(x, y, w, h);
+  for (let k = x + 10; k < x + w; k += 34) {
+    c.fillStyle = 'rgba(255,240,205,0.75)';
+    c.fillRect(k, y + 5, 16, 3);
+  }
+  const goods = ['#8f5a4a', '#b79a62', '#5d7384', '#c9bfa8', '#6f8160', '#a87f8d', '#3f4850'];
+  for (let row = 1; row < 4; row++) {
+    const sy = y + h * (0.16 + row * 0.17);
+    for (let k = x + 3; k < x + w - 4;) {
+      const g = 4 + rnd() * 9;
+      const tall = h * (0.05 + rnd() * 0.07);
+      c.globalAlpha = 0.75;
+      c.fillStyle = goods[Math.floor(rnd() * goods.length)];
+      if (rnd() < 0.8) c.fillRect(k, sy - tall, g, tall);
+      k += g + 2;
+    }
+    c.globalAlpha = 1;
+    c.fillStyle = 'rgba(30,26,22,0.6)';
+    c.fillRect(x, sy, w, 3);
+  }
+  // On show: a stand with a few bigger things.
+  c.fillStyle = '#8d8474';
+  c.fillRect(x, y + h * 0.9, w, h * 0.1);
+  for (let k = x + 8 + rnd() * 12; k < x + w - 14; k += 18 + rnd() * 20) {
+    const [a, b] = [9 + rnd() * 9, h * (0.12 + rnd() * 0.24)];
+    c.fillStyle = goods[Math.floor(rnd() * goods.length)];
+    c.beginPath();
+    c.roundRect(k, y + h * 0.9 - b, a, b, 4);
+    c.fill();
+  }
+  // The street's light lies over it all.
+  const sheen = c.createLinearGradient(x, y, x + w, y + h);
+  sheen.addColorStop(0, 'rgba(205,220,232,0.3)');
+  sheen.addColorStop(0.5, 'rgba(120,140,155,0.1)');
+  sheen.addColorStop(1, 'rgba(20,26,32,0.3)');
+  c.fillStyle = sheen;
+  c.fillRect(x, y, w, h);
+  c.restore();
 }
 
 /** A raised surround (white, as on the old town houses). */
@@ -289,30 +346,36 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
       }
     }
   },
-  // Shop fronts: glass, doors, awnings and plain signs (3 bays × 1 floor, two versions).
+  // Shop fronts: display windows and doors under a fascia for the board (3 bays × 1 floor,
+  // two versions).
   shop: (l) => {
     l.plaster(222, 8);
-    const signs = ['#2f5d4a', '#7d2f2f', '#31517c', '#3a3a3a', '#8a6a2d', '#5b3b66'];
+    const frames = ['#3f4447', '#5a4632', '#2f4238', '#e4e0d6', '#46362b', '#39424c'];
     for (const row of [0, 1]) {
       const y = row * 256;
-      l.rect(0, y + 226, SIZE, 30, '#8b867c', 'own'); // plinth
+      l.rect(0, y + 230, SIZE, 26, '#8b867c', 'own'); // plinth
       for (const col of [0, 1, 2]) {
-        const x = col * (SIZE / 3) + 14;
-        const w = SIZE / 3 - 28;
-        const sign = signs[Math.floor(l.rnd() * signs.length)];
-        l.rect(x, y + 20, w, 30, sign, 'own');
-        l.shade(x, y + 50, w, 6, 0.3);
-        // A line of light "lettering" (no real names).
-        for (let k = x + 14; k < x + w - 20; k += 9 + l.rnd() * 8)
-          l.rect(k, y + 29, 5 + l.rnd() * 4, 12, '#ece7d8', 'own');
+        const x = col * (SIZE / 3) + 10;
+        const w = SIZE / 3 - 20;
+        const frame = frames[row * 3 + col];
+        l.rect(x, y + 8, w, 48, '#d9d3c4', 'own');
+        l.shade(x, y + 8, w, 3, -0.4);
+        l.shade(x, y + 56, w, 6, 0.32);
+        l.rect(x, y + 62, w, 176, frame, 'own');
         const door = (col + row) % 3 === 1;
-        l.rect(x, y + 58, w, 178, door ? '#574a3c' : '#4a4d50', 'own');
         if (door) {
-          l.rect(x + 12, y + 66, w * 0.36, 160, '#242b31', 'glass');
-          l.rect(x + w * 0.52, y + 66, w * 0.4, 118, '#2b333a', 'glass');
-        } else l.rect(x + 7, y + 66, w - 14, 140, '#2b333a', 'glass');
-        if (l.rnd() < 0.35)
-          for (let k = 0; k < w; k += 18) l.rect(x + k, y + 56, 9, 26, '#d8d0bf', 'own');
+          display(l, x + 7, y + 68, 60, 26);
+          l.rect(x + 7, y + 98, 60, 140, frame, 'own');
+          l.shade(x + 7, y + 98, 60, 140, 0.18);
+          display(l, x + 14, y + 104, 46, 92);
+          l.rect(x + 56, y + 158, 4, 22, '#c9c2ae', 'own');
+          display(l, x + 73, y + 68, w - 80, 128);
+          l.shade(x + 73, y + 202, w - 80, 28, 0.14);
+        } else {
+          const half = (w - 21) / 2;
+          for (const k of [0, 1]) display(l, x + 7 + k * (half + 7), y + 68, half, 136);
+          l.shade(x + 7, y + 210, w - 14, 22, 0.14);
+        }
       }
     }
   },
@@ -350,7 +413,13 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
       l.shade(x + 8, 0, 3, SIZE, -0.18);
     }
     l.rect(0, 60, SIZE, 62, '#d9dcdd', 'own');
-    for (let x = 4; x < SIZE; x += 64) l.rect(x, 65, 57, 52, '#39444d', 'glass');
+    for (let x = 4; x < SIZE; x += 64) {
+      l.rect(x, 65, 57, 52, '#46535e', 'glass');
+      l.shade(x, 65, 57, 14, -0.14);
+      l.shade(x, 95, 57, 22, 0.16);
+      if (l.rnd() < 0.4) l.shade(x, 65, 57, 14 + l.rnd() * 24, -0.3); // a blind
+      l.rect(x + 27, 65, 3, 52, '#c9cdce', 'own');
+    }
     l.shade(0, 122, SIZE, 6, 0.2);
     // Loading doors.
     l.rect(300, 330, 130, 182, '#9aa3a8', 'own');
@@ -363,7 +432,18 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
     for (let y = 0; y < SIZE; y += 64) l.shade(0, y, SIZE, 2, 0.16);
     for (let x = 0; x < SIZE; x += 128) l.shade(x, 0, 2, SIZE, 0.16);
     l.rect(24, 250, 464, 230, '#4d5357', 'own');
-    for (let x = 30; x < 480; x += 91) l.rect(x, 256, 85, 218, '#2a333a', 'glass');
+    for (let k = 0; k < 5; k++) {
+      const x = 30 + k * 91;
+      if (k === 2) {
+        // The doors, with a push bar.
+        display(l, x, 256, 85, 44);
+        for (const u of [0, 44]) display(l, x + u, 306, 41, 168);
+        l.rect(x + 30, 396, 25, 5, '#c9cdce', 'own');
+      } else {
+        display(l, x, 256, 85, 44);
+        display(l, x, 306, 85, 168);
+      }
+    }
     l.rect(0, 210, SIZE, 30, '#d3d6d6', 'own');
     l.shade(0, 240, SIZE, 8, 0.25);
     grain(l.c, SIZE, SIZE, 3, 12);
@@ -560,8 +640,7 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
     l.rect(0, 0, SIZE, SIZE, '#3a3f43', 'own');
     for (let col = 0; col < 4; col++) {
       l.rect(5 + col * 128, 6, 118, 130, '#2b343b', 'glass');
-      l.rect(5 + col * 128, 144, 118, 362, '#222a31', 'glass');
-      if (l.rnd() < 0.5) l.rect(14 + col * 128, 300, 60 + l.rnd() * 40, 200, '#d9c9a4', 'own');
+      display(l, 5 + col * 128, 144, 118, 362);
     }
   },
 };

@@ -126,6 +126,10 @@ export interface Town {
   shops?: { on: Stretch; names: [bg: string, fg: string, text: string][] }[];
   /** Cars parked at the kerb: on one side (+1 = left) or on both (0). */
   parked?: [from: number, to: number, side: 1 | -1 | 0][];
+  /** How full the car parks near the race are (0..1). */
+  carParks?: number;
+  /** People behind the barriers: from, to, and how many metres apart (about). */
+  people?: [from: number, to: number, every: number][];
   /** The colour of meadows, where the summer has dried them (CSS colour). */
   meadow?: string;
   /** Lines painted over the ground, in this order: tarmac, markings (widths and dashes in m). */

@@ -201,7 +201,20 @@ export function planRoof(footprint: P2[], angle: number, hip: boolean): RoofPlan
     const rects = rectangles(flat);
     if (!rects) continue;
     const ridgeAlongU = Math.abs(Math.cos(angle - a)) > Math.SQRT1_2;
-    return { kind: 'wings', wings: wings(rects, ridgeAlongU, end, [c, s]) };
+    // (Rectangles never fit quite: gables and eaves belong right over the walls.)
+    const snap = (p: P2): P2 =>
+      ring.reduce(
+        (best, q) => {
+          const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          return d < best.d ? { d, q } : best;
+        },
+        { d: 0.75, q: p },
+      ).q;
+    const fitted = wings(rects, ridgeAlongU, end, [c, s]).map((w): Wing => {
+      const corners = w.corners.map(snap) as Wing['corners'];
+      return new Set(corners).size === 4 ? { ...w, corners } : w;
+    });
+    return { kind: 'wings', wings: fitted };
   }
   if (convex(ring)) return { kind: 'tent', ring, half: inradius(ring) };
   for (const half of [3, 2.2, 1.5]) {
@@ -354,6 +367,48 @@ function wings(rects: Rect[], alongU: boolean, end: RidgeEnd, [c, s]: P2): Wing[
 const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0])) *
   Math.max(0, Math.min(a[3], b[3]) - Math.max(a[2], b[2]));
+
+/**
+ * How far in from the eaves a wing's roof is over a point (its height over the walls, for a slope
+ * of one): below nought off the roof. A wall on its very edge still counts as under it.
+ */
+export function coverOf({ corners: [a, b, c, d], ends, half }: Wing, p: P2): number {
+  const [e0, e1] = [middle(d, a), middle(b, c)];
+  const l = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1;
+  const [ux, uz] = [(e1[0] - e0[0]) / l, (e1[1] - e0[1]) / l];
+  const [x, z] = [p[0] - e0[0], p[1] - e0[1]];
+  const u = x * ux + z * uz;
+  if (u < -0.2 || u > l + 0.2) return -1;
+  let deep = half - Math.abs(z * ux - x * uz);
+  if (ends[0] === 'hip') deep = Math.min(deep, u);
+  if (ends[1] === 'hip') deep = Math.min(deep, l - u);
+  return deep;
+}
+
+/**
+ * The stretches (from 0 to 1) of a wing's edge that show: not those in, or against the gable of,
+ * another wing. `at` gives the points along the edge, `rise` how high the edge is there.
+ */
+export function shown(
+  others: Wing[],
+  at: (f: number) => P2,
+  rise: (f: number) => number,
+): [number, number][] {
+  const N = 60;
+  const free = (f: number) => others.every((w) => coverOf(w, at(f)) < rise(f) + 0.12);
+  const out: [number, number][] = [];
+  let from: number | null = null;
+  for (let k = 0; k < N; k++) {
+    const open = free((k + 0.5) / N);
+    if (open && from === null) from = k / N;
+    if (!open && from !== null) {
+      out.push([from, k / N]);
+      from = null;
+    }
+  }
+  if (from !== null) out.push([from, 1]);
+  return out;
+}
 
 /** Signed distance of a point from side i of an outline (positive inside a convex one). */
 export function inward(ring: P2[], i: number): [a: number, b: number, c: number] {

@@ -1,7 +1,7 @@
 import { mulberry32 } from '../../util/rng';
 import { beam, type Masonry } from '../real-town/masonry';
 import { revolve } from '../real-town/place';
-import { bench, parasol } from '../real-town/street';
+import { bench, flowers, parasol } from '../real-town/street';
 import type { RealTerrain } from '../real-town/terrain';
 
 /** The Rynek's furniture: parasols, benches, bright flower tubs and five-armed lamps. */
@@ -34,7 +34,7 @@ export function square(m: Masonry, terrain: RealTerrain): void {
     const [x, z] = [-3 + (i % 3) * 1.7, i < 3 ? -47.5 : -65];
     const g = y(x, z);
     m.box(x, g, z, [0.95, 1, 0.95], 0.4 * i, 'plaster', hex);
-    m.box(x, g + 1, z, [1.1, 0.5, 1.1], i, 'bitumen', 0x5d8a3c, 1);
+    flowers(m, [x, g + 1, z], [0.86, 0.86], 0.4 * i);
   });
   // Cast-iron lamps with four lanterns on arms and one on top.
   for (const [x, z] of [

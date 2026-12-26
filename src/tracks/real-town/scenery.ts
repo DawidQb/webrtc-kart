@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Track } from '../track';
 import { buildGrass, buildTrees } from './trees';
 import { buildWater, groundMaterial, groundMesh } from './ground';
+import { fillCarParks, markPitches, sideRoads, standPeople } from './life';
 import { Masonry, masonryMaterial } from './masonry';
 import { freeGround } from './place';
 import { buildProps } from './props';
@@ -11,6 +12,21 @@ import { buildTerrain } from './terrain';
 import { buildTown } from './town';
 import type { Town } from './spec';
 import { parkCars } from './vehicles';
+
+/** Beyond this (m, to the middle of their map tile) the small things are 2 or 3 pixels high. */
+const SMALL_FROM = 560;
+
+/** A mesh of small things (people, cars, balconies, …) that is left out far away. */
+function nearOnly(o: THREE.Mesh): THREE.LOD {
+  o.geometry.computeBoundingSphere();
+  const { center } = o.geometry.boundingSphere!;
+  const lod = new THREE.LOD();
+  lod.position.copy(center);
+  o.position.copy(center).negate();
+  lod.addLevel(o, 0);
+  lod.addLevel(new THREE.Object3D(), SMALL_FROM);
+  return lod;
+}
 
 /** A whole real town round the lap: land, water, streets, houses, landmarks, trees, sky. */
 export function buildTownScenery(
@@ -38,7 +54,8 @@ export function buildTownScenery(
   add(water.mesh);
 
   const { materials, textures } = roadMaterials(ground.material, town.banners);
-  const road = buildRoad(t, town, materials);
+  const streets = sideRoads(town, t);
+  const road = buildRoad(t, town, materials, streets);
   add(...road.meshes);
   disposables.push(...Object.values(materials), ...textures, ...ground.textures);
 
@@ -49,7 +66,13 @@ export function buildTownScenery(
   town.landmarks(masonry, t, terrain);
   const props = buildProps(masonry, t, town, terrain, road.extras, fronts, free);
   if (town.parked) parkCars(masonry, t, town, free);
-  add(...masonry.build(walls.material), ...props.meshes);
+  fillCarParks(masonry, t, town, terrain, free);
+  markPitches(masonry, t, town, terrain);
+  standPeople(masonry, t, town, terrain, free, streets);
+  const built = masonry.build(walls.material);
+  add(...built, ...props.meshes);
+  // (Added again within a LOD, which takes them out of the group itself.)
+  group.add(...built.filter((o) => !o.castShadow).map(nearOnly));
   disposables.push(walls.atlas, ...props.textures);
 
   for (const v of [buildTrees(t, town, terrain, free), buildGrass(t, town, terrain)]) {

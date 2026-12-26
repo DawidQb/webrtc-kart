@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
 import { TREE_KINDS, type TreeKind } from './map';
-import { polePlaces } from './props';
+import { busStopPlace, polePlaces, signPlace } from './props';
 import { contains, type P2 } from './roof';
 import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
-import type { FreeGround } from './place';
+import { bounds, squares, type FreeGround } from './place';
 import { canvas, paint } from './textures';
 
 /**
@@ -497,10 +497,22 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
   // Room for signs, with the view of them, and for the poles of the power line.
   const clear = town.signs.flatMap((s) =>
     [0, 6, 12].map((back) => {
-      const p = t.pointAt(s.at * t.length - back, s.side * (t.wallOffset + 0.6 + s.w / 2));
-      return { x: p.x, z: p.z, r: back ? 0.7 : 1 };
+      const p = signPlace(t, s, free);
+      return {
+        x: p.x - Math.sin(p.yaw) * back,
+        z: p.z - Math.cos(p.yaw) * back,
+        r: back ? 0.7 : 1,
+      };
     }),
   );
+  for (const [f, sd] of town.busStops) {
+    const s = busStopPlace(t, f * t.length, sd, free);
+    if (s === undefined) continue;
+    for (const ds of [-2.2, 0, 2.2]) {
+      const p = t.pointAt(s + ds, sd * (t.wallOffset + 1.7));
+      clear.push({ x: p.x, z: p.z, r: 0.95 });
+    }
+  }
   for (const [a, b] of town.poles)
     for (const p of polePlaces(t, [a * t.length, b * t.length], free))
       clear.push({ x: p.x, z: p.z, r: 0.75 });
@@ -513,7 +525,7 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     const z = pos[i * 2 + 1];
     const name = names[kind[i]];
     const s = SPECIES[name];
-    const pr = t.project(x, 0, z);
+    const pr = t.project(x, terrain.heightAt(x, z), z);
     const bare = ([a, b]: [number, number]) => pr.s > a * t.length - 8 && pr.s < b * t.length + 8;
     if (Math.abs(pr.d) < 15 && town.treeless.some(bare)) continue;
     if (wet(x, z)) continue;
@@ -531,7 +543,12 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
         k *= 0.72 + reach * 0.5;
         wide *= Math.max(0.55, reach * 2);
       }
-      // Low branches stay behind the railing.
+      // Low branches stay behind the railing, and off the parked cars.
+      const cars = (town.parked ?? []).some(
+        ([a, b, side]) => bare([a, b]) && (!side || side * pr.d > 0) && d < t.wallOffset + 6,
+      );
+      if (cars && s.from < 0.1 && d < t.wallOffset + 3.6) continue;
+      if (cars && s.from < 0.1) wide = Math.min(wide, 2 * (d - t.wallOffset - 2.6));
       if (s.from < 0.1) wide = Math.min(wide, Math.max(1.6, 2 * (d - t.wallOffset - 0.2)));
     }
     const cell = near ? 200 : 420;
@@ -646,6 +663,16 @@ export function buildGrass(
             ),
           );
     }
+  // Nor on squares, yards, car parks, playgrounds and running tracks.
+  const hard = squares(
+    town.map
+      .ground()
+      .filter((g) => 'ziabyt'.includes(g.kind))
+      .map(({ ring: o }) => {
+        const ring = Array.from({ length: o.length / 2 }, (_, i): P2 => [o[i * 2], o[i * 2 + 1]]);
+        return { ring, box: bounds(ring) };
+      }),
+  );
   const rnd = mulberry32(402);
   const lists = new Map<number, THREE.Matrix4[]>();
   const q = new THREE.Quaternion();
@@ -663,6 +690,7 @@ export function buildGrass(
           sd * (o < 0.4 ? t.wallOffset + 0.25 + rnd() * 0.5 : t.wallOffset + 0.7 + rnd() * 5.5);
         const p = t.pointAt(t.sAt(i) + rnd(), d);
         if (paved.has(square(p.x, p.z))) continue;
+        if (hard(p.x, p.z, 0, (g) => contains(g.ring, [p.x, p.z]))) continue;
         const own = Math.abs(d) - t.wallOffset;
         const y =
           own < 1.6

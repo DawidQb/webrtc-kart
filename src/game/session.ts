@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { DriverId } from './drivers';
 import { t } from '../i18n';
 import { getTrack } from '../tracks';
-import type { Track, World } from '../tracks/track';
+import type { Conditions, Track, World } from '../tracks/track';
 import { buildTrackView, type TrackView } from '../tracks/track-mesh';
 import { Sea } from '../tracks/baltic/sea';
 import { worldOf } from '../tracks/world';
@@ -30,6 +30,7 @@ import {
 } from './kart-physics';
 import { KartView } from './kart-view';
 import {
+  ItemRoad,
   ItemSystem,
   racerAhead,
   type ItemEvent,
@@ -52,6 +53,7 @@ import { RaceAudio, type AudioRacer, type Listener } from '../audio/race-audio';
 import { Lighting } from './lights';
 import { FixedStepper, MAX_FRAME } from './loop';
 import {
+  carryProgress,
   COUNTDOWN,
   createProgress,
   formatTime,
@@ -122,6 +124,10 @@ interface Racer {
   driver: AiDriver;
   /** Item button state last step (to detect presses). */
   itemHeld: boolean;
+  /** Lap distance that `progress` knows about. */
+  lapS: number;
+  /** Ran into a wall or another kart in this step. */
+  bumped: boolean;
   /** Throttle input last step (engine sound). */
   throttle: number;
   /** Online: the player disconnected; their kart is removed (DNF unless already finished). */
@@ -162,6 +168,8 @@ export class RaceSession {
   private camHint = -1;
   /** What takes part in the race besides the karts: the sea, a day going by (on some tracks). */
   readonly world: World | null;
+  /** The road as the karts find it: the world's doing, and the ramps people put down. */
+  private road: Conditions | null = null;
   private news: World['news'] = null;
   private visualTime = 0;
   items!: ItemSystem;
@@ -228,6 +236,8 @@ export class RaceSession {
         events: [],
         driver: this.makeDriver(setup, this.racers.length),
         itemHeld: false,
+        lapS: 0,
+        bumped: false,
         throttle: 0,
       });
     }
@@ -253,6 +263,10 @@ export class RaceSession {
       }
     });
     renderer.compile?.(scene, camera);
+    // Karts turn see-through as ghosts.
+    for (const r of this.racers) r.view.setFade(0.5);
+    renderer.compile?.(scene, camera);
+    for (const r of this.racers) r.view.setFade(1);
     for (const o of hidden) o.visible = false;
     for (const m of samples) scene.remove(m);
   }
@@ -284,6 +298,8 @@ export class RaceSession {
       r.events = [];
       r.driver = this.makeDriver(r.setup, ri);
       r.itemHeld = false;
+      r.lapS = r.kart.s;
+      r.bumped = false;
     });
     this.itemsView?.dispose();
     this.items = new ItemSystem(
@@ -303,6 +319,7 @@ export class RaceSession {
         }
       : null;
     this.items.world = this.world;
+    this.road = this.items.enabled ? new ItemRoad(() => this.items, this.world) : this.world;
     this.world?.reset();
     this.news = null;
     this.itemsView = new ItemsView(this.rc.scene, this.items);
@@ -338,7 +355,11 @@ export class RaceSession {
     if (this.world) this.stepWorld(this.world);
 
     const karts = this.active.map((r) => r.kart);
-    const hazards = this.items.slicks;
+    // Good drivers can tell a decoy from a real box.
+    const hazards =
+      this.opts.difficulty === 'easy'
+        ? this.items.slicks
+        : [...this.items.slicks, ...this.items.decoys];
     const inputs = new Map<Racer, KartInput>();
     this.racers.forEach((r, slot) => {
       if (r.gone) return;
@@ -358,7 +379,8 @@ export class RaceSession {
       }
       inputs.set(r, input);
       r.throttle = input.throttle;
-      r.events = stepKart(r.kart, input, this.track, dt, this.world);
+      r.events = stepKart(r.kart, input, this.track, dt, this.road);
+      r.bumped = r.events.some((e) => e.type === 'wall' && e.impact > 2);
     });
 
     // Kart-to-kart bumps, resolved against a snapshot so order doesn't matter.
@@ -371,11 +393,15 @@ export class RaceSession {
     }));
     for (let i = 0; i < this.racers.length; i++) {
       // Each device pushes only its own karts (the other device pushes its own).
-      if (this.racers[i].setup.control === 'remote' || this.racers[i].gone) continue;
+      const me = this.racers[i];
+      if (me.setup.control === 'remote' || me.gone) continue;
+      if (this.items.untouchable(me.setup.id, this.raceTime)) continue;
       for (let j = 0; j < this.racers.length; j++) {
-        if (i === j || this.racers[j].gone) continue;
+        const other = this.racers[j];
+        if (i === j || other.gone) continue;
+        if (this.items.untouchable(other.setup.id, this.raceTime)) continue;
         const o = snap[j];
-        bumpKart(this.racers[i].kart, o.x, o.z, o.vx, o.vz, o.y);
+        if (bumpKart(me.kart, o.x, o.z, o.vx, o.vz, o.y)) me.bumped = true;
       }
     }
 
@@ -390,17 +416,8 @@ export class RaceSession {
       const lapBefore = r.progress.lap;
       const cpBefore = r.progress.cp;
       const evs = updateProgress(r.progress, this.track, r.kart.s, this.raceTime, this.laps);
-      if (this.online && (r.progress.lap !== lapBefore || r.progress.cp !== cpBefore)) {
-        this.net!.send({ t: 'progress', slot, lap: r.progress.lap, cp: r.progress.cp });
-      }
-      if (this.online && evs.some((e) => e.type === 'finish')) {
-        this.net!.send({
-          t: 'finish',
-          slot,
-          time: r.progress.finishTime!,
-          bestLap: r.progress.bestLap,
-        });
-      }
+      r.lapS = r.kart.s;
+      this.sendProgress(r, slot, lapBefore, cpBefore, evs);
       if (!racing) return;
       if (this.tt && r === this.player) this.timeTrialStep(r, lapBefore, evs);
       const p = this.track.project(r.kart.x, r.kart.y, r.kart.z, r.kart.hint);
@@ -408,25 +425,25 @@ export class RaceSession {
         ? r.progress.wrongWay + dt
         : 0;
       this.sound?.kartEvents(this.audioRacer(r), r.events, this.listener);
-      if (r.setup.control === 'player') {
-        this.sound?.playerProgress(evs);
-        for (const e of evs) {
-          if (e.type === 'final-lap') this.hud.flash(t('hud.finalLap'), this.clock);
-          if (e.type === 'finish') this.hud.flash(t('hud.finished'), this.clock, 3);
-        }
-      }
+      this.cheer(r, evs);
     });
 
     // Power-ups (after positions are known, so pucks target the right kart).
     const own = this.items.step(dt, this.raceTime, this.itemRacers(inputs));
     if (this.online) this.sendItemEvents(own);
+    for (const e of own) if (e.type === 'swap') this.swapped(e);
     this.itemEvents = [...remoteItems, ...own];
+    if (this.itemEvents.length) this.itemsView?.events(this.itemEvents);
     if (this.itemEvents.length)
       this.sound?.itemEvents(
         this.itemEvents,
         this.racers.map((r) => this.audioRacer(r)),
         this.listener,
       );
+
+    const pl = this.player;
+    if (pl && racing && !pl.progress.finished)
+      this.sound?.alert(this.items.threat(pl.setup.id, this.raceTime)?.near ?? null, this.raceTime);
 
     if (this.online && this.stepCount++ % STATE_EVERY === 0) {
       this.net!.sendState(
@@ -448,6 +465,46 @@ export class RaceSession {
       // The other human is marked DNF (no time); bots still racing are placed by position.
       this.finishRace();
     }
+  }
+
+  /** Online: tell the other device how far one of our karts has got. */
+  private sendProgress(
+    r: Racer,
+    slot: number,
+    lapBefore: number,
+    cpBefore: number,
+    evs: readonly ProgressEvent[],
+  ): void {
+    if (!this.online) return;
+    const { lap, cp, finishTime, bestLap } = r.progress;
+    if (lap !== lapBefore || cp !== cpBefore) this.net!.send({ t: 'progress', slot, lap, cp });
+    if (evs.some((e) => e.type === 'finish'))
+      this.net!.send({ t: 'finish', slot, time: finishTime!, bestLap });
+  }
+
+  /** Jingles and banners for the player's laps. */
+  private cheer(r: Racer, evs: readonly ProgressEvent[]): void {
+    if (r.setup.control !== 'player') return;
+    this.sound?.playerProgress(evs);
+    for (const e of evs) {
+      if (e.type === 'final-lap') this.hud.flash(t('hud.finalLap'), this.clock);
+      if (e.type === 'finish') this.hud.flash(t('hud.finished'), this.clock, 3);
+    }
+  }
+
+  /** Two karts have changed places: their laps go with them, and nothing slides across. */
+  private swapped(e: Extract<ItemEvent, { type: 'swap' }>): void {
+    this.racers.forEach((r, slot) => {
+      if (r.setup.id !== e.racer && r.setup.id !== e.owner) return;
+      if (r.setup.control === 'remote' || r.gone) return;
+      const { lap, cp } = r.progress;
+      const evs = carryProgress(r.progress, this.track, r.lapS, r.kart.s, this.raceTime, this.laps);
+      r.lapS = r.kart.s;
+      this.sendProgress(r, slot, lap, cp, evs);
+      this.cheer(r, evs);
+      r.prev = poseOf(r.kart);
+      if (r === this.player) this.chase.snap(r.kart.x, r.kart.y, r.kart.z, r.kart.yaw);
+    });
   }
 
   /**
@@ -587,7 +644,7 @@ export class RaceSession {
         }
       } else if (e.t === 'results') {
         if (this.net!.role === 'guest' && this.phase !== 'results') this.showOnlineResults(e.rows);
-      } else if (e.t === 'item-pickup' || e.t === 'item-use' || e.t === 'item-hit') {
+      } else if (isItemEvent(e)) {
         // Only the device simulating a kart reports about it.
         const subject = e.slot;
         if (!remote(subject)) continue;
@@ -605,8 +662,20 @@ export class RaceSession {
             z: e.z,
             target: e.target === null ? null : id(e.target),
           };
-        else re = { type: 'hit', racer: id(subject), by: e.by, owner: id(e.owner), id: e.id };
-        items.push(...this.items.applyRemote(re, this.raceTime));
+        else if (e.t === 'item-hit')
+          re = { type: 'hit', racer: id(subject), by: e.by, owner: id(e.owner), id: e.id };
+        else if (e.t === 'item-block')
+          re = { type: 'block', racer: id(subject), by: e.by, owner: id(e.owner), id: e.id };
+        else if (e.t === 'item-catch')
+          re = { type: 'catch', racer: id(subject), id: e.id, left: e.left };
+        else {
+          const { x, y, z, yaw, vx, vz } = e;
+          const spot = { x, y, z, yaw, vx, vz };
+          re = { type: 'swap', racer: id(subject), owner: id(e.owner), id: e.id, ...spot };
+        }
+        const seen = this.items.applyRemote(re, this.raceTime);
+        for (const x of seen) if (x.type === 'swap') this.swapped(x);
+        items.push(...seen);
       }
     }
     return items;
@@ -637,8 +706,16 @@ export class RaceSession {
           z: e.z ?? k.z,
           target: e.target ? Math.max(0, slotOf(e.target)) : null,
         });
-      } else if (e.id !== undefined) {
+      } else if (e.type === 'hit' && e.id !== undefined) {
         this.net!.send({ t: 'item-hit', slot, by: e.by, owner: slotOf(e.owner), id: e.id });
+      } else if (e.type === 'block') {
+        this.net!.send({ t: 'item-block', slot, by: e.by, owner: slotOf(e.owner), id: e.id });
+      } else if (e.type === 'catch') {
+        this.net!.send({ t: 'item-catch', slot, id: e.id, left: e.left });
+      } else if (e.type === 'swap') {
+        const { id, x, y, z, yaw, vx, vz } = e;
+        const spot = { x, y, z, yaw, vx, vz };
+        this.net!.send({ t: 'item-swap', slot, owner: slotOf(e.owner), id, ...spot });
       }
     }
   }
@@ -715,6 +792,9 @@ export class RaceSession {
         kart: r.kart,
         distance: r.progress.distance,
         use,
+        hold: pressed,
+        steer: inputs.get(r)?.steer ?? 0,
+        bumped: r.bumped,
         finished: r.progress.finished,
         local: r.setup.control !== 'remote',
       };
@@ -744,7 +824,8 @@ export class RaceSession {
     return {
       karts,
       hazards,
-      cond: this.world,
+      cond: this.road,
+      threat: this.items.threat(r.setup.id, this.raceTime),
       item: h ? { kind: h.kind, ready: this.raceTime >= h.readyAt } : null,
       gapAhead: ahead ? ahead.distance - self.distance : null,
       gapBehind: behind,
@@ -769,6 +850,7 @@ export class RaceSession {
         yaw: lerpAngle(r.prev.yaw, r.kart.yaw, alpha),
       };
       r.view.update(pose, r.kart, speedOf(r.kart), this.paused ? 0 : elapsed, this.visualTime);
+      r.view.setFade(this.fadeOf(r));
       if (r === this.player) {
         this.chase.update(
           pose.x,
@@ -800,6 +882,10 @@ export class RaceSession {
       this.raceTime,
       this.visualTime,
       world ? (x, y, z) => this.riseSince(world, x, y, z) : undefined,
+      this.active.map((r) => {
+        const { position: p, rotation } = r.view.root;
+        return { id: r.setup.id, x: p.x, y: p.y, z: p.z, yaw: rotation.y };
+      }),
     );
     this.trackView.update(
       this.visualTime,
@@ -814,6 +900,16 @@ export class RaceSession {
     this.sound?.wings(this.trackView.startled(), this.listener);
     this.updateHud();
     this.rc.renderer.render(this.rc.scene, this.rc.camera);
+  }
+
+  /** Ghosts are seen through; a kart that nothing can hit just now flickers. */
+  private fadeOf(r: Racer): number {
+    const { ghost, shield } = this.items.effects(r.setup.id);
+    const left = ghost - this.raceTime;
+    if (left > 0) return left < 0.8 && Math.sin(this.visualTime * 30) > 0 ? 0.75 : 0.35;
+    if (shield > this.raceTime && r.kart.spin <= 0)
+      return Math.sin(this.visualTime * 28) > 0 ? 0.9 : 0.4;
+    return 1;
   }
 
   /** How far the road has risen above something lying on it at (x, y, z). */
@@ -865,6 +961,7 @@ export class RaceSession {
         bestLap: pr.bestLap,
         wrongWay: pr.wrongWay > 1,
         item: this.items.enabled ? this.hudItem(pl.setup.id) : undefined,
+        threat: pr.finished ? null : this.items.threat(pl.setup.id, this.raceTime),
         record: this.tt ? (this.ttRecord ?? null) : undefined,
         finished: pr.finished,
         dots: [
@@ -1033,7 +1130,7 @@ export class RaceSession {
       pos.x -= pr.tz * side * back;
       pos.z += pr.tx * side * back;
     }
-    pos.y = Math.max(pos.y, this.track.groundHeight(pr) + (this.world?.lift(pr) ?? 0) + 0.8);
+    pos.y = Math.max(pos.y, this.track.groundHeight(pr) + (this.road?.lift(pr) ?? 0) + 0.8);
   }
 
   dispose(): void {
@@ -1054,6 +1151,11 @@ export class RaceSession {
     this.lights.dispose(this.rc.scene);
     this.overlay.remove();
   }
+}
+
+type NetItemEvent = Extract<RaceEvent, { t: `item-${string}` }>;
+function isItemEvent(e: RaceEvent): e is NetItemEvent {
+  return e.t.startsWith('item-');
 }
 
 function isHuman(r: Racer): boolean {

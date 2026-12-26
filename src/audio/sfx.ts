@@ -112,16 +112,98 @@ export const SFX = {
   }) as Sfx,
   use: (a: AudioEngine, kind: ItemKind, g = 1) => {
     a.note(`use-${kind}`);
-    if (kind === 'turbo') {
-      noise(a, g, { filter: 'bandpass', freq: 500, to: 3000, q: 0.8, dur: 0.8, vol: 0.35 });
-      tone(a, g, { type: 'sawtooth', freq: 100, to: 300, dur: 0.7, vol: 0.12 });
-    } else if (kind === 'oil') {
-      noise(a, g, { filter: 'lowpass', freq: 700, to: 200, dur: 0.35, vol: 0.4 });
-      tone(a, g, { type: 'sine', freq: 180, to: 70, dur: 0.3, vol: 0.2 });
-    } else {
-      tone(a, g, { type: 'square', freq: 1600, to: 300, dur: 0.3, vol: 0.12 });
-      tone(a, g, { type: 'sawtooth', freq: 800, to: 150, dur: 0.3, vol: 0.08 });
+    switch (kind) {
+      case 'turbo':
+        noise(a, g, { filter: 'bandpass', freq: 500, to: 3000, q: 0.8, dur: 0.8, vol: 0.35 });
+        tone(a, g, { type: 'sawtooth', freq: 100, to: 300, dur: 0.7, vol: 0.12 });
+        break;
+      case 'oil':
+        noise(a, g, { filter: 'lowpass', freq: 700, to: 200, dur: 0.35, vol: 0.4 });
+        tone(a, g, { type: 'sine', freq: 180, to: 70, dur: 0.3, vol: 0.2 });
+        break;
+      case 'puck':
+        tone(a, g, { type: 'square', freq: 1600, to: 300, dur: 0.3, vol: 0.12 });
+        tone(a, g, { type: 'sawtooth', freq: 800, to: 150, dur: 0.3, vol: 0.08 });
+        break;
+      case 'bubble':
+        for (const [k, f] of [420, 620, 880].entries())
+          tone(a, g, { type: 'sine', freq: f, to: f * 1.5, start: k * 0.07, dur: 0.2, vol: 0.16 });
+        break;
+      case 'hook':
+        noise(a, g, { filter: 'bandpass', freq: 900, to: 3500, q: 2, dur: 0.25, vol: 0.25 });
+        tone(a, g, { type: 'triangle', freq: 1900, dur: 0.18, start: 0.2, vol: 0.14 });
+        break;
+      case 'spring':
+        for (let k = 0; k < 5; k++)
+          tone(a, g, {
+            type: 'triangle',
+            freq: 180 + k * 70,
+            to: 340 + k * 90,
+            start: k * 0.06,
+            dur: 0.1,
+            vol: 0.2 - k * 0.025,
+          });
+        break;
+      case 'magnet':
+        for (const f of [110, 112.5, 220])
+          tone(a, g, { type: 'sawtooth', freq: f, to: f * 1.35, dur: 0.8, vol: 0.07, attack: 0.1 });
+        break;
+      case 'boomerang':
+        for (let k = 0; k < 4; k++)
+          noise(a, g, {
+            filter: 'bandpass',
+            freq: 700,
+            to: 1500,
+            q: 3,
+            start: k * 0.12,
+            dur: 0.11,
+            vol: 0.3 - k * 0.05,
+          });
+        break;
+      case 'ghost':
+        tone(a, g, { type: 'sine', freq: 520, to: 260, dur: 0.9, vol: 0.14, attack: 0.15 });
+        tone(a, g, { type: 'sine', freq: 780, to: 400, dur: 0.9, vol: 0.08, attack: 0.25 });
+        break;
+      case 'decoy':
+        tone(a, g, { type: 'square', freq: 988, to: 660, dur: 0.12, vol: 0.08 });
+        tone(a, g, { type: 'square', freq: 660, to: 988, start: 0.13, dur: 0.12, vol: 0.08 });
+        break;
+      case 'swap':
+        tone(a, g, { type: 'triangle', freq: 300, to: 1200, dur: 0.95, vol: 0.13, attack: 0.1 });
+        tone(a, g, { type: 'triangle', freq: 1200, to: 300, dur: 0.95, vol: 0.1, attack: 0.1 });
+        break;
+      case 'ramp':
+        for (let k = 0; k < 3; k++) {
+          tone(a, g, { type: 'sine', freq: 170, to: 90, start: k * 0.09, dur: 0.1, vol: 0.3 });
+          noise(a, g, { filter: 'lowpass', freq: 1400, start: k * 0.09, dur: 0.06, vol: 0.2 });
+        }
+        break;
     }
+  },
+  /** A bubble bursts, or a hook is shaken off. */
+  block: ((a, g = 1) => {
+    a.note('block');
+    noise(a, g, { filter: 'highpass', freq: 2200, dur: 0.09, vol: 0.35 });
+    tone(a, g, { type: 'sine', freq: 1300, to: 380, dur: 0.16, vol: 0.2 });
+  }) as Sfx,
+  /** Two karts have changed places. */
+  swapped: ((a, g = 1) => {
+    a.note('swapped');
+    noise(a, g, { filter: 'bandpass', freq: 3000, to: 500, q: 1, dur: 0.3, vol: 0.3 });
+    [523, 784, 1047].forEach((f, k) =>
+      tone(a, g, { type: 'triangle', freq: f, start: k * 0.05, dur: 0.18, vol: 0.12 }),
+    );
+  }) as Sfx,
+  /** A boomerang caught. */
+  caught: ((a, g = 1) => {
+    a.note('caught');
+    noise(a, g, { filter: 'lowpass', freq: 1200, dur: 0.05, vol: 0.4 });
+    tone(a, g, { type: 'square', freq: 880, to: 1175, dur: 0.12, vol: 0.1 });
+  }) as Sfx,
+  /** Something is after the player (`near`: 0 far off, 1 here). */
+  alert(a: AudioEngine, near: number, g = 1): void {
+    a.note('alert');
+    tone(a, g, { type: 'square', freq: 740 + 520 * near, dur: 0.07, vol: 0.06 + 0.07 * near });
   },
   spinOut: ((a, g = 1) => {
     a.note('spin-out');

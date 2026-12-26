@@ -48,6 +48,8 @@ export interface KartState {
   driftHeld: boolean;
   /** Depth of the water the kart is driving through (m). */
   wading: number;
+  /** Pulled along (+) or held back (-) by a power-up: change of its top speed (m/s). */
+  tow: number;
 }
 
 export type KartEvent =
@@ -81,6 +83,8 @@ export const KART = {
   driftGrip: 2.2,
   airGrip: 0.4,
   gravity: 24,
+  /** No ramp throws a kart up faster than this (m/s), whichever side it is hit from. */
+  maxLaunch: 13,
   driftMinSpeed: 10,
   /** Drift seconds needed for tier 1 (blue) and tier 2 (orange). */
   tier1: 0.9,
@@ -140,6 +144,7 @@ export function createKart(track: Track, x: number, z: number, yaw: number, y = 
     steerVis: 0,
     driftHeld: false,
     wading: 0,
+    tow: 0,
   };
 }
 
@@ -219,7 +224,8 @@ export function stepKart(
   const wet = depth > KART.wadeFrom;
   const top = wadingSpeed(
     depth,
-    boosting ? KART.boostMaxSpeed : offroad ? KART.offroadMaxSpeed : KART.maxSpeed,
+    (boosting ? KART.boostMaxSpeed : offroad ? KART.offroadMaxSpeed : KART.maxSpeed) +
+      (offroad || boosting ? Math.min(0, k.tow) : k.tow),
   );
   if (k.onGround) {
     if (boosting) {
@@ -238,6 +244,8 @@ export function stepKart(
       vF -= Math.sign(vF) * Math.min(Math.abs(vF), KART.coastDecel * dt);
     }
     if (spinning) vF -= Math.sign(vF) * Math.min(Math.abs(vF), KART.spinDecel * dt);
+    if (k.tow > 0 && !spinning && ctl.brake === 0 && vF < top)
+      vF = Math.min(top, vF + k.tow * 1.5 * dt);
     // Above the surface's top speed (e.g. entering grass), bleed speed quickly.
     if (vF > top)
       vF = Math.max(top, vF - (offroad || wet ? KART.offroadDecel : KART.brakeDecel) * dt);
@@ -288,6 +296,7 @@ export function stepKart(
     if (ground < prevY - 0.3) {
       // Ground fell away (ramp lip): launch with the current vertical speed.
       k.onGround = false;
+      k.vy = Math.min(k.vy, KART.maxLaunch);
       k.y = prevY + k.vy * dt;
       events.push({ type: 'jump' });
     } else {

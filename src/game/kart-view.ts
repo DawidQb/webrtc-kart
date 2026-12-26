@@ -32,6 +32,11 @@ export class KartView {
   private wheelSpin = 0;
   private sparkCursor = 0;
   private ghost = false;
+  /** What setFade() has to restore. */
+  private solid:
+    { m: THREE.Material; transparent: boolean; opacity: number; depthWrite: boolean }[] | null =
+    null;
+  private faded = 1;
 
   constructor(color: number, driver: DriverId = DEFAULT_DRIVER) {
     const mat = (c: number, extra: THREE.MeshStandardMaterialParameters = {}) => {
@@ -165,6 +170,32 @@ export class KartView {
     });
     this.sparks.visible = false;
     this.ghost = true;
+  }
+
+  /** Let the kart be seen through for a while (1 = solid again). */
+  setFade(opacity: number): void {
+    if (this.ghost || opacity === this.faded) return;
+    if (!this.solid) {
+      const all = new Set<THREE.Material>();
+      this.root.traverse((o) => {
+        if (o instanceof THREE.Mesh && o !== this.flame) all.add(o.material as THREE.Material);
+      });
+      this.solid = [...all].map((m) => ({
+        m,
+        transparent: m.transparent,
+        opacity: m.opacity,
+        depthWrite: m.depthWrite,
+      }));
+    }
+    const turn = opacity < 1 !== this.faded < 1;
+    this.faded = opacity;
+    for (const { m, ...was } of this.solid) {
+      m.opacity = was.opacity * opacity;
+      if (!turn) continue;
+      m.transparent = was.transparent || opacity < 1;
+      m.depthWrite = was.depthWrite;
+      m.needsUpdate = true;
+    }
   }
 
   setVisible(v: boolean): void {

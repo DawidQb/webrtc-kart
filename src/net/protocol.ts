@@ -5,11 +5,12 @@
  * Both carry PROTOCOL_VERSION; peers on different versions refuse to play together.
  */
 import { DRIVER_IDS, type DriverId } from '../game/drivers';
-import type { ItemKind } from '../game/items';
+import { HITTERS, ITEM_KINDS, STOPPABLE } from '../game/items';
+import type { HitBy, ItemKind, StopBy } from '../game/items';
 import type { Difficulty } from '../settings';
 import { TRACK_IDS, type TrackId } from '../tracks/types';
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // ---------------------------------------------------------------- state (binary)
 
@@ -167,7 +168,24 @@ export type GameEvent =
       z: number;
       target: number | null;
     }
-  | { t: 'item-hit'; slot: number; by: 'oil' | 'puck'; owner: number; id: number }
+  | { t: 'item-hit'; slot: number; by: HitBy; owner: number; id: number }
+  /** `slot` fended it off: a bubble burst, or a hook was shaken off. */
+  | { t: 'item-block'; slot: number; by: StopBy; owner: number; id: number }
+  /** `slot`, who was here, has changed places with `owner`. */
+  | {
+      t: 'item-swap';
+      slot: number;
+      owner: number;
+      id: number;
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      vx: number;
+      vz: number;
+    }
+  /** `slot` caught their boomerang and can throw it `left` more times after the next one. */
+  | { t: 'item-catch'; slot: number; id: number; left: number }
   /** Host: item box respawn times (race clock, s), by box index. */
   | { t: 'boxes'; respawnAt: number[] }
   | { t: 'results'; rows: ResultEntry[] }
@@ -197,7 +215,8 @@ const nullable =
   (v) =>
     v === null || c(v);
 const slot = isInt(0, 3);
-const kind = oneOf('turbo', 'oil', 'puck');
+const kind = oneOf(...ITEM_KINDS);
+const id = isInt(0, 2 ** 31);
 const color = isInt(0, 7);
 const driver = oneOf(...DRIVER_IDS);
 const time = (v: unknown) => isNum(v) && (v as number) >= 0 && (v as number) < 3600;
@@ -230,13 +249,26 @@ const SCHEMA: Record<EventType, Record<string, Check>> = {
   'item-use': {
     slot,
     kind,
-    id: isInt(0, 2 ** 31),
+    id,
     x: isNum,
     y: isNum,
     z: isNum,
     target: nullable(slot),
   },
-  'item-hit': { slot, by: oneOf('oil', 'puck'), owner: slot, id: isInt(0, 2 ** 31) },
+  'item-hit': { slot, by: oneOf(...HITTERS), owner: slot, id },
+  'item-block': { slot, by: oneOf(...STOPPABLE), owner: slot, id },
+  'item-swap': {
+    slot,
+    owner: slot,
+    id,
+    x: isNum,
+    y: isNum,
+    z: isNum,
+    yaw: isNum,
+    vx: isNum,
+    vz: isNum,
+  },
+  'item-catch': { slot, id, left: isInt(0, 9) },
   boxes: { respawnAt: (v) => Array.isArray(v) && v.length <= 256 && v.every(isNum) },
   results: {
     rows: (v) =>

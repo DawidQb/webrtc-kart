@@ -4,7 +4,7 @@ import { formatTime, LAPS } from '../game/race';
 import { h } from './dom';
 import { Minimap, type MinimapDot } from './minimap';
 import type { Track } from '../tracks/track';
-import type { ItemKind } from '../game/items';
+import type { ItemKind, Threat } from '../game/items';
 import { ITEMS, ITEM_KINDS } from '../game/items';
 import { ITEM_ICONS } from './item-icons';
 import type { MessageKey } from '../i18n';
@@ -26,6 +26,8 @@ export interface HudState {
   dots: readonly MinimapDot[];
   /** Held item, or null; `rolling` = seconds of roulette left. Undefined hides the slot. */
   item?: { kind: ItemKind; rolling: number } | null;
+  /** Something is after the player. */
+  threat?: Threat | null;
 }
 
 /** In-race heads-up display (DOM overlay). */
@@ -36,6 +38,9 @@ export class Hud {
   private readonly time = h('div', { class: 'hud-time' });
   private readonly splits = h('div', { class: 'hud-splits' });
   private readonly item = h('div', { class: 'hud-item', 'data-empty': 'true' });
+  private readonly itemText = h('div', { class: 'hud-item-text' });
+  private readonly alert = h('div', { class: 'hud-alert', role: 'status' });
+  private alertShown = '';
   private readonly center = h('div', { class: 'hud-center' });
   private readonly banner = h('div', { class: 'hud-banner' });
   private readonly minimap: Minimap;
@@ -49,10 +54,11 @@ export class Hud {
       'div',
       { class: 'hud' },
       h('div', { class: 'hud-tl' }, this.pos, this.lap),
-      h('div', { class: 'hud-tc' }, this.item),
+      h('div', { class: 'hud-tc' }, this.item, this.itemText),
       h('div', { class: 'hud-tr' }, this.time, this.splits),
       this.center,
       this.banner,
+      this.alert,
       h('div', { class: 'hud-br' }, this.minimap.el),
     );
   }
@@ -73,7 +79,38 @@ export class Hud {
     this.item.dataset.empty = String(!kind);
     this.item.classList.toggle('rolling', rolling);
     this.item.innerHTML = kind ? ITEM_ICONS[kind] : '';
-    this.item.title = kind && !rolling ? t(`item.${kind}` as MessageKey) : '';
+    const name = kind && !rolling ? t(`item.${kind}` as MessageKey) : '';
+    this.item.title = name;
+    this.itemText.replaceChildren(
+      ...(name ? [h('b', {}, name), h('span', {}, t(`item.${kind}.hint` as MessageKey))] : []),
+    );
+  }
+
+  /** The warning over the kart: what is coming, the faster it blinks the nearer it is. */
+  private updateAlert(threat: Threat | null): void {
+    const kind = threat?.kind ?? '';
+    if (kind !== this.alertShown) {
+      this.alertShown = kind;
+      this.alert.classList.toggle('show', !!kind);
+      this.alert.innerHTML = '';
+      if (threat) {
+        const icon = h('span', { class: 'hud-alert-icon' });
+        icon.innerHTML = ITEM_ICONS[threat.kind];
+        const arrow = threat.kind === 'puck' ? '▼' : '';
+        this.alert.append(
+          icon,
+          h('span', {}, t(`alert.${threat.kind}` as MessageKey)),
+          h('span', { class: 'hud-alert-arrow' }, arrow),
+        );
+      }
+    }
+    if (!threat) return;
+    // Quantised, so that the blinking isn't restarted all the time.
+    const step = Math.min(4, Math.floor(threat.near * 5));
+    this.alert.style.setProperty('--blink', `${[0.9, 0.7, 0.5, 0.32, 0.18][step]}s`);
+    // The puck comes from this side (+ = left).
+    const aside = Math.max(-1, Math.min(1, -threat.side / 5));
+    this.alert.style.setProperty('--aside', `${Math.round(aside * 4) * 24}px`);
   }
 
   /** Big centre text for the countdown ("3", "2", "1", "GO!"). */
@@ -123,6 +160,7 @@ export class Hud {
       if (now > this.bannerUntil) this.banner.classList.remove('show');
     }
     this.updateItem(s);
+    this.updateAlert(s.threat ?? null);
     this.minimap.draw(s.dots);
   }
 }

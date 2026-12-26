@@ -706,6 +706,39 @@ table.results tr.me td {
     linear-gradient(180deg, #f3d27a, #b8862c) 87.5% 38% / 40% 66% no-repeat,
     linear-gradient(180deg, #7c1f2c 0 80%, #4a2d1a 80%);
 }
+.track-card.reef {
+  /* A clownfish before the dark, sunbeams above it, and an anglerfish's lamp down there. */
+  background:
+    radial-gradient(circle at 24.5% 41%, #111 0 1.6%, transparent 2%),
+    linear-gradient(
+        92deg,
+        transparent 0 27%,
+        #15131a 28% 30%,
+        #fff 30% 39%,
+        #15131a 39% 41%,
+        transparent 42% 57%,
+        #15131a 58% 60%,
+        #fff 60% 70%,
+        #15131a 70% 72%,
+        transparent 73%
+      )
+      26% 36% / 34% 28% no-repeat,
+    radial-gradient(ellipse 17% 21% at 34% 45%, #ff7a1a 0 97%, transparent 100%),
+    linear-gradient(135deg, transparent 0 50%, #ff7a1a 50%) 53% 38% / 7% 17% no-repeat,
+    linear-gradient(45deg, transparent 0 50%, #ff7a1a 50%) 53% 58% / 7% 17% no-repeat,
+    radial-gradient(circle at 84% 70%, #d8fff4 0 2%, #5fe8cc 3%, transparent 13%),
+    radial-gradient(circle at 66% 18%, transparent 0 2.4%, #e8ffff 2.6% 3.2%, transparent 3.5%),
+    radial-gradient(circle at 70% 32%, transparent 0 1.5%, #e8ffff 1.7% 2.2%, transparent 2.5%),
+    linear-gradient(
+      104deg,
+      transparent 0 55%,
+      #ffffff30 56% 61%,
+      transparent 62% 68%,
+      #ffffff24 69% 72%,
+      transparent 73%
+    ),
+    linear-gradient(172deg, #7fe3ea 0, #2fa9c4 32%, #0b3f68 66%, #010812 100%);
+}
 .track-card.active {
   border-color: #ff5533;
 }

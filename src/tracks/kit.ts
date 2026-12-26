@@ -12,7 +12,7 @@ export type Outline = [number, number][];
  * built "on the front" faces -z.
  */
 export class Kit {
-  private readonly parts: THREE.BufferGeometry[] = [];
+  protected readonly parts: THREE.BufferGeometry[] = [];
   /** Which parts are small detail (windows, mouldings) that need not cast shadows. */
   private readonly fine: boolean[] = [];
   private inDetail = false;

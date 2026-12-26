@@ -236,6 +236,51 @@ export const SFX = {
       tone(a, gain, { type: 'sine', freq: 233 * k, dur: 2.6 / Math.sqrt(k), vol: v });
     noise(a, gain, { dur: 0.05, vol: 0.12, filter: 'bandpass', freq: 1400 });
   },
+  /** A whale sings: long notes that slide, far below and a little above, with an echo. */
+  whale(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('whale');
+    // [start, from, to, how long]
+    for (const [start, freq, to, dur] of [
+      [0, 110, 196, 1.9],
+      [1.7, 196, 147, 1.6],
+      [3.1, 294, 440, 0.9],
+      [3.9, 440, 247, 1.8],
+    ])
+      for (const [late, loud] of [
+        [0, 1],
+        [0.45, 0.35],
+      ]) {
+        const at = { freq, to, dur, start: start + late, attack: dur * 0.35 };
+        tone(a, gain * loud, { ...at, type: 'sine', vol: 0.15 });
+        tone(a, gain * loud, {
+          ...at,
+          type: 'triangle',
+          freq: freq * 2.01,
+          to: to * 1.99,
+          vol: 0.03,
+        });
+      }
+  },
+  /** A great burst of bubbles from the depths. */
+  bubbles(a: AudioEngine, gain = 1): void {
+    if (gain < 0.02) return;
+    a.note('bubbles');
+    noise(a, gain, { dur: 2.4, vol: 0.16, filter: 'lowpass', freq: 260, to: 900, attack: 0.5 });
+    for (let i = 0; i < 16; i++) {
+      const freq = 240 + ((i * 137) % 520);
+      const start = 0.1 + i * 0.13 + ((i * 7) % 5) * 0.02;
+      tone(a, gain, { type: 'sine', freq, to: freq * 2.1, dur: 0.09, vol: 0.09, start });
+    }
+  },
+  /** The corals begin to spawn: small glass bells, higher and higher. */
+  spawning(a: AudioEngine, gain = 1): void {
+    a.note('spawning');
+    [523, 659, 784, 988, 1175, 1319, 1568, 1976, 2349].forEach((freq, i) => {
+      tone(a, gain, { type: 'sine', freq, dur: 1.5, vol: 0.075, start: i * 0.14 });
+      tone(a, gain, { type: 'sine', freq: freq * 2.76, dur: 0.5, vol: 0.018, start: i * 0.14 });
+    });
+  },
   /** The scream that goes through nature: a wavering cry, more wind than voice. */
   scream(a: AudioEngine, gain = 1): void {
     if (gain < 0.02) return;

@@ -42,13 +42,26 @@ export interface Conditions {
   depth(p: Projection): number;
   /** Sideways push of a wave washing over the road (m/s², x and z), or null. */
   push(p: Projection): { x: number; z: number } | null;
+  /** Is a kart carried along here now, as by a boost pad (in the midst of a school of fish)? */
+  boosts?(p: Projection): boolean;
   /** What lies on the road now and has to be driven round. */
   rocks?(): readonly Rock[];
 }
 
 /** Something heard at a place: a wave coming down, a gun, a firework, a cliff falling. */
 export interface Noise {
-  sound: 'crash' | 'gun' | 'bell' | 'firework' | 'collapse' | 'gate' | 'toll' | 'scream';
+  sound:
+    | 'crash'
+    | 'gun'
+    | 'bell'
+    | 'firework'
+    | 'collapse'
+    | 'gate'
+    | 'toll'
+    | 'scream'
+    | 'whale'
+    | 'bubbles'
+    | 'spawning';
   x: number;
   z: number;
 }
@@ -66,7 +79,8 @@ export interface World extends Conditions {
   /** May the road move up and down here (so things lying on it move too)? */
   moves(p: Projection): boolean;
   /** What to tell the player now, once: a message key. */
-  readonly news: 'sea.clouds' | 'sea.storm' | 'malta.window' | 'museum.midnight' | null;
+  readonly news:
+    'sea.clouds' | 'sea.storm' | 'malta.window' | 'museum.midnight' | 'reef.spawning' | null;
   /** What has been heard since `before` (race clock). */
   noises(before: number): Noise[];
 }

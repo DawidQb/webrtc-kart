@@ -355,7 +355,7 @@ export function stepKart(
   }
 
   // --- Boost pads ---
-  if (k.onGround && k.wading < 0.25 && track.onBoostPad(p)) {
+  if (k.onGround && k.wading < 0.25 && (track.onBoostPad(p) || cond?.boosts?.(p))) {
     if (k.boost < KART.boostPadTime * 0.8) events.push({ type: 'boost-pad' });
     k.boost = Math.max(k.boost, KART.boostPadTime);
   }

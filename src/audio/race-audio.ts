@@ -7,6 +7,7 @@ import type { TrackDef } from '../tracks/types';
 import type { AudioEngine } from './engine';
 import { Cooing } from './coo';
 import { SFX } from './sfx';
+import { Deep } from './deep';
 import { Surf } from './surf';
 import { weatherAt, type Weather } from '../tracks/baltic/sea';
 import { distanceGain, KartVoice } from './voices';
@@ -33,6 +34,7 @@ export class RaceAudio {
 
   private readonly cooing: Cooing | null;
   private readonly surf: Surf | null;
+  private readonly deep: Deep | null;
   private weatherNow: Weather = weatherAt(0);
   private lastWings = -1;
 
@@ -43,6 +45,7 @@ export class RaceAudio {
   ) {
     this.cooing = ambience === 'pigeons' ? new Cooing(a) : null;
     this.surf = ambience === 'sea' || ambience === 'malta' ? new Surf(a) : null;
+    this.deep = ambience === 'reef' ? new Deep(a) : null;
   }
 
   /** Countdown beeps (3, 2, 1) and GO. `remaining` = seconds until GO (<= 0 once racing). */
@@ -135,7 +138,12 @@ export class RaceAudio {
   /** Something is heard at a place beside the track. */
   noise(n: Noise, l: Listener): void {
     // Loud things carry further than an engine does.
-    const far = n.sound === 'crash' || n.sound === 'gate' || n.sound === 'scream' ? 1 : 3;
+    const far =
+      n.sound === 'crash' || n.sound === 'gate' || n.sound === 'scream'
+        ? 1
+        : n.sound === 'whale'
+          ? 4
+          : 3;
     SFX[n.sound](this.a, distanceGain(Math.hypot(n.x - l.x, n.z - l.z) / far));
   }
 
@@ -152,6 +160,7 @@ export class RaceAudio {
     if (!this.a.ready) return;
     this.cooing?.tick(paused);
     this.surf?.tick(this.weatherNow, paused);
+    this.deep?.tick(l.y, paused);
     for (const r of racers) {
       let v = this.voices.get(r.id);
       if (!v) {
@@ -172,6 +181,7 @@ export class RaceAudio {
 
   dispose(): void {
     this.surf?.dispose();
+    this.deep?.dispose();
     for (const v of this.voices.values()) v.dispose();
     this.voices.clear();
   }

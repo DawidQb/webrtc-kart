@@ -32,6 +32,7 @@ const IDS: SongId[] = [
   'baltic',
   'malta',
   'paintings',
+  'reef',
 ];
 /** Nodes started per note, by instrument (see Playback.play). */
 const NODES = {
@@ -287,6 +288,7 @@ describe('MusicPlayer', () => {
     'baltic',
     'malta',
     'paintings',
+    'reef',
   ] as const)(
     '%s loops seamlessly: every step is scheduled exactly once, on time, across the loop seam',
     async (id) => {
@@ -367,6 +369,7 @@ describe('MusicPlayer', () => {
       'baltic',
       'malta',
       'paintings',
+      'reef',
     ] as const) {
       const ratio = (await loudness(id)) / mean;
       expect(ratio, id).toBeGreaterThan(0.6);

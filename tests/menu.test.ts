@@ -110,13 +110,14 @@ describe('Menu', () => {
       'Bałtyk Opus 5.6',
       'Malta Opus 5.6',
       'Ożywione Obrazy Opus 5.6',
+      'Rafa i Głębina Opus 5.6',
     ]);
     // Map credits come with the track that is built from open map data.
     expect(m.el.querySelector('.track-credits')).toBeNull();
     cards()[4].click();
     expect(m.el.querySelector('.track-credits')!.textContent).toContain('OpenStreetMap');
     cards()[0].click();
-    expect([...cards()].map((c) => c.disabled)).toEqual(Array(11).fill(false));
+    expect([...cards()].map((c) => c.disabled)).toEqual(Array(12).fill(false));
     expect(m.el.querySelector('.track-card .badge')).toBeNull();
     cards()[1].click();
     expect(cards()[1].getAttribute('aria-pressed')).toBe('true');

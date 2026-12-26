@@ -7,6 +7,7 @@ import { KIELCE } from './kielce-real/town';
 import { buildNeonScenery } from './neon-scenery';
 import { buildPaintingsScenery } from './paintings/scenery';
 import { buildPigeonScenery } from './pigeons/scenery';
+import { buildReefScenery } from './reef/scenery';
 import { NEUKOELLN } from './neukoelln-real/town';
 import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track, type World } from './track';
 import type { TrackId } from './types';
@@ -57,6 +58,7 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     baltic: { build: buildBalticScenery, ownGround: true, ownRoad: true },
     malta: { build: buildMaltaScenery, ownGround: true, ownRoad: true },
     paintings: { build: buildPaintingsScenery, ownGround: true, ownRoad: true },
+    reef: { build: buildReefScenery, ownGround: true, ownRoad: true },
   };
 
 /** Sky, fog and light at one moment (colours, distances in metres, light intensities). */
@@ -77,6 +79,8 @@ export interface Mood {
 export interface Passer {
   x: number;
   z: number;
+  /** Its height, where it is known. */
+  y?: number;
 }
 
 /** Procedural low-poly scenery for a track. Visual only: gameplay uses Track queries. */

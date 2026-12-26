@@ -12,7 +12,7 @@ export type Outline = [number, number][];
  * built "on the front" faces -z.
  */
 export class Kit {
-  private readonly parts: THREE.BufferGeometry[] = [];
+  protected readonly parts: THREE.BufferGeometry[] = [];
   /** Which parts are small detail (windows, mouldings) that need not cast shadows. */
   private readonly fine: boolean[] = [];
   private inDetail = false;
@@ -231,6 +231,8 @@ export class Kit {
       if (!this.smooth) merged.computeVertexNormals();
       return merged;
     };
+    // (If there is nothing but detail, it is no detail.)
+    if (this.fine.every((f) => f)) this.fine.fill(false);
     const mesh = new THREE.Mesh(merge(this.parts.filter((_, i) => !this.fine[i])), material);
     mesh.castShadow = mesh.receiveShadow = true;
     const fine = this.parts.filter((_, i) => this.fine[i]);

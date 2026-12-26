@@ -119,3 +119,14 @@ test('Living Paintings: one lap of the museum, through midnight', async ({ page 
   await expect(page.locator('table.results tbody tr')).toHaveCount(4);
   expect(errors).toEqual([]);
 });
+
+test('Reef and Deep: one lap down to the trench and up, into the night', async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('./?race=1&track=reef&laps=1&autoplay=1&simspeed=8');
+  await expect(page.locator('.results-screen')).toBeVisible({ timeout: 100_000 });
+  await expect(page.locator('table.results tbody tr')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});

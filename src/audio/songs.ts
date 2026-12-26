@@ -11,7 +11,8 @@ export type SongId =
   | 'pigeons'
   | 'baltic'
   | 'malta'
-  | 'paintings';
+  | 'paintings'
+  | 'reef';
 
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
@@ -694,6 +695,66 @@ export const SONGS: Record<SongId, Song> = {
     leadOctave: 5,
     leadDensity: 0,
     leadVoice: 'fiddle',
+  }),
+  // Under water: a calypso with an off-beat, in D; down in the trench it turns to the minor and
+  // the tune sinks, on the whale's back it soars. 126 bpm, 24 bars (45.7 s).
+  reef: build({
+    id: 'reef',
+    bpm: 126,
+    seed: 1758,
+    key: 2,
+    scale: MAJOR,
+    chords: [
+      // The reef.
+      ...[C('D'), C('G'), C('A'), C('D')],
+      ...[C('D'), C('G'), C('A'), C('D')],
+      // Down, and deeper.
+      ...[C('B', 'min'), C('F#', 'min'), C('G'), C('A')],
+      ...[C('B', 'min'), C('F#', 'min'), C('E', 'min'), C('A')],
+      // On the whale, and up again.
+      ...[C('G'), C('D'), C('E', 'min'), C('A')],
+      ...[C('G'), C('A'), C('D'), C('A')],
+    ],
+    melody: [
+      'F#5:3 A5:3 F#5:2 D5:3 F#5:3 A5:2',
+      'B5:3 A5:3 G5:2 B5:4 r:4',
+      'E5:3 G5:3 E5:2 C#5:3 E5:3 G5:2',
+      'F#5:3 E5:3 D5:2 F#5:4 r:4',
+      'F#5:3 A5:3 F#5:2 D5:3 F#5:3 A5:2',
+      'B5:3 D6:3 B5:2 G5:4 r:2 B5:2',
+      'A5:3 G5:3 E5:2 C#5:3 E5:3 C#5:2',
+      'D5:6 r:2 D5:2 E5:2 F#5:4',
+      'F#5:6 D5:2 B4:8',
+      'E5:2 F#5:2 A5:4 C#5:8',
+      'D5:6 B4:2 G4:4 B4:4',
+      'C#5:4 E5:4 A5:4 G5:4',
+      'F#5:6 D5:2 B4:4 D5:4',
+      'C#5:4 F#5:4 A5:8',
+      'G5:4 F#5:2 E5:2 B4:4 E5:4',
+      'E5:2 F#5:2 G5:2 A5:2 C#6:4 A5:4',
+      'B5:8 D6:4 B5:4',
+      'A5:8 F#5:4 A5:4',
+      'G5:6 B5:2 E6:4 D6:4',
+      'C#6:8 A5:4 r:4',
+      'B5:3 D6:3 B5:2 G5:3 B5:3 D6:2',
+      'C#6:3 A5:3 E5:2 A5:3 C#6:3 E6:2',
+      'D6:3 A5:3 F#5:2 D5:3 F#5:3 A5:2',
+      'E5:2 A5:2 G5:2 E5:2 C#5:4 r:4',
+    ],
+    bass: 'r--r--o-r--f--o-',
+    bassVel: 0.85,
+    comp: '..x...x...x...x.',
+    drums: {
+      kick: 'x.......x.......',
+      snare: '...x..x....x..x.',
+      hat: 'x.o.x.o.x.o.x.o.',
+      fill: '...x..x.x.xxx.xx',
+      dum: 'x.....x.........',
+      tek: '..o.x...o.x...oo',
+    },
+    arp: false,
+    leadOctave: 5,
+    leadDensity: 0,
   }),
   // A walk through the gallery, at a run: the theme of the Promenade from Mussorgsky's "Pictures at
   // an Exhibition" (1874), whose eleven beats get a twelfth here to go round in fours; the

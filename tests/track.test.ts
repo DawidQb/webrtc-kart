@@ -16,6 +16,7 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
         baltic: [1550, 1700],
         malta: [4200, 4500],
         paintings: [1850, 2050],
+        reef: [1800, 1920],
         'zywiec-real': [5000, 5600],
         'kielce-real': [7800, 8200],
         'neukoelln-real': [8800, 9300],

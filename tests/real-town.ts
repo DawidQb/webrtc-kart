@@ -9,6 +9,7 @@ import type { MessageKey } from '../src/i18n';
 import { decodeEvent, encodeEvent } from '../src/net/protocol';
 import { sanitize } from '../src/settings';
 import type { Track } from '../src/tracks';
+import { freeGround } from '../src/tracks/real-town/place';
 import { buildTerrain, onBridge } from '../src/tracks/real-town/terrain';
 import type { Town } from '../src/tracks/real-town/spec';
 import { buildTrackView } from '../src/tracks/track-mesh';
@@ -114,6 +115,7 @@ export function checkTown(
         for (let x = -8; x <= 8; x += 4)
           for (let z = -8; z <= 8; z += 4) road.set(square(t.px[i] + x, t.pz[i] + z), i);
       const tree = new THREE.Matrix4();
+      const free = freeGround(MAP);
       view.group.traverse((o) => {
         if (!o.name.startsWith('trees ')) return;
         const im = o as THREE.InstancedMesh;
@@ -123,6 +125,8 @@ export function checkTown(
           const near = road.get(square(x, z));
           if (near !== undefined && Math.abs(t.project(x, v.y, z, near).d) < t.wallOffset + 1)
             expect.fail(`a tree on the road at (${x}, ${z})`);
+          if (near !== undefined && !free(x, z, 0))
+            expect.fail(`a tree in a house at (${x}, ${z})`);
         }
       });
       view.group.traverse((o) => {

@@ -2,6 +2,18 @@ import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
 import type { Building } from './map';
 import type { LayerName, Masonry } from './masonry';
+import { bounds, squares } from './place';
+import {
+  clipHalf,
+  contains,
+  grow,
+  inward,
+  joinRow,
+  planRoof,
+  type P2,
+  type RoofPlan,
+  type Wing,
+} from './roof';
 import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 
@@ -9,8 +21,6 @@ import type { RealTerrain } from './terrain';
  * Every building of the town on its real footprint: walls with windows, gable, hip and flat
  * roofs, chimneys, balconies. Shapes and types come from the map; colours are typical ones.
  */
-type P2 = [number, number];
-
 const WALLS: Record<Building['type'], number[]> = {
   house: [
     0xf0e6cf, 0xf3efe4, 0xe9d3a2, 0xe6c39a, 0xd9dcd2, 0xf4e8b9, 0xdfc9b0, 0xeeeae0, 0xc9d3b8,
@@ -55,49 +65,6 @@ const SHAPES: Record<Building['type'], Shape> = {
   public: { floor: 3.5, bay: 3.6, layer: 'public', tile: [3, 2], pitch: 0.55, eaves: 0.5 },
 };
 
-/** Keep the part of a polygon where a·x + b·z + c ≥ 0. */
-function clipHalf(ring: P2[], a: number, b: number, c: number): P2[] {
-  const out: P2[] = [];
-  for (let i = 0; i < ring.length; i++) {
-    const p = ring[i];
-    const q = ring[(i + 1) % ring.length];
-    const dp = a * p[0] + b * p[1] + c;
-    const dq = a * q[0] + b * q[1] + c;
-    if (dp >= 0) out.push(p);
-    if (dp >= 0 !== dq >= 0) {
-      const t = dp / (dp - dq);
-      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-    }
-  }
-  return out;
-}
-
-/** Is the point inside the ring? */
-function contains(ring: P2[], [x, z]: P2): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [p, q] = [ring[i], ring[j]];
-    if (p[1] > z !== q[1] > z && x < ((q[0] - p[0]) * (z - p[1])) / (q[1] - p[1]) + p[0])
-      inside = !inside;
-  }
-  return inside;
-}
-
-/** Push every edge of a counter-clockwise ring outwards by d. */
-function grow(ring: P2[], d: number): P2[] {
-  const n = ring.length;
-  return ring.map((p, i) => {
-    const a = ring[(i + n - 1) % n];
-    const b = ring[(i + 1) % n];
-    const l1 = Math.hypot(p[0] - a[0], p[1] - a[1]) || 1;
-    const l2 = Math.hypot(b[0] - p[0], b[1] - p[1]) || 1;
-    const n1 = [(p[1] - a[1]) / l1, -(p[0] - a[0]) / l1];
-    const n2 = [(b[1] - p[1]) / l2, -(b[0] - p[0]) / l2];
-    const k = d / Math.max(0.45, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
-    return [p[0] + (n1[0] + n2[0]) * k, p[1] + (n1[1] + n2[1]) * k];
-  });
-}
-
 /** A shop's wall facing the race: from a to b (its outside on the left), and its foot. */
 export interface ShopFront {
   a: P2;
@@ -110,8 +77,27 @@ export interface ShopFront {
 export function buildTown(m: Masonry, t: Track, town: Town, terrain: RealTerrain): ShopFront[] {
   const rnd = mulberry32(4711);
   const fronts: ShopFront[] = [];
-  for (const b of town.map.buildings()) building(m, t, town, terrain, b, rnd, fronts);
+  const buildings = town.map.buildings();
+  const taken = neighbours(buildings);
+  for (const b of buildings) building(m, t, town, terrain, b, rnd, fronts, taken);
   return fronts;
+}
+
+const outline = (b: Building) =>
+  Array.from({ length: b.ring.length / 2 }, (_, i): P2 => [b.ring[i * 2], b.ring[i * 2 + 1]]);
+
+/** Does another building by the road stand at the point? */
+type Taken = (p: P2, own: Building) => boolean;
+function neighbours(buildings: Building[]): Taken {
+  const near = squares(
+    buildings
+      .filter((b) => b.dist < 60)
+      .map((b) => {
+        const ring = outline(b);
+        return { b, ring, box: bounds(ring) };
+      }),
+  );
+  return (p, own) => near(p[0], p[1], 0, ({ b, ring }) => b !== own && contains(ring, p));
 }
 
 /** An iron balcony on the wall a → b, `d` along it (the wall's outside is on its left). */
@@ -145,9 +131,9 @@ function building(
   b: Building,
   rnd: () => number,
   fronts: ShopFront[],
+  taken: Taken,
 ): void {
-  const ring: P2[] = [];
-  for (let i = 0; i < b.ring.length; i += 2) ring.push([b.ring[i], b.ring[i + 1]]);
+  const ring = outline(b);
   const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
   const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
   m.goto(cx, cz);
@@ -182,34 +168,10 @@ function building(
   const base = y0 + raised;
   const top = base + b.floors * s.floor + (b.type === 'house' ? 0.5 : b.type === 'block' ? 0.7 : 0);
 
-  // The roof's frame: u along the ridge, v across it.
-  const ux = Math.cos(b.angle);
-  const uz = Math.sin(b.angle);
-  let u0 = Infinity;
-  let u1 = -Infinity;
-  let v0 = Infinity;
-  let v1 = -Infinity;
-  for (const [x, z] of ring) {
-    const u = (x - cx) * ux + (z - cz) * uz;
-    const v = -(x - cx) * uz + (z - cz) * ux;
-    u0 = Math.min(u0, u);
-    u1 = Math.max(u1, u);
-    v0 = Math.min(v0, v);
-    v1 = Math.max(v1, v);
-  }
-  const mx = cx + ((u0 + u1) / 2) * ux - ((v0 + v1) / 2) * uz;
-  const mz = cz + ((u0 + u1) / 2) * uz + ((v0 + v1) / 2) * ux;
-  const hu = (u1 - u0) / 2;
-  const hv = (v1 - v0) / 2;
-  const pitch = Math.min(s.pitch, 7.5 / Math.max(1, hv));
-  const U = (x: number, z: number) => (x - mx) * ux + (z - mz) * uz;
-  const V = (x: number, z: number) => -(x - mx) * uz + (z - mz) * ux;
-  /** Height of the roof above the eaves (below them outside the walls). */
-  const rise = (x: number, z: number): number => {
-    if (b.roof === 'flat') return 0;
-    const side = hv - Math.abs(V(x, z));
-    return pitch * (b.roof === 'hip' ? Math.min(side, hu - Math.abs(U(x, z))) : side);
-  };
+  const plan: RoofPlan =
+    b.roof === 'flat'
+      ? { kind: 'flat' }
+      : joinRow(planRoof(ring, b.angle, b.roof === 'hip'), (p) => taken(p, b));
 
   // Walls.
   const n = ring.length;
@@ -296,6 +258,7 @@ function building(
             const x = q[0] + (p[0] - q[0]) * e + ox;
             const z = q[1] + (p[1] - q[1]) * e + oz;
             const pr = t.project(x, y0, z);
+            if (taken([x, z], b)) return false;
             return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
           });
           if (free)
@@ -303,57 +266,6 @@ function building(
         }
       if (top > base + b.floors * s.floor + 0.05)
         quad(base + b.floors * s.floor, top, 'plaster', [0, len / 6, 0, 0.1]);
-    }
-    // Gables: up to the roof, with its ridge where the wall crosses it.
-    if (b.roof !== 'flat') {
-      const pts: P2[] = [p];
-      const vp = V(...p);
-      const vq = V(...q);
-      if (vp * vq < 0) {
-        const k = vp / (vp - vq);
-        pts.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]);
-      }
-      pts.push(q);
-      const up = pts.map(([x, z]) => Math.max(0, rise(x, z)));
-      if (Math.max(...up) > 0.15) {
-        const poly = [
-          [q[0], top, q[1]],
-          [p[0], top, p[1]],
-          ...pts.map(([x, z], k) => [x, top + up[k], z]),
-        ];
-        m.face(
-          poly,
-          poly.map((a) => [Math.hypot(a[0] - q[0], a[2] - q[1]) / 6, (a[1] - top) / 6]),
-          log ? 'wood' : 'plaster',
-          b.type === 'house' && b.look % 5 === 0 ? 0x8a6a4a : wall,
-        );
-        // An attic window in the gable.
-        const peak = Math.max(...up);
-        if (near && peak > 2.2 && pts.length === 3 && b.type !== 'church') {
-          const [gx, gz] = pts[1];
-          const dx = (q[0] - p[0]) / len;
-          const dz = (q[1] - p[1]) / len;
-          m.goto(cx, cz, true);
-          m.box(gx, top + 0.35, gz, [1.15, 1.3, 0.12], Math.atan2(dz, dx), 'plaster', 0xf0efe9);
-          m.face(
-            [
-              [gx + dx * 0.45 + dz * 0.075, top + 0.47, gz + dz * 0.45 - dx * 0.075],
-              [gx - dx * 0.45 + dz * 0.075, top + 0.47, gz - dz * 0.45 - dx * 0.075],
-              [gx - dx * 0.45 + dz * 0.075, top + 1.53, gz - dz * 0.45 - dx * 0.075],
-              [gx + dx * 0.45 + dz * 0.075, top + 1.53, gz + dz * 0.45 - dx * 0.075],
-            ],
-            [
-              [0.31, 0.85],
-              [0.33, 0.85],
-              [0.33, 0.87],
-              [0.31, 0.87],
-            ],
-            'industrial',
-            0xffffff,
-          );
-          m.goto(cx, cz);
-        }
-      }
     }
     // Balconies in rows on the blocks nearest to the road.
     if (b.type === 'block' && near && layer === 'block') {
@@ -383,10 +295,11 @@ function building(
     }
   }
 
-  if (b.gate) archway(m, { mx, mz, ux, uz, hu, hv }, y0, wall);
+  if (b.type === 'shed' && near) garage(m, t, ring, base, Math.min(top - base, 2.6), b.look);
+  if (b.gate && plan.kind === 'wings') archway(m, frame(plan.wings[0]), y0, wall);
 
   // Roof.
-  if (b.roof === 'flat') {
+  if (plan.kind === 'flat') {
     const parapet = b.type === 'shed' ? 0.15 : 0.45;
     m.cap(
       ring,
@@ -417,111 +330,67 @@ function building(
       );
     }
     if (near && (b.type === 'block' || b.type === 'public')) {
+      // Lift housings and vents, on the roof even if it is not a plain rectangle.
+      const [ux, uz] = [Math.cos(b.angle), Math.sin(b.angle)];
+      const along = ring.map(([x, z]) => Math.abs((x - cx) * ux + (z - cz) * uz));
+      const hu = Math.max(...along);
       m.goto(cx, cz, true);
       for (let k = -1; k <= 1; k++)
-        m.box(
-          mx + ux * hu * 0.55 * k,
-          top,
-          mz + uz * hu * 0.55 * k,
-          [2.2, 1.7, 1.4],
-          b.angle,
-          'plaster',
-          0xd8d2c6,
-        );
+        if (contains(ring, [cx + ux * hu * 0.55 * k, cz + uz * hu * 0.55 * k]))
+          m.box(
+            cx + ux * hu * 0.55 * k,
+            top,
+            cz + uz * hu * 0.55 * k,
+            [2.2, 1.7, 1.4],
+            b.angle,
+            'plaster',
+            0xd8d2c6,
+          );
       m.goto(cx, cz);
     }
     return;
   }
-  const over = b.part ? Math.min(0.35, s.eaves) : s.eaves;
-  const outer = grow(ring, over);
-  const layer: LayerName = !palace && (red || b.look % 3) && b.type !== 'shed' ? 'tiles' : 'sheet';
-  const slope = Math.hypot(1, pitch);
-  const surface = (
-    piece: P2[],
-    along: (x: number, z: number) => number,
-    down: (x: number, z: number) => number,
-  ) => {
-    if (piece.length < 3) return;
-    m.cap(
-      piece,
-      (x, z) => top + 0.12 + rise(x, z),
-      (x, z) => [along(x, z) / 3.4, (-down(x, z) * slope) / 3.4],
-      layer,
-      roof,
-    );
+  const half = plan.kind === 'wings' ? Math.max(...plan.wings.map((w) => w.half)) : plan.half;
+  const pitch = Math.min(s.pitch, (b.type === 'church' ? 9 : 6) / Math.max(1, half));
+  const look: RoofLook = {
+    top,
+    pitch,
+    over: b.part ? Math.min(0.35, s.eaves) : s.eaves,
+    layer: !palace && (red || b.look % 3) && b.type !== 'shed' ? 'tiles' : 'sheet',
+    hex: roof,
+    board: b.dist > 260 ? null : [0xe9e6de, 0x5a4030, 0x6d6e70, 0xefece4][b.look % 4],
   };
-  // (a·x + b·z + c for V ≥ 0 and U ≥ 0.)
-  const vA = [-uz, ux, mx * uz - mz * ux];
-  const uA = [ux, uz, -mx * ux - mz * uz];
-  for (const sv of [1, -1]) {
-    let half = clipHalf(outer, vA[0] * sv, vA[1] * sv, vA[2] * sv);
-    if (b.roof === 'hip')
-      for (const su of [1, -1])
-        // hv - |v| ≤ hu - |u|
-        half = clipHalf(
-          half,
-          vA[0] * sv - uA[0] * su,
-          vA[1] * sv - uA[1] * su,
-          vA[2] * sv - uA[2] * su + hu - hv,
-        );
-    surface(half, U, (x, z) => Math.abs(V(x, z)));
-  }
-  if (b.roof === 'hip')
-    for (const su of [1, -1]) {
-      let end = clipHalf(outer, uA[0] * su, uA[1] * su, uA[2] * su);
-      for (const sv of [1, -1])
-        end = clipHalf(
-          end,
-          uA[0] * su - vA[0] * sv,
-          uA[1] * su - vA[1] * sv,
-          uA[2] * su - vA[2] * sv - hu + hv,
-        );
-      surface(end, V, (x, z) => Math.abs(U(x, z)));
+  if (plan.kind === 'tent') tentRoof(m, plan.ring, look, plan.party);
+  else if (plan.kind === 'skirt') skirtRoof(m, plan, look);
+  else
+    for (const w of plan.wings) {
+      wingRoof(m, w, look, [
+        log ? 'wood' : 'plaster',
+        b.type === 'house' && b.look % 5 === 0 ? 0x8a6a4a : wall,
+      ]);
+      // An attic window in the gable.
+      const rise = pitch * w.half;
+      if (near && rise > 2.2 && b.type !== 'church')
+        w.ends.forEach((end, k) => {
+          if (end !== 'gable') return;
+          const [p, q] = k ? [w.corners[1], w.corners[2]] : [w.corners[3], w.corners[0]];
+          if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 2.5) return;
+          m.goto(cx, cz, true);
+          pane(m, p, q, 0.5, top + 0.35, [0.9, 1.06]);
+          m.goto(cx, cz);
+        });
     }
   if (b.dist > 260) return;
-  // Eaves boards round the roof's edge, and the soffit's shade behind them.
   m.goto(cx, cz, true);
-  const board = [0xe9e6de, 0x5a4030, 0x6d6e70, 0xefece4][b.look % 4];
-  for (let i = 0; i < n; i++) {
-    const p = outer[i];
-    const q = outer[(i + 1) % n];
-    const ridge: P2[] = [p];
-    const vp = V(...p);
-    const vq = V(...q);
-    if (vp * vq < 0) {
-      const k = vp / (vp - vq);
-      ridge.push([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]);
-    }
-    ridge.push(q);
-    for (let k = 0; k < ridge.length - 1; k++) {
-      const [a, c] = [ridge[k], ridge[k + 1]];
-      const ya = top + 0.14 + rise(...a);
-      const yc = top + 0.14 + rise(...c);
-      m.face(
-        [
-          [c[0], yc - 0.26, c[1]],
-          [a[0], ya - 0.26, a[1]],
-          [a[0], ya, a[1]],
-          [c[0], yc, c[1]],
-        ],
-        [
-          [0, 0],
-          [0.3, 0],
-          [0.3, 0.03],
-          [0, 0.03],
-        ],
-        'plaster',
-        board,
-      );
-    }
-  }
+  if (plan.kind !== 'wings') return;
+  const { mx, mz, ux, uz, hu, hv } = frame(plan.wings[0]);
   // Dormers along the roof of the gate wing.
   if (b.castle && !palace)
     for (let u = -hu + 3; u < hu - 2; u += 5.5)
       for (const sv of [1, -1]) {
         const v = sv * hv * 0.55;
         const [x, z] = [mx + u * ux - v * uz, mz + u * uz + v * ux];
-        const y = top + rise(x, z);
+        const y = top + pitch * hv * 0.45;
         m.box(x, y - 0.5, z, [1.5, 1.35, 1.6], b.angle, 'plaster', 0x4a3a30);
         m.box(x, y + 0.85, z, [1.9, 0.12, 2], b.angle, 'tiles', roof);
       }
@@ -531,14 +400,272 @@ function building(
     for (let k = 0; k < count; k++) {
       const u = palace
         ? ((k + 0.5) / count - 0.5) * 2 * hu
-        : (rnd() * 0.5 + (k ? 0.15 : -0.65)) * Math.max(0, hu - 1);
+        : (rnd() * 0.5 + (k ? 0.15 : -0.65)) * Math.max(0, hu - (b.roof === 'hip' ? hv : 1));
       const v = (rnd() - 0.5) * 1.4;
       const x = mx + u * ux - v * uz;
       const z = mz + u * uz + v * ux;
-      const y = top + rise(x, z);
+      const y = top + pitch * (hv - Math.abs(v));
+      const a = Math.atan2(uz, ux);
       const brick = palace || b.look % 2 ? 0x9a5a44 : 0xd2cabb;
-      m.box(x, y - 0.6, z, [0.75, 1.9, 0.55], b.angle, 'stone', brick, 1.6);
-      m.box(x, y + 1.3, z, [0.95, 0.12, 0.75], b.angle, 'concrete', 0x8c8880);
+      m.box(x, y - 0.6, z, [0.75, 1.9, 0.55], a, 'stone', brick, 1.6);
+      m.box(x, y + 1.3, z, [0.95, 0.12, 0.75], a, 'concrete', 0x8c8880);
+    }
+  }
+}
+
+/** A wing's own frame: its middle, the direction of its ridge, half its length and width. */
+function frame({ corners: [a, b, c, d], half }: Wing) {
+  const [e0, e1] = [
+    [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2],
+    [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2],
+  ];
+  const l = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) || 1;
+  return {
+    mx: (e0[0] + e1[0]) / 2,
+    mz: (e0[1] + e1[1]) / 2,
+    ux: (e1[0] - e0[0]) / l,
+    uz: (e1[1] - e0[1]) / l,
+    hu: l / 2,
+    hv: half,
+  };
+}
+
+interface RoofLook {
+  /** The top of the walls. */
+  top: number;
+  pitch: number;
+  /** How far the eaves stand out. */
+  over: number;
+  layer: LayerName;
+  hex: number;
+  /** The colour of the boards along the edges. */
+  board: number | null;
+}
+
+/** One repeat of the roof tiles (m). */
+const TILES = 3.4;
+
+/** A board under a roof's edge, from a to b. */
+function edgeBoard(m: Masonry, a: number[], b: number[], hex: number | null): void {
+  if (hex === null) return;
+  m.face(
+    [
+      [b[0], b[1] - 0.24, b[2]],
+      [a[0], a[1] - 0.24, a[2]],
+      // (Right up to the tiles: the sun would shine through the narrowest gap.)
+      a,
+      b,
+    ],
+    [
+      [0, 0],
+      [0.3, 0],
+      [0.3, 0.03],
+      [0, 0.03],
+    ],
+    'plaster',
+    hex,
+  );
+}
+
+/** Two slopes on level eaves, with gable walls or hips at the ends. */
+function wingRoof(m: Masonry, w: Wing, o: RoofLook, [walls, tone]: [LayerName, number]): void {
+  const { mx, mz, ux, uz, hu, hv } = frame(w);
+  const c = w.corners;
+  const eaves = o.top - o.over * o.pitch + 0.03;
+  const ridge = o.top + hv * o.pitch + 0.03;
+  const tight = (k: 0 | 1) => w.ends[k] === 'open' || w.ends[k] === 'party';
+  // Outwards from an eaves wall, and along the ridge past the gable.
+  const corner = (i: number): number[] => {
+    const [p, q] = i < 2 ? [c[0], c[1]] : [c[2], c[3]];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const far = i === 1 || i === 2;
+    const past = tight(far ? 1 : 0) ? 0 : far ? o.over : -o.over;
+    return [
+      c[i][0] + ((q[1] - p[1]) / l) * o.over + ux * past,
+      eaves,
+      c[i][1] - ((q[0] - p[0]) / l) * o.over + uz * past,
+    ];
+  };
+  const [a0, a1, b1, b0] = [0, 1, 2, 3].map(corner);
+  const peak = (k: 0 | 1): number[] => {
+    const u = hu + { gable: o.over, party: 0, open: 0, hip: -Math.min(hv, hu - 0.02) }[w.ends[k]];
+    return [mx + (k ? u : -u) * ux, ridge, mz + (k ? u : -u) * uz];
+  };
+  const [r0, r1] = [peak(0), peak(1)];
+  const slope = (o.over + hv) * Math.hypot(1, o.pitch);
+  // Measured from the eaves, so that wings in one plane share their rows of tiles.
+  const along = (p: number[], up: number) => [(p[0] * ux + p[2] * uz) / TILES, up / TILES];
+  m.face(
+    [a1, a0, r0, r1],
+    [along(a1, 0), along(a0, 0), along(r0, slope), along(r1, slope)],
+    o.layer,
+    o.hex,
+  );
+  m.face(
+    [b0, b1, r1, r0],
+    [along(b0, 0), along(b1, 0), along(r1, slope), along(r0, slope)],
+    o.layer,
+    o.hex,
+  );
+  edgeBoard(m, a0, a1, o.board);
+  edgeBoard(m, b1, b0, o.board);
+  for (const k of [0, 1] as const) {
+    const end = w.ends[k];
+    if (end === 'open') continue;
+    const [p, q, r] = k ? [b1, a1, r1] : [a0, b0, r0];
+    if (end === 'hip') {
+      const l = Math.hypot(p[0] - q[0], p[2] - q[2]) / TILES;
+      m.face(
+        [p, q, r],
+        [
+          [0, 0],
+          [l, 0],
+          [l / 2, slope / TILES],
+        ],
+        o.layer,
+        o.hex,
+      );
+      edgeBoard(m, q, p, o.board);
+      continue;
+    }
+    if (end === 'gable') {
+      edgeBoard(m, q, r, o.board);
+      edgeBoard(m, r, p, o.board);
+    }
+    const [e, f] = k ? [c[2], c[1]] : [c[0], c[3]];
+    const l = Math.hypot(e[0] - f[0], e[1] - f[1]);
+    m.face(
+      [
+        [e[0], o.top, e[1]],
+        [f[0], o.top, f[1]],
+        [(e[0] + f[0]) / 2, ridge - 0.03, (e[1] + f[1]) / 2],
+      ],
+      [
+        [0, 0],
+        [l / 6, 0],
+        [l / 12, (hv * o.pitch) / 6],
+      ],
+      walls,
+      tone,
+    );
+  }
+}
+
+/** A convex outline with a slope up from every wall. */
+function tentRoof(m: Masonry, ring: P2[], o: RoofLook, party?: boolean[]): void {
+  const outer = grow(ring, o.over, party);
+  const sides = ring.map((_, i) => inward(ring, i));
+  const run = Math.hypot(1, o.pitch) / TILES;
+  sides.forEach(([a, b, c], i) => {
+    let piece = outer;
+    sides.forEach(([e, f, g], k) => {
+      if (k !== i && piece.length) piece = clipHalf(piece, e - a, f - b, g - c);
+    });
+    const deep = (x: number, z: number) => a * x + b * z + c;
+    if (piece.length > 2)
+      m.cap(
+        piece,
+        (x, z) => o.top + 0.03 + o.pitch * deep(x, z),
+        (x, z) => [(b * x - a * z) / TILES, (deep(x, z) + o.over) * run],
+        o.layer,
+        o.hex,
+      );
+    const [p, q] = [outer[i], outer[(i + 1) % outer.length]];
+    const y = o.top - o.over * o.pitch + 0.03;
+    if (!party?.[i]) edgeBoard(m, [p[0], y, p[1]], [q[0], y, q[1]], o.board);
+  });
+}
+
+/** A steep edge all round and a flat middle, for outlines that no ridge would fit. */
+function skirtRoof(m: Masonry, plan: RoofPlan & { kind: 'skirt' }, o: RoofLook): void {
+  const { ring, top: inner, half: deep, party } = plan;
+  const outer = grow(ring, o.over, party);
+  const low = o.top - o.over * o.pitch + 0.03;
+  const high = o.top + deep * o.pitch + 0.03;
+  const run = ((deep + o.over) * Math.hypot(1, o.pitch)) / TILES;
+  outer.forEach((p, i) => {
+    const j = (i + 1) % outer.length;
+    const q = outer[j];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    const along = (r: P2) => ((r[0] - p[0]) * (q[0] - p[0]) + (r[1] - p[1]) * (q[1] - p[1])) / l;
+    m.face(
+      [
+        [q[0], low, q[1]],
+        [p[0], low, p[1]],
+        [inner[i][0], high, inner[i][1]],
+        [inner[j][0], high, inner[j][1]],
+      ],
+      [
+        [l / TILES, 0],
+        [0, 0],
+        [along(inner[i]) / TILES, run],
+        [along(inner[j]) / TILES, run],
+      ],
+      o.layer,
+      o.hex,
+    );
+    if (!party?.[i]) edgeBoard(m, [p[0], low, p[1]], [q[0], low, q[1]], o.board);
+  });
+  m.cap(
+    inner,
+    () => high,
+    (x, z) => [x / 8, z / 8],
+    'bitumen',
+    0x77766f,
+  );
+}
+
+/** A window in a white frame on the wall p → q of a footprint, `at` (0..1) along it. */
+function pane(m: Masonry, p: P2, q: P2, at: number, y: number, [w, h]: [number, number]): void {
+  const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const [dx, dz] = [(q[0] - p[0]) / len, (q[1] - p[1]) / len];
+  const [x, z] = [p[0] + (q[0] - p[0]) * at, p[1] + (q[1] - p[1]) * at];
+  m.box(x, y, z, [w + 0.25, h + 0.24, 0.12], Math.atan2(dz, dx), 'plaster', 0xf0efe9);
+  const on = (u: number, up: number) => [x + dx * u + dz * 0.075, y + up, z + dz * u - dx * 0.075];
+  m.face(
+    [on(w / 2, 0.12), on(-w / 2, 0.12), on(-w / 2, 0.12 + h), on(w / 2, 0.12 + h)],
+    [
+      [0.31, 0.85],
+      [0.33, 0.85],
+      [0.33, 0.87],
+      [0.31, 0.87],
+    ],
+    'industrial',
+    0xffffff,
+  );
+}
+
+/** Garage doors along the longest wall by the road, small windows in the others. */
+function garage(m: Masonry, t: Track, ring: P2[], y: number, high: number, look: number): void {
+  const walls = ring.map((p, i) => {
+    const q = ring[(i + 1) % ring.length];
+    const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const [x, z] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const c = t.pointAt(t.project(x, y, z).s, 0);
+    const faces = (c.x - x) * (q[1] - p[1]) - (c.z - z) * (q[0] - p[0]) > 0;
+    return { p, q, len, score: len * (faces ? 1.6 : 1) };
+  });
+  const front = walls.reduce((a, b) => (b.score > a.score ? b : a));
+  m.goto(ring[0][0], ring[0][1], true);
+  const paint = [0x6f7d6a, 0x7a5a44, 0x8b8f92, 0x4f6272, 0x9a8f78][look % 5];
+  for (const w of walls) {
+    const [dx, dz] = [(w.q[0] - w.p[0]) / w.len, (w.q[1] - w.p[1]) / w.len];
+    if (w !== front) {
+      if (w.len > 2.4) pane(m, w.p, w.q, 0.5, y + high * 0.5, [0.7, 0.5]);
+      continue;
+    }
+    if (w.len < 1.6) continue;
+    const n = Math.max(1, Math.floor(w.len / 3.3));
+    const wide = Math.min(2.5, w.len - 0.5);
+    const h = Math.min(2.1, high - 0.3);
+    for (let k = 0; k < n; k++) {
+      const u = ((k + 0.5) / n) * w.len;
+      const at = (out: number) => [w.p[0] + dx * u + dz * out, w.p[1] + dz * u - dx * out];
+      const [fx, fz] = at(0.02);
+      const [x, z] = at(0.05);
+      const a = Math.atan2(dz, dx);
+      m.box(fx, y - 0.3, fz, [wide + 0.24, h + 0.42, 0.1], a, 'concrete', 0xcfcbc0);
+      m.box(x, y - 0.3, z, [wide, h + 0.3, 0.1], a, 'sheet', paint);
     }
   }
 }

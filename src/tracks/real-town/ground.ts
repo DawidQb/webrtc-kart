@@ -4,6 +4,7 @@ import type { Track } from '../track';
 import { mulberry32 } from '../../util/rng';
 import type { Water } from './map';
 import { SKY_GLSL } from './masonry';
+import { clipHalf, type P2 } from './roof';
 import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 import { blotches, canvas, grain, grey, paint } from './textures';
@@ -101,6 +102,18 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
   for (const b of map.buildings()) {
     trace(c, MAP, b.ring, k, true);
     c.stroke();
+  }
+  // Muddy, reedy banks.
+  for (const { kind, outline } of map.water()) {
+    trace(c, MAP, kind === 'pond' ? smooth(outline) : outline, k, true);
+    for (const [w, style] of [
+      [3.6, 'rgba(96,104,58,0.5)'],
+      [1.8, 'rgba(84,78,56,0.8)'],
+    ] as const) {
+      c.strokeStyle = style;
+      c.lineWidth = w * k;
+      c.stroke();
+    }
   }
   const roads = map.roads();
   const stroke = (p: Float32Array, w: number, style: string, dash: number[] = []) => {
@@ -225,12 +238,101 @@ export function groundMesh(terrain: RealTerrain, material: THREE.Material): THRE
   return mesh;
 }
 
+/** Round off the corners of a closed outline (x and z alternating). */
+export function smooth(ring: Float32Array): Float32Array {
+  let r = [...ring];
+  for (let k = 0; k < 2; k++) {
+    const out: number[] = [];
+    for (let i = 0; i < r.length; i += 2) {
+      const [x, z, u, w] = [r[i], r[i + 1], r[(i + 2) % r.length], r[(i + 3) % r.length]];
+      out.push(x + (u - x) / 4, z + (w - z) / 4, x + ((u - x) * 3) / 4, z + ((w - z) * 3) / 4);
+    }
+    r = out;
+  }
+  return Float32Array.from(r);
+}
+
+function areaOf(ring: Float32Array): number {
+  let a = 0;
+  for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2)
+    a += ring[j] * ring[i + 1] - ring[i] * ring[j + 1];
+  return Math.abs(a / 2);
+}
+
 /** Rivers, ponds and lakes: rippling, reflecting the sky. */
-export function buildWater(town: Town): { mesh: THREE.Mesh; update(time: number): void } {
+export function buildWater(
+  t: Track,
+  town: Town,
+  terrain: RealTerrain,
+): { mesh: THREE.Mesh; update(time: number): void } {
   const pos: number[] = [];
   const kind: number[] = [];
   const idx: number[] = [];
-  const add = (w: Water) => {
+  const off = (x: number, y: number, z: number) => {
+    const c = t.pointAt(t.project(x, y, z).s, 0);
+    return Math.hypot(x - c.x, z - c.z);
+  };
+  const underRoad = (x: number, z: number) => {
+    const { s } = t.project(x, 0, z);
+    if (Object.values(town.bridges).some((b) => s > b.from * t.length && s < b.to * t.length))
+      return false;
+    return off(x, 0, z) < t.wallOffset + 2.5;
+  };
+  const nearRace = (ring: Float32Array) => {
+    for (let i = 0; i < ring.length; i += 8) if (off(ring[i], 0, ring[i + 1]) < 260) return true;
+    return false;
+  };
+  /**
+   * A pond or a stream is smaller than the cells of the ground, which would cut straight
+   * through it: lay it over them in little squares, but not over the road.
+   */
+  const drape = (w: Water, o: Float32Array) => {
+    /** The surface at the nearest point of the bank. */
+    const surface = (x: number, z: number) => {
+      let [best, y] = [Infinity, 0];
+      w.y.forEach((v, i) => {
+        const d = Math.hypot(w.outline[i * 2] - x, w.outline[i * 2 + 1] - z);
+        if (d < best) [best, y] = [d, v];
+      });
+      return y;
+    };
+    const ring = Array.from({ length: o.length / 2 }, (_, i): P2 => [o[i * 2], o[i * 2 + 1]]);
+    const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
+    const [x1, z1] = [Math.max(...xs), Math.max(...zs)];
+    const S = 3;
+    for (let x = Math.min(...xs); x < x1; x += S) {
+      const strip = clipHalf(clipHalf(ring, 1, 0, -x), -1, 0, x + S);
+      if (strip.length < 3) continue;
+      for (let z = Math.min(...zs); z < z1; z += S) {
+        const bit = clipHalf(clipHalf(strip, 0, 1, -z), 0, -1, z + S);
+        if (bit.length < 3 || underRoad(x + S / 2, z + S / 2)) continue;
+        const v = bit.map(([a, b]) => new THREE.Vector2(a, b));
+        const base = pos.length / 3;
+        for (const p of v) {
+          pos.push(p.x, Math.max(surface(p.x, p.y), terrain.heightAt(p.x, p.y) + 0.05), p.y);
+          kind.push(w.kind === 'river' ? 1 : 0);
+        }
+        triangles(v, base);
+      }
+    }
+  };
+  const triangles = (ring: THREE.Vector2[], base: number) => {
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(ring, [])) {
+      const area =
+        (ring[b].x - ring[a].x) * (ring[c].y - ring[a].y) -
+        (ring[c].x - ring[a].x) * (ring[b].y - ring[a].y);
+      if (area > 0) idx.push(base + a, base + c, base + b);
+      else idx.push(base + a, base + b, base + c);
+    }
+  };
+  const add = (water: Water) => {
+    let w = water;
+    if (w.kind === 'pond' || areaOf(w.outline) < 20_000) {
+      const outline = smooth(w.outline);
+      if (nearRace(outline)) return drape(w, outline);
+      if (w.kind === 'pond')
+        w = { ...w, outline, y: new Float32Array(outline.length / 2).fill(w.y[0]) };
+    }
     const n = w.outline.length / 2;
     const ring = Array.from(
       { length: n },
@@ -241,13 +343,7 @@ export function buildWater(town: Town): { mesh: THREE.Mesh; update(time: number)
       pos.push(p.x, w.y[i], p.y);
       kind.push(w.kind === 'river' ? 1 : 0);
     });
-    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(ring, [])) {
-      const area =
-        (ring[b].x - ring[a].x) * (ring[c].y - ring[a].y) -
-        (ring[c].x - ring[a].x) * (ring[b].y - ring[a].y);
-      if (area > 0) idx.push(base + a, base + c, base + b);
-      else idx.push(base + a, base + b, base + c);
-    }
+    triangles(ring, base);
   };
   town.map.water().forEach(add);
   const g = new THREE.BufferGeometry();
@@ -256,7 +352,12 @@ export function buildWater(town: Town): { mesh: THREE.Mesh; update(time: number)
   g.setIndex(idx);
   g.computeVertexNormals();
   const time = { value: 0 };
-  const material = new THREE.MeshLambertMaterial({ color: 0x39504a });
+  const material = new THREE.MeshLambertMaterial({
+    color: 0x39504a,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
   material.onBeforeCompile = (s) => {
     s.uniforms.time = time;
     s.vertexShader = s.vertexShader
@@ -289,21 +390,33 @@ float noise(vec2 p) {
 // The river runs quick and shallow over its gravel.
 vec2 flow = vec2(${town.flow.map((v) => v.toFixed(2)).join(', ')}) * time * mix(0.15, 1.5, vRiver);
 float far = clamp(length(vWater - cameraPosition) / 260.0, 0.0, 1.0);
-float e = 0.12;
-float amp = mix(0.05, 0.15, vRiver) * (1.0 - far * 0.8);
-vec2 q = (p - flow) * 0.9;
-float n0 = noise(q) + 0.5 * noise(q * 2.7 + flow);
-float nx = noise(q + vec2(e, 0.0)) + 0.5 * noise((q + vec2(e, 0.0)) * 2.7 + flow);
-float nz = noise(q + vec2(0.0, e)) + 0.5 * noise((q + vec2(0.0, e)) * 2.7 + flow);
-vec3 nrm = normalize(vec3((n0 - nx) / e * amp, 1.0, (n0 - nz) / e * amp));
+// Ripples smaller than a pixel melt into a smooth sheen, or the water would look like gravel.
+float px = max(length(dFdx(p)), length(dFdy(p)));
+vec2 q = (p - flow) * 0.55;
+vec2 slope = vec2(0.0);
+float size = 1.0;
+for (int k = 0; k < 3; k++) {
+  float seen = 1.0 - smoothstep(0.12, 0.6, px * 0.55 * size);
+  if (seen > 0.0) {
+    vec2 w = q * size + flow * 0.3 * float(k);
+    float e = 0.2;
+    float n0 = noise(w);
+    slope += seen / sqrt(size) * vec2(n0 - noise(w + vec2(e, 0.0)), n0 - noise(w + vec2(0.0, e))) / e;
+  }
+  size *= 2.3;
+}
+slope *= mix(0.025, 0.055, vRiver);
+vec3 nrm = normalize(vec3(slope.x, 1.0, slope.y));
 vec3 eye = normalize(vWater - cameraPosition);
 float fres = 0.04 + 0.96 * pow(1.0 - max(0.0, dot(-eye, nrm)), 4.0);
 vec3 r = reflect(eye, nrm);
 r.y = abs(r.y);
-vec3 bed = mix(vec3(0.035, 0.06, 0.05), vec3(0.15, 0.145, 0.1), vRiver * (0.45 + 0.55 * noise(p * 0.45)));
-// White water over the stones.
-float foam = vRiver * (1.0 - far * 0.7) * smoothstep(0.86, 1.04, noise(p * vec2(0.9, 0.9) - flow * 0.7) * 0.6 + noise(p * 3.1 - flow * 2.0) * 0.5);
-outgoingLight = mix(bed, skyReflection(r), fres) + foam * 0.32;
+vec3 bed = mix(vec3(0.03, 0.065, 0.055), vec3(0.075, 0.105, 0.08), vRiver * (0.35 + 0.65 * noise(p * 0.12)));
+// A little white water, in long streaks down the stream.
+vec2 along = normalize(vec2(${town.flow.map((v) => v.toFixed(2)).join(', ')}) + 1e-4);
+vec2 st = vec2(dot(p, along) * 0.16 - time * 0.25, dot(p, vec2(-along.y, along.x)) * 0.9);
+float foam = vRiver * (1.0 - smoothstep(0.1, 0.5, px)) * smoothstep(0.8, 0.98, noise(st) * 0.7 + noise(st * 3.1) * 0.35);
+outgoingLight = mix(bed, skyReflection(r), fres) + foam * 0.16;
 #include <opaque_fragment>`,
       );
   };

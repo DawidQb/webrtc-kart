@@ -34,7 +34,7 @@ export function buildTownScenery(
 
   const ground = groundMaterial(t, town);
   add(groundMesh(terrain, ground.material));
-  const water = buildWater(town);
+  const water = buildWater(t, town, terrain);
   add(water.mesh);
 
   const { materials, textures } = roadMaterials(ground.material, town.banners);
@@ -44,14 +44,15 @@ export function buildTownScenery(
 
   const walls = masonryMaterial();
   const masonry = new Masonry();
+  const free = freeGround(town.map);
   const fronts = buildTown(masonry, t, town, terrain);
   town.landmarks(masonry, t, terrain);
-  const props = buildProps(masonry, t, town, terrain, road.extras, fronts);
-  if (town.parked) parkCars(masonry, t, town, freeGround(town.map));
+  const props = buildProps(masonry, t, town, terrain, road.extras, fronts, free);
+  if (town.parked) parkCars(masonry, t, town, free);
   add(...masonry.build(walls.material), ...props.meshes);
   disposables.push(walls.atlas, ...props.textures);
 
-  for (const v of [buildTrees(t, town, terrain), buildGrass(t, town, terrain)]) {
+  for (const v of [buildTrees(t, town, terrain, free), buildGrass(t, town, terrain)]) {
     add(...v.meshes);
     disposables.push(...v.textures);
   }

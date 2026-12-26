@@ -431,12 +431,43 @@ function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
       m.face([...hi].reverse(), [...flat, [0.4, 0.4], [0.4, 0.4]], 'plaster', 0xb8ad9a);
     }
   }
-  // Terraces towards the square: rust-coloured steel, planted strips above.
+  // Terraces towards the square: rust-coloured steel, each step planted.
   const [a0, a1] = [4, 28];
-  band([61, -2.2], [55, 1.6], 'retail', 0xa8532e, 6, a0, a1);
-  band([55, 1.6], [48.5, 3], 'bitumen', 0x6d5a36, 3, a0, a1);
-  band([48.5, 3], [48, 3.2], 'concrete', 0xd9d6cc, 3, a0, a1);
-  band([48, 3.2], [43, 0.35], 'concrete', 0xc4c0b6, 3, a0, a1);
+  const steps: P2[] = [
+    [60, -2.4],
+    [60, -0.6],
+    [57, -0.6],
+    [57, 0.8],
+    [54, 0.8],
+    [54, 2.2],
+    [50, 2.2],
+    [50, 3.1],
+    [49.4, 3.1],
+    [43, 0.35],
+  ];
+  steps.slice(1).forEach((p, i) => {
+    const riser = i % 2 === 0;
+    if (i === 8) band(steps[i], p, 'concrete', 0xc4c0b6, 3, a0, a1);
+    else if (riser) band(steps[i], p, 'sheet', 0xa8532e, 3, a0, a1);
+    else band(steps[i], p, 'bitumen', i === 7 ? 0xd9d6cc : 0x637a3c, 3, a0, a1);
+  });
+  // Both ends closed by a wall of concrete.
+  for (const k of [a0, a1]) {
+    const a = (k / N) * Math.PI * 2;
+    const at = ([r, h]: P2) => [cx + Math.cos(a) * r, y + h, cz + Math.sin(a) * r];
+    for (let i = 0; i < steps.length - 1; i++) {
+      const [p, q] = [steps[i], steps[i + 1]];
+      if (p[0] === q[0]) continue;
+      const side = [p, [p[0], -2.6], [q[0], -2.6], q] as P2[];
+      if (k === a1) side.reverse();
+      m.face(
+        side.map(at),
+        side.map(([r, h]) => [r / 4, h / 4]),
+        'concrete',
+        0xb6b2a8,
+      );
+    }
+  }
   // Flags, and the bronze coach with its passengers.
   [0xc8202f, 0xf4f4f1, 0x24489c].forEach((hex, i) => {
     const [x, z] = [-724 + i * 3.4, -404 + i * 2.6];

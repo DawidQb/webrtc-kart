@@ -164,30 +164,57 @@ export function hip(
   face([lo(p[0]), lo(p[3]), hi(e)], d);
 }
 
+/** Things sorted into squares of the map by the box around them: is any near (x, z) such? */
+export function squares<T extends { box: [x0: number, x1: number, z0: number, z1: number] }>(
+  things: T[],
+): (x: number, z: number, r: number, such: (thing: T) => boolean) => boolean {
+  const SIZE = 24;
+  const at = (v: number) => Math.floor(v / SIZE);
+  const map = new Map<number, T[]>();
+  const each = ([x0, x1, z0, z1]: T['box'], visit: (key: number) => boolean) => {
+    for (let i = at(x0); i <= at(x1); i++)
+      for (let j = at(z0); j <= at(z1); j++) if (visit(i * 100_003 + j)) return true;
+    return false;
+  };
+  for (const thing of things)
+    each(thing.box, (key) => {
+      const list = map.get(key);
+      if (list) list.push(thing);
+      else map.set(key, [thing]);
+      return false;
+    });
+  return (x, z, r, such) =>
+    each([x - r, x + r, z - r, z + r], (key) => map.get(key)?.some(such) ?? false);
+}
+
+/** The box around a ring, for `squares`. */
+export function bounds(ring: P2[]): [x0: number, x1: number, z0: number, z1: number] {
+  const [xs, zs] = [0, 1].map((k) => ring.map((p) => p[k]));
+  return [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+}
+
 /** True where no building of the map stands within r of (x, z). */
 export type FreeGround = (x: number, z: number, r: number) => boolean;
 export function freeGround(map: TownMap): FreeGround {
-  let near: { ring: P2[]; x: number; z: number; r: number }[] | null = null;
+  const collect = () =>
+    squares(
+      map
+        .buildings()
+        .filter((b) => b.dist < 60)
+        .map((b) => {
+          const ring = Array.from({ length: b.ring.length / 2 }, (_, i): P2 => [
+            b.ring[i * 2],
+            b.ring[i * 2 + 1],
+          ]);
+          return { ring, box: bounds(ring) };
+        }),
+    );
+  let near: ReturnType<typeof collect> | null = null;
   return (x, z, r) => {
-    near ??= map
-      .buildings()
-      .filter((b) => b.dist < 60)
-      .map((b) => {
-        const ring = Array.from({ length: b.ring.length / 2 }, (_, i): P2 => [
-          b.ring[i * 2],
-          b.ring[i * 2 + 1],
-        ]);
-        const cx = ring.reduce((s, p) => s + p[0], 0) / ring.length;
-        const cz = ring.reduce((s, p) => s + p[1], 0) / ring.length;
-        return {
-          ring,
-          x: cx,
-          z: cz,
-          r: Math.max(...ring.map((p) => Math.hypot(p[0] - cx, p[1] - cz))),
-        };
-      });
-    return !near.some((b) => {
-      if (Math.hypot(b.x - x, b.z - z) > b.r + r) return false;
+    near ??= collect();
+    return !near(x, z, r, (b) => {
+      const [x0, x1, z0, z1] = b.box;
+      if (x < x0 - r || x > x1 + r || z < z0 - r || z > z1 + r) return false;
       let inside = false;
       for (let i = 0, j = b.ring.length - 1; i < b.ring.length; j = i++) {
         const [p, q] = [b.ring[i], b.ring[j]];

@@ -1,5 +1,6 @@
 import { mulberry32 } from '../../util/rng';
 import { beam, type Masonry } from '../real-town/masonry';
+import { revolve } from '../real-town/place';
 import { bench, parasol } from '../real-town/street';
 import type { RealTerrain } from '../real-town/terrain';
 
@@ -78,19 +79,27 @@ export function rondo(m: Masonry, terrain: RealTerrain): void {
       0xd2cfc6,
     );
   }
-  for (let k = 0; k < 60; k++) {
-    const a = rnd() * Math.PI * 2;
-    const r = Math.sqrt(rnd()) * 6.2;
-    const tone = [0xb8323c, 0xe2b93b, 0x4e7a35, 0x3f6a2f, 0xd9d3e4][Math.floor(rnd() * 5)];
-    m.box(
-      x + Math.cos(a) * r,
-      y - 0.2,
-      z + Math.sin(a) * r,
-      [0.9, 0.7 + (6 - r) * 0.12, 0.9],
-      rnd() * 3,
-      'bitumen',
-      tone,
-      2,
-    );
-  }
+  // Cushions of flowers in rings of one colour, a green mound in the middle.
+  m.goto(x, z, true);
+  [5.9, 4.6, 3.3, 2, 0.4].forEach((r, ring) => {
+    const n = Math.max(1, Math.round((r * Math.PI * 2) / 1.25));
+    for (let k = 0; k < n; k++) {
+      const a = ((k + (ring % 2) / 2) / n) * Math.PI * 2;
+      const size = 0.72 + rnd() * 0.16;
+      revolve(
+        m,
+        [x + Math.cos(a) * r, z + Math.sin(a) * r],
+        y + 0.05 + ring * 0.14,
+        [
+          [size, -0.4],
+          [size, 0.18],
+          [size * 0.72, 0.5],
+          [0.02, 0.66],
+        ],
+        7,
+        'bitumen',
+        [0xe2b93b, 0xb8323c, 0xd9d3e4, 0xb8323c, 0x4e7a35][ring],
+      );
+    }
+  });
 }

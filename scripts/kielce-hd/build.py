@@ -402,7 +402,7 @@ def spray(leaves, seed, size, hue, twigs=26, squeeze=1.0, twig=(78, 62, 48)):
     o = Image.new("RGBA", (S, S))
     # (A few tones of each leaf, small already: there are some thousand to be placed.)
     ready = []
-    for light in (0.68, 0.88, 1.1):
+    for light in (0.4, 0.78, 1.22):
         some = [toned(leaf, rnd, light, hue) for leaf in leaves for _ in range(4)]
         k = [size * 1.3 / leaf.height for leaf in some]
         ready.append([l.resize((max(3, round(l.width * f)), max(3, round(l.height * f))), Image.LANCZOS) for l, f in zip(some, k)])

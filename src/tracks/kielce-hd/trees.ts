@@ -299,7 +299,15 @@ else {
     TILE * 2,
     (c, _w, h) => {
       if (!assets) return;
-      names.forEach((k, i) => drawWhole(c, assets.leaves, k, i * TILE, h));
+      names.forEach((k, i) => {
+        // (Nothing of it may show on the tree beside it.)
+        c.save();
+        c.beginPath();
+        c.rect(i * TILE + 2, 0, TILE - 4, h);
+        c.clip();
+        drawWhole(c, assets.leaves, k, i * TILE, h);
+        c.restore();
+      });
     },
     { repeat: false, fallback: 0x3f6230 },
   );
@@ -400,8 +408,8 @@ function drawWhole(
   const tall = high / s.height;
   if (s.conifer) {
     for (const [light, back] of [
-      [0.45, 1],
-      [0.8, 0],
+      [0.7, 1],
+      [1.12, 0],
     ]) {
       tone(light);
       for (let k = 0; k < 34; k++) {
@@ -420,10 +428,12 @@ function drawWhole(
     return;
   }
   for (const [n, light, out] of [
-    [70, 0.3, 1],
-    [110, 0.62, 0.96],
-    [90, 0.95, 0.85],
-    [40, 1.06, 0.7],
+    [70, 0.36, 1],
+    [70, 0.55, 0.97],
+    [60, 0.74, 0.93],
+    [55, 0.92, 0.87],
+    [40, 1.04, 0.8],
+    [26, 1.14, 0.68],
   ]) {
     tone(light);
     for (let k = 0; k < n; k++) {

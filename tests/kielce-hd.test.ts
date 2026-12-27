@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { KIELEK, kielek } from '../src/tracks/kielce-hd/boar';
 import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
@@ -14,6 +15,7 @@ import { isGate, politechnikaGate, SQUARE } from '../src/tracks/kielce-hd/gate';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
+import { CODE } from '../src/tracks/kielce-hd/materials';
 import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { Wall, windows } from '../src/tracks/kielce-hd/relief';
@@ -379,15 +381,45 @@ describe('Kielce High-Res', () => {
     expect(volumes.length).toBeGreaterThan(150);
     expect(Math.min(...volumes)).toBeGreaterThan(0);
     // From close by and from afar: nothing hangs in the air (the coach is on a wall, and so are
-    // its passengers; the boar has a slab of its own).
+    // its passengers).
     for (const [key, low] of feet) expect(low, key).toBeLessThan(1.6);
     const at = (x: number, z: number, which = 'near') =>
       feet.get(`${which} ${Math.round(x / 6)},${Math.round(z / 6)}`)!;
     for (const which of ['near', 'far']) {
-      expect(at(-258, 49, which)).toBeLessThan(0.35);
+      expect(at(...KIELEK, which)).toBeLessThan(0.2);
       expect(at(22, 4, which)).toBeLessThan(0.02);
       expect(at(-724, -404, which)).toBeLessThan(0.02);
     }
+  });
+
+  it('has Kiełek in the round place where the map has him, looking down the square', () => {
+    // OpenStreetMap: 50.87070 N, 20.62753 E.
+    const [lat0, lon0] = [50.8716, 20.6312];
+    const x = (20.62753 - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320;
+    const z = (lat0 - 50.8707) * 111200;
+    expect(Math.hypot(KIELEK[0] - x, KIELEK[1] - z)).toBeLessThan(0.5);
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const m = new HdMasonry(t, (px, pz) => terrain.heightAt(px, pz));
+    const points: number[][] = [];
+    vi.spyOn(m, 'rounded').mockImplementation(() => {
+      const near: Net = (rows, _hex, { code }) => {
+        if (code === CODE.carved) points.push(...rows.flat());
+      };
+      return { near, far: () => {} };
+    });
+    kielek(m, terrain);
+    const about = points.filter((p) => Math.hypot(p[0] - KIELEK[0], p[2] - KIELEK[1]) < 1.1);
+    const ground = terrain.heightAt(...KIELEK);
+    // 2.2 m of stone over the cobbles in their frame.
+    const top = Math.max(...about.map((p) => p[1])) - ground;
+    expect(top).toBeGreaterThan(2.35);
+    expect(top).toBeLessThan(2.55);
+    // His snout is on the side of Sienkiewicza, his rump on that of the gallery.
+    const body = about.filter((p) => p[1] - ground > 1.6);
+    const north = KIELEK[1] - Math.min(...body.map((p) => p[2]));
+    const south = Math.max(...body.map((p) => p[2])) - KIELEK[1];
+    expect(north).toBeGreaterThan(south);
+    expect(north).toBeGreaterThan(0.8);
   });
 
   it('names the start on both sides of its gantry', () => {

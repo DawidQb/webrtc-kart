@@ -1,257 +1,19 @@
 import type { RealTerrain } from '../real-town/terrain';
 import type { HdMasonry, Net } from './masonry';
 import { CODE } from './materials';
-import { ovals, supporter, tube, type P3, type Pose } from './people';
+import { kielek } from './boar';
+import { supporter, tube, type P3, type Pose } from './people';
 import { Wall } from './relief';
+import { frame, shapes, smooth, turned, type Shape } from './sculpt';
 
 /**
- * What stands in the squares: Kiełek the boar, the monument of the coach with its passengers
- * and the flags beside it, and the pump and the fountain of the Rynek.
+ * What stands in the squares: the monument of the coach with its passengers and the flags beside
+ * it, the pump and the fountain of the Rynek, and (in a file of his own) Kiełek the boar.
  */
 
 const BRONZE = 0x74695a;
 const IRON = 0x46544e;
 const WATER = 0xeef6fa;
-
-type At = (p: P3) => number[];
-type Shape = (rings: P3[][], hex?: number, gloss?: number) => void;
-
-/** Puts points (to the left, up, forwards) of something at (x, y, z) that looks along `yaw`. */
-const frame = (x: number, y: number, z: number, yaw: number, size = 1): At => {
-  const [s, c] = [Math.sin(yaw) * size, Math.cos(yaw) * size];
-  return ([u, h, f]) => [x + u * c + f * s, y + h * size, z + f * c - u * s];
-};
-
-const shapes =
-  (net: Net, at: At, tint: number, shine: number): Shape =>
-  (rings, hex = tint, gloss = shine) =>
-    net(
-      rings.map((q) => q.map(at)),
-      () => hex,
-      { code: CODE.cloth, gloss, bold: true },
-    );
-
-/** A round body from its lowest ring up. */
-const turned = (rows: [r: number, h: number][], n: number) =>
-  ovals(
-    rows.map(([r, h]) => [h, r, r, -r]),
-    n,
-  );
-
-/** Rows between the given ones, so that a body has no edges. */
-function smooth(rows: number[][], n: number): number[][] {
-  const row = (i: number) => rows[Math.max(0, Math.min(rows.length - 1, i))];
-  return Array.from({ length: (rows.length - 1) * n + 1 }, (_, k) => {
-    const [i, t] = [Math.floor(k / n), (k % n) / n];
-    const [a, b, c, d] = [row(i - 1), row(i), row(i + 1), row(i + 2)];
-    return b.map((v, j) => {
-      const [p, q] = [(c[j] - a[j]) / 2, (d[j] - v) / 2];
-      const [t2, t3] = [t * t, t * t * t];
-      return (
-        v * (2 * t3 - 3 * t2 + 1) + p * (t3 - 2 * t2 + t) + c[j] * (3 * t2 - 2 * t3) + q * (t3 - t2)
-      );
-    });
-  });
-}
-
-/** The boar's body from tail to snout: how far forward, its middle's height, half as wide, high. */
-const TRUNK = [
-  [-0.8, 0.82, 0.01, 0.01],
-  [-0.785, 0.81, 0.1, 0.12],
-  [-0.7, 0.79, 0.2, 0.23],
-  [-0.48, 0.77, 0.26, 0.3],
-  [-0.15, 0.75, 0.27, 0.31],
-  [0.15, 0.78, 0.285, 0.36],
-  [0.38, 0.82, 0.28, 0.4],
-  [0.58, 0.82, 0.235, 0.35],
-  [0.76, 0.77, 0.185, 0.27],
-  [0.92, 0.7, 0.15, 0.2],
-  [1.08, 0.61, 0.105, 0.14],
-  [1.22, 0.54, 0.075, 0.095],
-  [1.33, 0.495, 0.062, 0.07],
-  [1.36, 0.485, 0.07, 0.075],
-  [1.385, 0.48, 0.06, 0.066],
-  [1.387, 0.48, 0.005, 0.005],
-];
-
-/** A leg of the boar from inside its body to the hoof; `d`: how far it steps forwards. */
-const leg = (front: boolean, u: number, d: number): [P3[], [number, number][]] =>
-  front
-    ? [
-        [
-          [u * 0.8, 0.74, 0.4],
-          [u, 0.52, 0.42 + d * 0.3],
-          [u, 0.33, 0.43 + d * 0.8],
-          [u, 0.12, 0.4 + d],
-          [u, 0.06, 0.42 + d],
-          [u, -0.01, 0.45 + d],
-        ],
-        [
-          [0.1, 0.15],
-          [0.085, 0.1],
-          [0.055, 0.062],
-          [0.036, 0.04],
-          [0.05, 0.058],
-          [0.052, 0.07],
-        ],
-      ]
-    : [
-        [
-          [u * 0.75, 0.78, -0.5],
-          [u, 0.56, -0.5 + d * 0.3],
-          [u, 0.37, -0.64 + d * 0.8],
-          [u, 0.13, -0.57 + d],
-          [u, 0.06, -0.55 + d],
-          [u, -0.01, -0.52 + d],
-        ],
-        [
-          [0.13, 0.2],
-          [0.1, 0.15],
-          [0.05, 0.062],
-          [0.036, 0.04],
-          [0.05, 0.058],
-          [0.052, 0.07],
-        ],
-      ];
-
-/** Kiełek, the wild boar that gave Kielce its name, 1.3 m tall, on a low slab of granite. */
-export function boar(m: HdMasonry, x: number, y: number, z: number, yaw: number): void {
-  const at = frame(x, y + 0.24, z, yaw, 1.08);
-  const { near, far } = m.rounded(x, z);
-  m.goto(x, z, true);
-  m.box(x, y - 0.3, z, [1.5, 0.54, 2.9], -yaw, 'concrete', 0x8f8d88);
-
-  const legs = [
-    leg(true, 0.17, 0.09),
-    leg(true, -0.17, -0.05),
-    leg(false, 0.17, -0.08),
-    leg(false, -0.17, 0.08),
-  ];
-  const fine = shapes(near, at, BRONZE, 0.55);
-  const rings = smooth(TRUNK, 4);
-  const N = 22;
-  const body = tube(
-    rings.map(([f, h]): P3 => [0, h, f]),
-    rings.map(([, , a, b]): [number, number] => [a, b]),
-    N,
-  );
-  // Its bristles: ripples that run backwards, higher towards the back.
-  fine(
-    body.map((q, i) =>
-      q.map(([u, h, f], k): P3 => {
-        const [, mid, a] = rings[i];
-        const up = Math.max(0, (h - mid) / 0.4);
-        const rough = a > 0.12 ? 0.013 * Math.sin(k * 2.4 + i * 1.9) * (0.35 + up) : 0;
-        return [u * (1 + rough * 3), h + rough, f];
-      }),
-    ),
-  );
-  const mane = rings.filter(([f]) => f > -0.62 && f < 0.95);
-  fine(
-    tube(
-      mane.map(([f, h, , b]): P3 => [0, h + b, f]),
-      mane.map(([f], i): [number, number] => {
-        const end = i === 0 || i === mane.length - 1;
-        return [end ? 0.004 : 0.03, end ? 0.01 : 0.055 + (i % 2) * 0.03 + 0.03 * Math.max(0, f)];
-      }),
-      6,
-    ),
-  );
-  for (const [path, girths] of legs) {
-    const all = smooth(
-      path.map((p, i) => [...p, ...girths[i]]),
-      3,
-    );
-    fine(
-      tube(
-        all.map(([u, h, f]): P3 => [u, h, f]),
-        all.map(([, , , a, b]): [number, number] => [a, b]),
-        10,
-      ),
-    );
-  }
-  for (const u of [-1, 1]) {
-    fine(
-      tube(
-        [
-          [u * 0.1, 0.9, 0.8],
-          [u * 0.15, 1.0, 0.79],
-          [u * 0.18, 1.1, 0.75],
-          [u * 0.19, 1.16, 0.71],
-        ],
-        [
-          [0.05, 0.02],
-          [0.062, 0.025],
-          [0.04, 0.016],
-          [0.004, 0.004],
-        ],
-        8,
-      ),
-    );
-    // Tusks, eyes, nostrils.
-    fine(
-      tube(
-        [
-          [u * 0.07, 0.47, 1.2],
-          [u * 0.105, 0.5, 1.23],
-          [u * 0.112, 0.56, 1.235],
-          [u * 0.1, 0.61, 1.22],
-        ],
-        [0.018, 0.016, 0.011, 0.002],
-        6,
-      ),
-      0xb9ab8c,
-    );
-    fine(
-      tube(
-        [
-          [u * 0.12, 0.79, 0.93],
-          [u * 0.137, 0.795, 0.94],
-          [u * 0.143, 0.797, 0.943],
-        ],
-        [0.026, 0.02, 0.003],
-        8,
-      ),
-      0x1d1a17,
-      0.9,
-    );
-    fine(
-      tube(
-        [
-          [u * 0.026, 0.487, 1.38],
-          [u * 0.026, 0.487, 1.3895],
-          [u * 0.026, 0.487, 1.39],
-        ],
-        [0.016, 0.016, 0.002],
-        6,
-      ),
-      0x1d1a17,
-    );
-  }
-  fine(
-    tube(
-      [
-        [0, 0.9, -0.76],
-        [0.02, 0.86, -0.86],
-        [0.05, 0.7, -0.89],
-        [0.06, 0.58, -0.87],
-        [0.06, 0.5, -0.86],
-      ],
-      [0.022, 0.018, 0.013, 0.028, 0.003],
-      6,
-    ),
-  );
-
-  const plain = shapes(far, at, BRONZE, 0.55);
-  plain(
-    tube(
-      TRUNK.map(([f, h]): P3 => [0, h, f]),
-      TRUNK.map(([, , a, b]): [number, number] => [a, b]),
-      8,
-    ),
-  );
-  for (const [path, girths] of legs) plain(tube(path, girths, 4));
-}
 
 /** The coach from its tail to its nose: how far forward, half as wide, from and to what height. */
 const COACH = [
@@ -663,8 +425,7 @@ function jet(m: HdMasonry, x: number, y: number, z: number, high: number, i: num
 
 export function buildStatues(m: HdMasonry, terrain: RealTerrain): void {
   const h = (x: number, z: number) => terrain.heightAt(x, z);
-  // His head is on the right as seen from Sienkiewicza, turned a little towards it.
-  boar(m, -258, h(-258, 49), 49, Math.atan2(-0.8, -0.71));
+  kielek(m, terrain);
   pump(m, 31, h(31, -9), -9, Math.PI);
   for (let i = 0; i < 10; i++) {
     const [x, z] = [22 + (i % 5) * 1.8, 4 + Math.floor(i / 5) * 2.4];

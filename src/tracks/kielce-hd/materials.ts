@@ -17,6 +17,8 @@ import {
  */
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /** Carved sandstone: how many strands of hair across, and metres along them. */
+  carved: 52,
   /** Coloured glass, in slabs like the granite below. */
   tinted: 53,
   /** Clothes and skin: how glossy, and where between two white stripes. */
@@ -84,6 +86,8 @@ const glsl = (hex: number) =>
     .toArray()
     .map((v) => v.toFixed(4))
     .join(', ')})`;
+
+const CONCRETE = MATERIALS.indexOf('concrete');
 
 /** The one material of everything built: photographed surfaces, windows, fronts. */
 export function townMaterial(assets: KielceAssets | null): {
@@ -311,6 +315,34 @@ if (code < 32) {
   bump = fold * 0.12 * soft;
   tone *= 1.0 + 0.05 * (fold.x + fold.y) * soft;
   rough = mix(0.95, 0.22, vSurface.x);
+} else if (code == 52) {
+  // Wavy strands of hair under the chisel, in locks. (Where there are none, it is plain stone.)
+  vec2 q = vSurface;
+  vec2 a = vec2(q.y * 13.0 + q.x * 0.9, q.y * 29.0 - q.x * 1.7);
+  float s = q.x + 0.42 * sin(a.x) + 0.25 * sin(a.y);
+  float c = q.y * 9.0 + q.x * 0.35;
+  float lock = q.x * 0.21 + 0.3 * sin(c);
+  float sharp = 1.0 - smoothstep(0.3, 0.9, fwidth(s));
+  float hair = cos(6.2832 * s) * sharp;
+  float tuft = cos(6.2832 * lock);
+  // (How they change with x and with y. By the pixel, the slopes would come out in steps.)
+  vec2 ds = vec2(1.0 + 0.378 * cos(a.x) - 0.425 * cos(a.y), 5.46 * cos(a.x) + 7.25 * cos(a.y));
+  vec2 dl = vec2(0.21 + 0.105 * cos(c), 2.7 * cos(c));
+  vec2 steep = -6.2832 * (0.0011 * sin(6.2832 * s) * sharp * ds + 0.0036 * sin(6.2832 * lock) * dl);
+  vec3 px = dFdx(vWorld), py = dFdy(vWorld);
+  vec3 r1 = cross(py, faceN), r2 = cross(faceN, px);
+  float det = dot(px, r1);
+  vec3 slope = (dot(dFdx(q), steep) * r1 + dot(dFdy(q), steep) * r2) * sign(det) / max(abs(det), 1e-9);
+  bump = -vec2(dot(slope, faceT), dot(slope, faceB));
+  bump *= 0.45 / max(0.45, length(bump));
+  bool plain = fwidth(q.x) < 1e-6;
+  vec3 grain = texture(matColour, vec3(flatAt / 1.1, ${CONCRETE}.0)).rgb / MEANS[${CONCRETE}];
+  tone *= mix(vec3(1.0), grain, 0.55);
+  // Dirt stays in the grooves.
+  if (!plain) tone *= 0.98 + 0.13 * hair + 0.12 * tuft;
+  rough = 0.93;
+  // The bright paving round it shines up at it.
+  room = tone * 0.05;
 } else if (code < 63) {
   int m = code - 32;
   vec2 at = flatAt / SIZES[m];

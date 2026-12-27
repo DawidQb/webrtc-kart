@@ -50,6 +50,8 @@ export type Net = (
     gloss?: number;
     /** Where between two white stripes a row is. */
     stripe?: (row: number) => number;
+    /** For carved stone: strands across and metres along, instead of the two above. */
+    hair?: (row: number, column: number) => [across: number, along: number];
     /** The last column does not join the first. */
     open?: boolean;
     /** Throws a shadow from further off as well. */
@@ -293,7 +295,7 @@ export class HdMasonry extends Masonry {
   private net(chunk: BigChunk): Net {
     const { pos, nor, col, tex, idx } = chunk;
     const c = new THREE.Color();
-    return (rows, hex, { code, gloss = 0, stripe, open = false, bold = false }) => {
+    return (rows, hex, { code, gloss = 0, stripe, hair, open = false, bold = false }) => {
       const n = rows[0].length;
       const [base, start] = [pos.length / 3, idx.length];
       const normals = new Float64Array(rows.length * n * 3);
@@ -317,7 +319,8 @@ export class HdMasonry extends Masonry {
           nor.push((v[0] / l) * 127, (v[1] / l) * 127, (v[2] / l) * 127, 0);
           c.setHex(hex(i, k));
           col.push(c.r * 255, c.g * 255, c.b * 255, this.open(p) * 255);
-          tex.push(gloss, stripe?.(i) ?? 0, code);
+          const [across, along] = hair?.(i, k) ?? [gloss, stripe?.(i) ?? 0];
+          tex.push(across, along, code);
         }),
       );
       if (bold) chunk.bold.push([start, idx.length]);

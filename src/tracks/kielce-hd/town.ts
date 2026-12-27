@@ -37,6 +37,8 @@ const HOUSES: {
   { at: [-160, 98], floors: 3.8, hex: 0xe8d3bd, photo: true }, // Sienkiewicza 21, Hotel Bristol
   { at: [-355, -33], floors: 3.7, hex: 0xd8c0a4, photo: true }, // Sienkiewicza 44
   { at: [-131, 110], floors: 4, hex: 0xecdcbb }, // Sienkiewicza 19
+  { at: [-250, 124], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // Kapitulna 2, the gallery
+  { at: [-240, 111], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // and its wing
 ];
 
 const inside = ({ ring }: Building, [x, z]: [number, number]) => {
@@ -58,7 +60,7 @@ const buildings = () => [
     .buildings()
     .filter((b) => ![isNave, isGate, isCampus, isCollege, isStall].some((own) => own(b)))
     .flatMap((b): Building | Building[] => {
-      const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
+      const known = b.dist < 60 && HOUSES.find((h) => inside(b, h.at));
       if (known) return { ...b, floors: known.floors, roof: known.roof ?? b.roof };
       if (b.type === 'block') return storeysOf(b);
       if (b.type === 'public' && hostel(middle(b.ring)))

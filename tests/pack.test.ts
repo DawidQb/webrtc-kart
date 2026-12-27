@@ -37,12 +37,13 @@ describe('packs', () => {
     for (const name of wanted) expect(packNames()).toContain(name);
   });
 
-  it('hold pictures, not notes, and stay a reasonable download', () => {
+  it('hold pictures and fonts, not notes, and stay a reasonable download', () => {
     const pack = makePack('kielce-hd');
     const names = [...readPack(pack).keys()];
     expect(names).toContain('leaves.webp');
     expect(names).toContain('sky_env.bin');
-    expect(names.filter((n) => !/\.(jpg|webp|bin)$/.test(n))).toEqual([]);
+    // (The fonts' licence has to go wherever they go.)
+    expect(names.filter((n) => !/\.(jpg|webp|bin|woff2)$/.test(n))).toEqual(['fonts.txt']);
     expect(pack.length).toBeLessThan(80e6);
   });
 

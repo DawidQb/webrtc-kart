@@ -20,9 +20,10 @@ import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { Wall, windows } from '../src/tracks/kielce-hd/relief';
 import { isCollege } from '../src/tracks/kielce-hd/school';
+import { throughSquare } from '../src/tracks/kielce-hd/square';
 import { buildStatues } from '../src/tracks/kielce-hd/statues';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
-import { MAP } from '../src/tracks/kielce-real/data';
+import { MAP, type PlaceName } from '../src/tracks/kielce-real/data';
 import { KIELCE } from '../src/tracks/kielce-real/town';
 import { buildTrackView } from '../src/tracks/track-mesh';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
@@ -38,15 +39,63 @@ type P3 = [number, number, number];
 const t = getTrack('kielce-hd');
 
 describe('Kielce High-Res', () => {
-  it('is the same lap as the true-scale Kielce, under another sun', () => {
+  it('is the lap of the true-scale Kielce under another sun, but for Plac Artystów', () => {
     const real = getTrack('kielce-real');
-    expect(t.length).toBe(real.length);
-    expect(t.def.boostPads).toBe(real.def.boostPads);
-    expect(t.def.itemRows).toBe(real.def.itemRows);
-    // The plain one keeps its looks, and needs no pack.
+    // The plain one keeps its looks, its way down Sienkiewicza, and needs no pack.
     expect(real.def.pack).toBeUndefined();
     expect(real.def.theme.film).toBeUndefined();
+    expect(real.def.points).toBe(KIELCE.map.lap);
     expect(t.def.theme.film).toBeGreaterThan(0);
+    expect(t.length - real.length).toBeGreaterThan(60);
+    expect(t.length - real.length).toBeLessThan(110);
+    // Whatever lies along the lap is where it was on the ground.
+    const same = (a: number, b: number, what: string) => {
+      const [p, q] = [real.pointAt(a * real.length, 0), t.pointAt(b * t.length, 0)];
+      expect(Math.hypot(p.x - q.x, p.z - q.z), what).toBeLessThan(0.5);
+    };
+    for (const what of ['boostPads', 'itemRows'] as const) {
+      expect(t.def[what]).toHaveLength(real.def[what].length);
+      real.def[what].forEach((o, i) => same(o.at, t.def[what][i].at, `${what} ${i}`));
+    }
+    real.def.paved!.forEach(([, to], i) => same(to, t.def.paved![i][1], `paved ${i}`));
+    for (const [name, at] of Object.entries(KIELCE.map.places) as [PlaceName, number][])
+      if (name !== 'artystow') same(at, KIELCE_HD.map.places[name], name);
+    KIELCE.busStops.forEach(([at], i) => same(at, KIELCE_HD.busStops[i][0], `bus stop ${i}`));
+    KIELCE.zebras.forEach((at, i) => same(at, KIELCE_HD.zebras[i], `zebra ${i}`));
+    for (const [name, { from, to }] of Object.entries(KIELCE.bridges)) {
+      same(from, KIELCE_HD.bridges[name].from, name);
+      same(to, KIELCE_HD.bridges[name].to, name);
+    }
+  });
+
+  it('turns off Sienkiewicza straight at Kiełek, and passes in front of him', () => {
+    const [x, z] = KIELEK;
+    const near = Array.from({ length: t.n }, (_, i) => i).filter(
+      (i) => Math.hypot(t.px[i] - x, t.pz[i] - z) < 60,
+    );
+    const away = (i: number) => Math.hypot(t.px[i] - x, t.pz[i] - z);
+    const least = Math.min(...near.map(away));
+    expect(least).toBeGreaterThan(t.wallOffset + 8);
+    expect(least).toBeLessThan(19);
+    // The driver has him ahead for a good while.
+    const ahead = near.filter(
+      (i) => ((x - t.px[i]) * t.tx[i] + (z - t.pz[i]) * t.tz[i]) / away(i) > Math.cos(0.12),
+    );
+    expect(ahead.length).toBeGreaterThan(15);
+    // Nobody stands and nothing is put between them, and the arrows are beside the road.
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const m = new HdMasonry(t, (px, pz) => terrain.heightAt(px, pz));
+    throughSquare(m, t);
+    for (const i of ahead) {
+      const [ax, az] = [x + ((t.px[i] - x) * 9.5) / away(i), z + ((t.pz[i] - z) * 9.5) / away(i)];
+      expect(m.blocked(ax, az, 0)).toBe(true);
+    }
+    const arrows = m.busy.filter(([, , r]) => r < 1);
+    expect(arrows.length).toBeGreaterThan(8);
+    for (const [ax, az] of arrows) {
+      const d = Math.min(...near.map((i) => Math.hypot(t.px[i] - ax, t.pz[i] - az)));
+      expect(d).toBeGreaterThan(t.wallOffset + 0.3);
+    }
   });
 
   it('names whose photographs it shows', () => {

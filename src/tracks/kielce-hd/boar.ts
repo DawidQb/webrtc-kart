@@ -1,6 +1,7 @@
 import { mulberry32 } from '../../util/rng';
 import type { P2 } from '../real-town/roof';
 import type { RealTerrain } from '../real-town/terrain';
+import { offLap } from './lap';
 import type { HdMasonry, Net } from './masonry';
 import { CODE } from './materials';
 import { tube, type P3 } from './people';
@@ -17,19 +18,18 @@ import { frame, shapes, smooth, turned, type At, type Tint } from './sculpt';
 
 /** In the middle of the round place before the gallery (50.87070 N, 20.62753 E). */
 export const KIELEK: P2 = [-257.7, 100.2];
-/** The fountain nearer to the street (where the plain town has the boar): its platform and water. */
-const PLATFORM: P2[] = [
-  [-258.5, 47.2],
-  [-251.8, 49.2],
-  [-254.6, 56.8],
-  [-261.2, 54.9],
-];
+/** The fountain nearer to the street, between the two ways of the race: its water and its rim. */
 const WATER: P2[] = [
   [-258.4, 48.3],
   [-255, 49.3],
   [-256.8, 55.3],
   [-260.1, 54.2],
 ];
+const PLATFORM = WATER.map(([x, z]): P2 => {
+  const [dx, dz] = [x + 257.57, z - 51.77];
+  const k = 1 + 0.75 / Math.hypot(dx, dz);
+  return [-257.57 + dx * k, 51.77 + dz * k];
+});
 
 /** He looks a little east of north. */
 const AZIMUTH = (12 * Math.PI) / 180;
@@ -801,6 +801,8 @@ function garden(m: HdMasonry, ground: (x: number, z: number) => number): void {
     for (let r = 6.95; r < far; r += 0.85)
       for (let a = from; a < to; a += 57.3 / r) {
         const [px, pz] = spot(a + rnd() * 3, r + (rnd() - 0.5) * 0.3);
+        // (Not on the pavement along the race: that way it sees him, too.)
+        if (offLap([px, pz]) < 11.4) continue;
         if (LIMES.some(([u, v]) => Math.hypot(u - px, v - pz) < 0.5)) continue;
         const y = ground(px, pz);
         const tall = 0.5 + rnd() * 0.22;
@@ -832,7 +834,7 @@ function garden(m: HdMasonry, ground: (x: number, z: number) => number): void {
       }
 }
 
-/** A low platform of granite with water in it. */
+/** A low rim of granite with water in it. */
 function basin(m: HdMasonry, ground: (x: number, z: number) => number): void {
   const [cx, cz] = [0, 1].map((k) => PLATFORM.reduce((s, p) => s + p[k], 0) / 4);
   const top = Math.max(...PLATFORM.map(([x, z]) => ground(x, z))) + 0.2;
@@ -861,7 +863,7 @@ function basin(m: HdMasonry, ground: (x: number, z: number) => number): void {
       0x4e6a70,
     );
   }
-  m.busy.push([cx, cz, 4.6]);
+  m.busy.push([cx, cz, 4]);
 }
 
 export function kielek(m: HdMasonry, terrain: RealTerrain): void {

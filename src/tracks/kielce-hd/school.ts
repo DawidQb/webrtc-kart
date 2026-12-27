@@ -5,6 +5,7 @@ import type { Town } from '../real-town/spec';
 import type { RealTerrain } from '../real-town/terrain';
 import type { Track } from '../track';
 import { middle } from './flats';
+import { moved } from './lap';
 import type { HdMasonry } from './masonry';
 import { CODE } from './materials';
 import { hash, pierced, Wall, type Opening, type Put, type Rect } from './relief';
@@ -438,7 +439,7 @@ function spruce(w: Wall, u: number): void {
 function fence(m: HdMasonry, t: Track, terrain: RealTerrain): void {
   const line: P2[] = [];
   for (let f = 0.6335; f <= 0.6428; f += 0.0004) {
-    const p = t.pointAt(f * t.length, t.wallOffset + 4.4);
+    const p = t.pointAt(moved(f) * t.length, t.wallOffset + 4.4);
     line.push([p.x, p.z]);
   }
   line.push([1675.5, -1690], [1675.5, -1722]);
@@ -514,7 +515,7 @@ function fence(m: HdMasonry, t: Track, terrain: RealTerrain): void {
 }
 
 /** Where yellow railings go round the bend, in fractions of the lap. */
-export const BEND: [from: number, to: number] = [0.6062, 0.6222];
+export const BEND: [from: number, to: number] = [moved(0.6062), moved(0.6222)];
 
 function yellowRailings(m: HdMasonry, t: Track): void {
   const hex = 0xe8b80c;

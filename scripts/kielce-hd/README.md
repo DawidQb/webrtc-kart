@@ -1,7 +1,8 @@
 # The pictures of Kielce High-Res
 
-The track _Kielce High-Res_ drives the same lap as the true-scale Kielce
-([its map](../real-map/README.md)), with photographed materials, sky, leaves, windows and house
+The track _Kielce High-Res_ drives the lap of the true-scale Kielce
+([its map](../real-map/README.md)), with a turn round Plac Artystów to meet Kiełek the boar
+(`src/tracks/kielce-hd/lap.ts`), and with photographed materials, sky, leaves, windows and house
 fronts. They lie in `packs/kielce-hd/`, which the build turns into one file, `kielce-hd.pack`
 (about 29 MB). The game downloads it when somebody picks the track, not before, and the browser
 keeps it. On the protected site it is encrypted like the game.

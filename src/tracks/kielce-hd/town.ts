@@ -7,9 +7,11 @@ import { hedwigChurch, isNave } from './church';
 import { hostel, middle, storeysOf } from './flats';
 import { estateGround, estateTrees } from './estate';
 import { gateGround, isGate, politechnikaGate, SQUARE } from './gate';
+import { alongLap, LAP, nearer, PLACES } from './lap';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
 import { BEND, buildSchools, isCollege, schoolFacades, schoolParts } from './school';
+import { inSquare, squareSigns, throughSquare } from './square';
 import { buildStatues } from './statues';
 import { hdTownHall } from './town-hall';
 
@@ -66,7 +68,8 @@ const buildings = () => [
       if (b.type === 'public' && hostel(middle(b.ring)))
         return { ...b, type: 'block', roof: 'flat' };
       return schoolParts(b) ?? b;
-    }),
+    })
+    .map(nearer),
   ...campus(),
 ];
 
@@ -79,8 +82,10 @@ const hung = (l: Lettering): Lettering => {
   return { ...l, x: l.x + nx * 1.1, z: l.z + nz * 1.1, face: [nx, nz], fg: '#a3222b' };
 };
 
+const PLAIN = alongLap(KIELCE);
+
 /** The lap's sections, with an own railing round the bend by the school. */
-const sections = KIELCE.sections.flatMap((s): Section[] => {
+const sections = PLAIN.sections.flatMap((s): Section[] => {
   const [a, b] = BEND;
   if (a < s.from || a >= s.to) return [s];
   return [
@@ -108,11 +113,13 @@ const GANTRY = [1, -1].map((side): Lettering => {
 });
 
 export const KIELCE_HD: Town = {
-  ...KIELCE,
+  ...PLAIN,
   // More people have come to see this one.
-  people: KIELCE.people!.map(([from, to, every]) => [from, to, every * 0.62]),
+  people: PLAIN.people!.map(([from, to, every]) => [from, to, every * 0.62]),
   sections,
   map: Object.create(KIELCE.map, {
+    lap: { value: LAP },
+    places: { value: PLACES },
     buildings: { value: buildings },
     ground: { value: () => [...koronaGround(), ...gateGround(), ...estateGround()] },
     trees: { value: () => withoutPlaza(KIELCE.map, SQUARE) },
@@ -121,18 +128,28 @@ export const KIELCE_HD: Town = {
     return [...KIELCE.trees, ...estateTrees()];
   },
   // (The lamps round the Rynek have the same cast feet as those in Sienkiewicza.)
-  lamps: KIELCE.lamps.map((l) => (l.kind === 'lantern' ? { ...l, kind: 'crook' } : l)),
+  lamps: PLAIN.lamps.map((l) => (l.kind === 'lantern' ? { ...l, kind: 'crook' } : l)),
   landmarks: (m, t, terrain) => {
     buildLandmarks(m, t, terrain, {
       hall: (y) => hdTownHall(m as HdMasonry, y),
       plaza: () => koronaPlaza(m as HdMasonry, terrain),
-      statues: () => buildStatues(m as HdMasonry, terrain),
+      statues: () => {
+        buildStatues(m as HdMasonry, terrain);
+        throughSquare(m as HdMasonry, t);
+      },
+      places: PLACES,
+      // (Out of the way of the race.)
+      square: {
+        pillars: inSquare(14.6, 21.1),
+        tubs: [inSquare(-6.5, 23.6), inSquare(-6.5, 28.8), inSquare(-6.5, 34)],
+      },
     });
     hedwigChurch(m as HdMasonry, terrain);
     politechnikaGate(m as HdMasonry, terrain);
     buildCampus(m as HdMasonry, terrain);
     buildSchools(m as HdMasonry, t, terrain);
   },
+  signs: squareSigns(PLAIN.signs),
   letters: [...koronaLetters(KIELCE.letters ?? []).map(hung), ...campusLetters(), ...GANTRY],
   facades: [
     ...HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false as const }) })),

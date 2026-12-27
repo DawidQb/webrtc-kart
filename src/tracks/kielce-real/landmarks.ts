@@ -19,6 +19,9 @@ const BOAR: P2 = [-258, 49];
 /** Galeria Echo's glass rotunda. */
 const ROTUNDA: P2 = [1218.3, -973.7];
 
+/** Plac Artystów: the first of its pillars, and the benches with flower tubs; no terraces. */
+type Square = { pillars: P2; tubs: P2[] };
+
 /** The names on the buildings. */
 export const LETTERS: Lettering[] = [
   ...(
@@ -102,8 +105,15 @@ export function buildLandmarks(
   /**
    * Builds these in place of the ones below: the town hall (at height y), Korona's plaza, and
    * the pump, the fountain, the boar, the bronze coach and the flags beside it.
+   * (On a lap of its own, a track also says where its places are, and what is in Plac Artystów.)
    */
-  own: { hall?: (y: number) => void; plaza?: () => void; statues?: () => void } = {},
+  own: {
+    hall?: (y: number) => void;
+    plaza?: () => void;
+    statues?: () => void;
+    places?: typeof PLACES;
+    square?: Square;
+  } = {},
 ): void {
   const stand = (
     build: (k: Kit) => void,
@@ -116,8 +126,8 @@ export function buildLandmarks(
 
   own.statues?.();
   rynek(m, terrain, stand, !own.statues, own.hall);
-  promenade(m, t);
-  artists(m, terrain, stand, !own.statues);
+  promenade(m, t, own.places ?? PLACES);
+  artists(m, terrain, stand, !own.statues, own.square);
   railwayStation(m, terrain);
   busStation(m, terrain, stand, !own.statues);
   {
@@ -224,15 +234,15 @@ function tub(m: Masonry, x: number, y: number, z: number, a: number): void {
 }
 
 /** Sienkiewicza: tubs, benches and café parasols wherever the street is wide enough. */
-function promenade(m: Masonry, t: Track): void {
+function promenade(m: Masonry, t: Track, places: typeof PLACES): void {
   const at = (f: number) => f * t.length;
   let i = 0;
-  for (let s = at(PLACES.sienkiewicza) + 6; s < at(PLACES.stationSquare); s += 9.5, i++) {
+  for (let s = at(places.sienkiewicza) + 6; s < at(places.stationSquare); s += 9.5, i++) {
     const f = s / t.length;
-    if (f > PLACES.bridgeFrom - 0.002 && f < PLACES.bridgeTo + 0.002) continue;
+    if (f > places.bridgeFrom - 0.002 && f < places.bridgeTo + 0.002) continue;
     for (const sd of [-1, 1]) {
       const p = t.pointAt(s + sd * 2, sd * (t.wallOffset + 1.3));
-      if (!clear(p.x, p.z, 1)) continue;
+      if (!clear(p.x, p.z, 1) || (m.fine && m.blocked(p.x, p.z, 1))) continue;
       m.goto(p.x, p.z, true);
       const a = -p.yaw + Math.PI / 2;
       const y = p.y + 0.03;
@@ -249,22 +259,29 @@ function promenade(m: Masonry, t: Track): void {
 }
 
 /** Plac Artystów: the row of granite pillars, the terraces, and Kiełek the boar. */
-function artists(m: Masonry, terrain: RealTerrain, stand: Stand, statues: boolean): void {
+function artists(
+  m: Masonry,
+  terrain: RealTerrain,
+  stand: Stand,
+  statues: boolean,
+  own?: Square,
+): void {
   const out: P2 = [-0.45, 0.893]; // away from the street
   for (let i = 0; i < 7; i++) {
-    const [x, z] = [-273.5 + out[0] * i * 5.2, 50 + out[1] * i * 5.2];
+    const [fx, fz] = own?.pillars ?? [-273.5, 50];
+    const [x, z] = [fx + out[0] * i * 5.2, fz + out[1] * i * 5.2];
     if (clear(x, z, 0.8)) stand(obelisk, [x, z], [0.893, 0.45], [1.15, 0.85, 1.15]);
   }
   if (statues) stand(boar, BOAR, [0.45, -0.893], [1.25, 1.25, 1.25]);
   // Low granite terraces up the slope at the back of the square.
   const a = Math.atan2(-0.45, -0.893);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; !own && i < 4; i++) {
     const [x, z] = [-262 + out[0] * (36 + i * 2.6), 45 + out[1] * (36 + i * 2.6)];
     m.goto(x, z);
     m.box(x, terrain.heightAt(x, z) - 0.6, z, [24, 0.9 + i * 0.42, 1.2], a, 'concrete', 0xcfc8b8);
   }
-  for (const k of [10, 17, 24]) {
-    const [x, z] = [-246 + out[0] * k, 48 + out[1] * k];
+  const tubs = [10, 17, 24].map((k): P2 => [-246 + out[0] * k, 48 + out[1] * k]);
+  for (const [x, z] of own?.tubs ?? tubs) {
     m.goto(x, z, true);
     bench(m, x, terrain.heightAt(x, z), z, a + Math.PI / 2);
     tub(m, x + 1, terrain.heightAt(x + 1, z + 3), z + 3, a);

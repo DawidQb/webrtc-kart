@@ -90,7 +90,9 @@ Four more things are built after photographs, none of which is in the game:
   `graph.mapillary.com` and never in the repository; the pictures are CC BY-SA 4.0. This is the best
   next step for the estate: colours of the blocks that are guessed now, balconies, doors, entrances.
 - **Openverse** also searches Flickr and others, with a daily limit for those without an account.
-- **Geoportal** has air photographs of all of Poland: roofs, paths and Korona's plaza, no fronts.
+- **Geoportal** has air photographs of all of Poland: roofs, paths and Korona's plaza, no fronts. Its
+  servers dropped every connection from the cloud in December 2026; from a computer in Poland the
+  same pictures may well load.
 - **4D Kielce**, the city's oblique pictures and 3D model, reserves all rights: only with the city's
   written consent.
 - **Panoramax** and **KartaView** had nothing along the lap in December 2026.

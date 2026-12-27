@@ -3,7 +3,8 @@ import type { Kit } from '../kit';
 import { beam, type LayerName, type Masonry } from '../real-town/masonry';
 import { deck, facing, freeGround, hip, plan, standKit, walls } from '../real-town/place';
 import type { Lettering } from '../real-town/spec';
-import { bench, parasol } from '../real-town/street';
+import { bench, flowers, parasol } from '../real-town/street';
+import { coach } from '../real-town/vehicles';
 import type { RealTerrain } from '../real-town/terrain';
 import type { Track } from '../track';
 import { LANDMARK_SITES, MAP, PLACES } from './data';
@@ -199,20 +200,8 @@ function rynek(m: Masonry, terrain: RealTerrain, stand: Stand): void {
 function tub(m: Masonry, x: number, y: number, z: number, a: number): void {
   m.box(x, y, z, [1.5, 0.72, 1.1], a, 'wood', 0x6f4a35, 6);
   m.box(x, y + 0.72, z, [1.6, 0.08, 1.2], a, 'plaster', 0x553726);
-  const [c, s] = [Math.cos(a), Math.sin(a)];
-  for (let i = 0; i < 8; i++) {
-    const [u, v] = [((i % 4) - 1.5) * 0.36, i < 4 ? -0.27 : 0.27];
-    m.box(
-      x + u * c - v * s,
-      y + 0.78,
-      z + u * s + v * c,
-      [0.34, 0.2 + ((i * 3) % 4) * 0.05, 0.34],
-      a + i,
-      'bitumen',
-      i % 3 ? 0xf2c21f : i % 2 ? 0x4b57c4 : 0x4f7d33,
-      1,
-    );
-  }
+  m.box(x, y + 0.76, z, [1.4, 0.06, 1], a, 'bitumen', 0x4a3a2c, 1);
+  flowers(m, [x, y + 0.8, z], [1.36, 0.96], a, [0xf2c21f, 0x4b57c4, 0xf2c21f, 0xf4f0e6]);
 }
 
 /** Sienkiewicza: tubs, benches and café parasols wherever the street is wide enough. */
@@ -481,25 +470,15 @@ function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
   for (let i = 0; i < 7; i++) {
     const a = -2.75 + i * 0.34;
     const [x, z] = [cx + Math.cos(a) * 51, cz + Math.sin(a) * 51];
-    coach(
-      m,
-      x,
-      terrain.heightAt(x, z),
-      z,
-      a + 0.35,
-      [0xf1f1ee, 0xd8b32a, 0xb8282f, 0xe9ecee][i % 4],
-    );
+    m.goto(x, z, true);
+    const [hex, band] = [
+      [0xf1f1ee, 0x24489c],
+      [0xe6e8e6, 0xd8b32a],
+      [0xb8282f, 0xf4f1e6],
+      [0xe9ecee, 0x2f8a5a],
+    ][i % 4];
+    coach(m, [x, terrain.heightAt(x, z) + 0.03, z], a + 0.35, hex, band);
   }
-}
-
-/** A parked coach. */
-function coach(m: Masonry, x: number, y: number, z: number, a: number, hex: number): void {
-  m.goto(x, z, true);
-  m.box(x, y + 0.35, z, [11.6, 1.15, 2.5], a, 'plaster', hex);
-  m.box(x, y + 1.5, z, [11.5, 1.05, 2.44], a, 'glazing', 0x2b3238, 2);
-  m.box(x, y + 2.55, z, [11.6, 0.45, 2.5], a, 'plaster', hex);
-  for (const u of [-3.6, 3.4])
-    m.box(x + Math.cos(a) * u, y, z + Math.sin(a) * u, [0.95, 0.85, 2.54], a, 'bitumen', 0x1d1f20);
 }
 
 /** Heights round an outline: the ground beside it, and the lowest point. */
@@ -617,13 +596,40 @@ function synagogue(m: Masonry, terrain: RealTerrain): void {
     for (let k = 0; k < n; k++) {
       const f = (k + 0.5) / n;
       const at: P2 = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
-      m.box(at[0], y + 3.6, at[1], [1, 7, 0.12], turn, 'sheet', 0x35424c);
+      // A tall window: its frame, two lights with bars across, and a sill.
+      m.box(at[0], y + 3.5, at[1], [1.24, 7.2, 0.1], turn, 'plaster', 0xf4f2ec);
+      const across: P2 = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+      for (const u of [-0.27, 0.27])
+        for (let h = 0; h < 5; h++) {
+          const v: P2 = [at[0] + across[0] * u, at[1] + across[1] * u];
+          // (Glass on both faces of the frame: only the outer one is ever seen.)
+          for (const out of [0.06, -0.06]) {
+            const on = (w: number, up: number) => [
+              v[0] + across[0] * w - across[1] * out,
+              y + 3.62 + h * 1.4 + up,
+              v[1] + across[1] * w + across[0] * out,
+            ];
+            const w = out > 0 ? 0.24 : -0.24;
+            m.face(
+              [on(-w, 0), on(w, 0), on(w, 1.32), on(-w, 1.32)],
+              [
+                [0.31, 0.85],
+                [0.33, 0.85],
+                [0.33, 0.87],
+                [0.31, 0.87],
+              ],
+              'industrial',
+              0xffffff,
+            );
+          }
+        }
+      m.box(at[0], y + 3.38, at[1], [1.4, 0.12, 0.3], turn, 'plaster', 0xd9d5ca);
       const e = f + 0.5 / n;
       m.box(
         p[0] + (q[0] - p[0]) * e,
-        y + 0.4,
+        low - 0.4,
         p[1] + (q[1] - p[1]) * e,
-        [0.6, 12.4, 0.5],
+        [0.6, y + 13.2 - low, 0.5],
         turn,
         'plaster',
         0xf4f2ec,

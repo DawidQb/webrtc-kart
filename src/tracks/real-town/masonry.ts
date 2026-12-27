@@ -13,6 +13,8 @@ export class Masonry {
   private readonly chunks = new Map<string, Chunk>();
   private chunk!: Chunk;
   private readonly c = new THREE.Color();
+  /** Where something stands in the street (x, z, radius): nobody else does. */
+  readonly busy: [x: number, z: number, r: number][] = [];
 
   constructor(private readonly size = 260) {
     this.goto(0, 0);
@@ -24,6 +26,13 @@ export class Masonry {
     let c = this.chunks.get(key);
     if (!c) this.chunks.set(key, (c = new Chunk(fine)));
     this.chunk = c;
+  }
+
+  /** Is something in the way of a thing `r` round at (x, z)? */
+  blocked(x: number, z: number, r: number): boolean {
+    return this.busy.some(
+      ([u, w, q]) => Math.abs(u - x) < q + r && Math.hypot(u - x, w - z) < q + r,
+    );
   }
 
   /** A convex polygon (counter-clockwise seen from outside) with a uv per corner. */
@@ -55,12 +64,17 @@ export class Masonry {
 
   /** Any flat polygon (x, z) given as triangles, at heights y(x, z), facing up. */
   cap(
-    ring: [number, number][],
+    outline: [number, number][],
     y: (x: number, z: number) => number,
     uv: (x: number, z: number) => [number, number],
     layer: LayerName,
     hex: number,
   ): void {
+    // (Two points in one place would leave holes.)
+    const ring = outline.filter(([x, z], i) => {
+      const [a, b] = outline[(i + 1) % outline.length];
+      return Math.hypot(a - x, b - z) > 0.002;
+    });
     const v2 = ring.map(([x, z]) => new THREE.Vector2(x, z));
     if (v2.length < 3) return;
     for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(v2, [])) {
@@ -291,7 +305,7 @@ diffuseColor.rgb = surf.rgb * mix(vec3(1.0), vColor.rgb * 1.08, tinted);`,
         `if (glass > 0.01) {
   vec3 eye = normalize(vWorld - cameraPosition);
   vec3 r = reflect(eye, normalize(vFace));
-  float f = 0.1 + 0.9 * pow(1.0 - abs(dot(eye, normalize(vFace))), 3.0);
+  float f = 0.17 + 0.83 * pow(1.0 - abs(dot(eye, normalize(vFace))), 3.0);
   outgoingLight = mix(outgoingLight, skyReflection(r), glass * f * 0.85);
 }
 #include <opaque_fragment>`,

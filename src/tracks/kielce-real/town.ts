@@ -64,7 +64,7 @@ const board = (at: number, side: 1 | -1, text: string[], bg = GREEN, w = 3.4): S
 
 const SIGNS: Sign[] = [
   street(0.006, -1, 'Rynek'),
-  street(0.0205, -1, 'ul. Duża'),
+  street(0.0182, 1, 'ul. Duża'),
   street(P.sienkiewicza + 0.0015, -1, 'ul. Sienkiewicza'),
   street(P.artystowFrom, 1, 'Plac Artystów'),
   street(P.bridgeTo + 0.002, -1, 'ul. Sienkiewicza'),
@@ -177,6 +177,48 @@ export const KIELCE: Town = {
     [-722, -410, 26, '#b9b4a8'],
     [-845, -282, 34, '#c2bdb2'], // the square in front of Kielce Główne
     [240, -470, 22, '#c4c0b6'], // Galeria Korona's plaza
+  ],
+  shops: [
+    {
+      on: [0, 1],
+      names: [
+        ['#0f6b3c', '#ffffff', 'APTEKA'],
+        ['#7a4a26', '#fff3d6', 'PIEKARNIA'],
+        ['#23364f', '#ffffff', 'KSIĘGARNIA'],
+        ['#f4efe2', '#a3264a', 'KWIACIARNIA'],
+        ['#3a2a22', '#f0dcb4', 'KAWIARNIA'],
+        ['#f2c6d2', '#7c2140', 'LODY'],
+        ['#ffffff', '#1d4f9c', 'OPTYK'],
+        ['#1b1e21', '#e9e4d8', 'FRYZJER'],
+        ['#20262b', '#d9b95c', 'JUBILER'],
+        ['#8c2f2f', '#ffffff', 'OBUWIE'],
+        ['#ece4d0', '#5a3a22', 'PIEROGARNIA'],
+        ['#2f5d4a', '#f4efe2', 'ANTYKWARIAT'],
+        ['#c8202f', '#ffffff', 'PIZZERIA'],
+        ['#e4dccb', '#2b2f33', 'ODZIEŻ'],
+        ['#16315f', '#ffffff', 'FOTO'],
+        ['#6b2f4a', '#ffffff', 'PASMANTERIA'],
+        ['#d98a2b', '#2b1d10', 'CUKIERNIA'],
+        ['#4b6b3a', '#ffffff', 'ZIELARNIA'],
+      ],
+    },
+  ],
+  parked: [
+    [P.zelazna + 0.004, P.busFrom - 0.004, -1],
+    [P.orzeszkowej + 0.004, P.orzeszkowejTo - 0.006, 0],
+    [P.bodzentynska + 0.003, P.rynekFrom - 0.003, 0],
+  ],
+  carParks: 0.62,
+  people: [
+    [0, P.sienkiewicza, 7],
+    [P.sienkiewicza, P.stationSquare, 8],
+    [P.stationSquare, P.busTo, 17],
+    [P.busTo, P.koronaTo, 26],
+    [P.koronaTo, P.szydlowek, 60],
+    [P.szydlowek, P.orzeszkowejTo, 24],
+    [P.orzeszkowejTo, P.bodzentynska, 55],
+    [P.bodzentynska, P.rynekFrom, 15],
+    [P.rynekFrom, 1, 6],
   ],
   signs: SIGNS,
   letters: LETTERS,

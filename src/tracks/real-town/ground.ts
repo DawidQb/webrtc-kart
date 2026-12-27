@@ -125,10 +125,9 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
   };
   for (const r of roads) if (r.kind === 'd') stroke(r.line, r.width, 'rgba(168,150,116,0.85)');
   for (const r of roads) if (r.kind === 'f') stroke(r.line, r.width, '#b7b1a5');
-  for (const r of roads) if (r.kind === 'r') stroke(r.line, r.width + 0.7, '#c2beb5');
+  // (No kerbs or centre lines: finer than the map's pixels, they would come out in crumbs.)
   for (const r of roads)
     if (r.kind === 'r') stroke(r.line, r.width, r.width > 4 ? '#6c6d6f' : '#85837e');
-  for (const r of roads) if (r.kind === 'r' && r.width > 6) stroke(r.line, 0.16, '#e6e6e0', [2, 4]);
   for (const p of map.rails()) {
     stroke(p, 5.4, '#80776a');
     c.lineCap = 'butt';
@@ -219,7 +218,24 @@ float broad = texture2D(grassMap, g / 47.0).r;
 float bladed = mix(fine, 0.5, smoothstep(25.0, 160.0, dist));
 vec2 cu = (g - vec2(${MAP.x.toFixed(1)}, ${MAP.z.toFixed(1)})) / vec2(${MAP.w.toFixed(1)}, ${MAP.h.toFixed(1)});
 vec4 city = vec4(0.0);
-if (cu.x > 0.0 && cu.x < 1.0 && cu.y > 0.0 && cu.y < 1.0) city = texture2D(cityMap, cu);
+if (cu.x > 0.0 && cu.x < 1.0 && cu.y > 0.0 && cu.y < 1.0) {
+  city = texture2D(cityMap, cu);
+  // One pixel of the map is wider than a hand is long: where two colours meet, cut the soft
+  // step between them down to an edge.
+  float sharp = 1.0 - smoothstep(70.0, 170.0, dist);
+  if (sharp > 0.0) {
+    vec2 o = 1.1 / vec2(textureSize(cityMap, 0));
+    vec4 a0 = texture2D(cityMap, cu + o), a1 = texture2D(cityMap, cu - o);
+    vec4 b0 = texture2D(cityMap, cu + vec2(o.x, -o.y)), b1 = texture2D(cityMap, cu + vec2(-o.x, o.y));
+    vec4 da = a1 - a0, db = b1 - b0;
+    bool first = dot(da, da) > dot(db, db);
+    vec4 from = first ? a0 : b0, step = first ? da : db;
+    float size = dot(step, step);
+    float at = clamp(dot(city - from, step) / max(size, 1e-6), 0.0, 1.0);
+    vec4 edge = from + step * smoothstep(0.38, 0.62, at + (fine - 0.5) * 0.12);
+    city = mix(city, edge, sharp * smoothstep(0.0004, 0.004, size));
+  }
+}
 vec3 painted = city.a > 0.01 ? city.rgb : land;
 vec3 ground = mix(land, painted, city.a);
 float green = smoothstep(0.0, 0.05, ground.g - max(ground.r, ground.b) * 1.02);

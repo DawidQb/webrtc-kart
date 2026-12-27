@@ -137,6 +137,8 @@ export function buildRoad(
   t: Track,
   town: Town,
   materials: Record<RoadMaterial, THREE.Material>,
+  /** Does a side road run over the point (its edge `more` metres further out)? */
+  sideRoad: (p: [number, number], more: number) => boolean,
 ): { meshes: THREE.Mesh[]; extras: RoadExtras } {
   const L = new Lofts(t);
   const extras: RoadExtras = { posts: [] };
@@ -145,6 +147,7 @@ export function buildRoad(
   const rnd = mulberry32(945);
   const at = (f: number) => Math.round(f * t.n);
   const rails = town.crossings.map(at);
+  const zebras = town.zebras.map(at);
   const nearRails = (i: number) => rails.some((r) => Math.abs(i - r) < 7);
 
   for (const s of town.sections) {
@@ -165,16 +168,17 @@ export function buildRoad(
     if (s.lines) {
       // P-1: 2 m dashes, 4 m gaps; edge lines.
       for (let i = a; i < b - 2; i += 6)
-        L.loft(
-          'paint',
-          i,
-          i + 2,
-          () => [
-            [0.07, 0.022],
-            [-0.07, 0.022],
-          ],
-          [1, 1],
-        );
+        if (!zebras.some((z) => i > z - 4 && i < z + 6))
+          L.loft(
+            'paint',
+            i,
+            i + 2,
+            () => [
+              [0.07, 0.022],
+              [-0.07, 0.022],
+            ],
+            [1, 1],
+          );
       for (const sd of [1, -1])
         L.loft(
           'paint',
@@ -226,11 +230,11 @@ export function buildRoad(
         ]);
         L.loft('concrete', a, b, () => deck, [3, 3]);
       }
-      buildBarrier(L, extras, barrier, sd, a, b, rnd, nearRails);
+      buildBarrier(L, extras, barrier, sd, a, b, rnd, nearRails, sideRoad);
     }
   }
   bridges(L, town, at);
-  for (const f of town.zebras) zebra(L, at(f));
+  for (const z of zebras) zebra(L, z);
   return { meshes: L.build(materials), extras };
 }
 
@@ -258,6 +262,7 @@ function buildBarrier(
   to: number,
   rnd: () => number,
   gap: (i: number) => boolean,
+  sideRoad: (p: [number, number], more: number) => boolean,
 ): void {
   const wall = L.t.wallOffset;
   const stand = (d: number, h0: number, h1: number): [number, number][] =>
@@ -356,18 +361,48 @@ function buildBarrier(
       for (let i = r0 + 1; i < r1; i += 3) post(i, wall + 0.08, 'wood');
     } else if (kind === 'gardens') {
       // House by house: steel panels, wooden pales on a clinker base, clipped thujas.
-      for (let i = r0; i < r1;) {
-        const e = Math.min(r1, i + 10 + Math.floor(rnd() * 16));
-        const u = rnd();
-        if (e - i > 2) {
-          if (u < 0.36) fence('panel', i, e, 1.35, 2.5);
-          else if (u < 0.68) fence('pales', i, e, 1.3, 2.5);
-          else hedge(L, i, e, sd, 1.3 + rnd() * 0.5);
+      // Side roads and drives are closed for the day with the same barriers as in town.
+      const [shut, open] = split(r0, r1, (i) => {
+        const p = L.point(i, sd * (wall + 2.2), 0);
+        return sideRoad([p[0], p[2]], 0.4);
+      });
+      for (const [a, b] of shut) fence('crowd', a, b, 1.1, 2.4);
+      for (const [r0, r1] of open)
+        for (let i = r0; i < r1;) {
+          const e = Math.min(r1, i + 10 + Math.floor(rnd() * 16));
+          const u = rnd();
+          if (e - i > 2) {
+            if (u < 0.36) fence('panel', i, e, 1.35, 2.5);
+            else if (u < 0.68) fence('pales', i, e, 1.3, 2.5);
+            else hedge(L, i, e, sd, 1.3 + rnd() * 0.5);
+          }
+          i = e;
         }
-        i = e;
-      }
     }
   }
+}
+
+/** Samples from a to b: the short stretches where `is` holds (up to 16 m), and all the others. */
+export function split(
+  a: number,
+  b: number,
+  is: (i: number) => boolean,
+): [yes: [number, number][], no: [number, number][]] {
+  const [yes, no]: [number, number][][] = [[], []];
+  let last = a;
+  for (let i = a; i < b; i++) {
+    if (!is(i)) continue;
+    let e = i;
+    while (e < b && is(e)) e++;
+    if (e - i > 1 && e - i <= 16) {
+      if (i > last) no.push([last, i]);
+      yes.push([i, e]);
+      last = e;
+    }
+    i = e;
+  }
+  if (b > last) no.push([last, b]);
+  return [yes, no];
 }
 
 function hedge(L: Lofts, a: number, b: number, sd: number, h: number) {
@@ -613,12 +648,22 @@ export function roadMaterials(
   ) => {
     const map = paint(w, h, clear(draw), { fallback: 0x999999 });
     textures.push(map);
-    return new THREE.MeshLambertMaterial({
+    const material = new THREE.MeshLambertMaterial({
       map,
+      alphaToCoverage: true,
+      // (For the shadows, and to have the cheap test below.)
       alphaTest: canvas(1, 1) ? 0.4 : 0,
       side: THREE.DoubleSide,
       color: tint,
     });
+    // Bars thinner than a pixel fade into what is behind them instead of breaking up into a moiré.
+    material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <alphatest_fragment>',
+        'if (diffuseColor.a < 0.1) discard;',
+      );
+    };
+    return material;
   };
   const bars =
     (step: number, w: number, colour: string, top = 6) =>

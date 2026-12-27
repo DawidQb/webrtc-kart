@@ -660,8 +660,37 @@ diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, body);
 const ROUND_TO = 48;
 const SEEN_TO = 340;
 
+/** A car stands with all its wheels on the ground, however that slopes. */
+export function onWheels(
+  matrix: THREE.Matrix4,
+  [x, y, z]: [number, number, number],
+  a: number,
+  ground: (x: number, z: number) => number,
+): THREE.Matrix4 {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const under = (u: number, v: number) => ground(x + u * c - v * s, z + u * s + v * c);
+  const [fl, fr, bl, br] = [
+    under(1.35, -0.75),
+    under(1.35, 0.75),
+    under(-1.35, -0.75),
+    under(-1.35, 0.75),
+  ];
+  const [ahead, across] = [(fl + fr - bl - br) / 5.4, (fr + br - fl - bl) / 3];
+  // (Steeper than any street: there is a wall under it, or a step.)
+  if (Math.abs(ahead) > 0.3 || Math.abs(across) > 0.3)
+    return matrix.makeRotationY(-a).setPosition(x, y, z);
+  const X = new THREE.Vector3(c, ahead, s).normalize();
+  const Y = new THREE.Vector3(-s, across, c).cross(X).normalize();
+  return matrix
+    .makeBasis(X, Y, new THREE.Vector3().crossVectors(X, Y))
+    .setPosition(x, (fl + fr + bl + br) / 4 + 0.01, z);
+}
+
 /** All parked cars and vans, in one draw. */
-export function buildCars(parked: readonly ParkedCar[]): {
+export function buildCars(
+  parked: readonly ParkedCar[],
+  ground: (x: number, z: number) => number,
+): {
   meshes: THREE.Mesh[];
   textures: THREE.Texture[];
 } {
@@ -684,7 +713,7 @@ export function buildCars(parked: readonly ParkedCar[]): {
     const luck = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
     const [near, far] = ids[van ? 3 : luck < 0.45 ? 0 : luck < 0.75 ? 1 : 2];
     const id = batch.addInstance(far);
-    batch.setMatrixAt(id, matrix.makeRotationY(-a).setPosition(x, y, z));
+    batch.setMatrixAt(id, onWheels(matrix, [x, y, z], a, ground));
     batch.setColorAt(id, colour.setHex(hex));
     return { id, x, z, near, far, shown: 1 };
   });

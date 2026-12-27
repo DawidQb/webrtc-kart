@@ -7,7 +7,7 @@ import { CODE } from './materials';
  * yellow and red of Kielce, with scarves and little flags. All sizes are for somebody 1.76 m tall.
  */
 
-type P3 = [u: number, h: number, f: number];
+export type P3 = [u: number, h: number, f: number];
 /** The points of a ring round a limb: half its width, and half its depth. */
 type Girth = [across: number, deep: number];
 
@@ -48,7 +48,7 @@ const POSES = [
   'pockets',
   'down',
 ] as const;
-type Pose = (typeof POSES)[number];
+export type Pose = (typeof POSES)[number];
 /** How often each is struck. */
 const ODDS = [0.14, 0.13, 0.13, 0.12, 0.09, 0.1, 0.08, 0.11, 0.1];
 
@@ -117,7 +117,7 @@ const cross = (a: P3, b: P3): P3 => [
 const dot = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /** Rings of `n` points round a path. */
-function tube(path: P3[], girths: (Girth | number)[], n: number): P3[][] {
+export function tube(path: P3[], girths: (Girth | number)[], n: number): P3[][] {
   const way = path.map((_, i) =>
     unit(add(path[Math.min(path.length - 1, i + 1)], path[Math.max(0, i - 1)], -1)),
   );
@@ -141,7 +141,10 @@ function tube(path: P3[], girths: (Girth | number)[], n: number): P3[][] {
 }
 
 /** Level ovals above each other: height, half the width, front and back. */
-const ovals = (rows: [h: number, w: number, front: number, back: number][], n: number): P3[][] =>
+export const ovals = (
+  rows: [h: number, w: number, front: number, back: number][],
+  n: number,
+): P3[][] =>
   rows.map(([h, w, front, back]) =>
     Array.from({ length: n }, (_, k): P3 => {
       const t = (k / n) * Math.PI * 2;
@@ -161,12 +164,16 @@ function face(u: number, h: number): number {
   return (front + back) / 2 + ((front - back) / 2) * Math.sqrt(Math.max(0, 1 - (u / w) ** 2));
 }
 
-/** Somebody standing at (x, y, z), looking along `yaw` (0 = +z). `r`: four chances (0..1). */
+/**
+ * Somebody standing at (x, y, z), looking along `yaw` (0 = +z), in the pose `strike` or any.
+ * `r`: four chances (0..1).
+ */
 export function supporter(
-  m: HdMasonry,
+  m: Pick<HdMasonry, 'rounded'>,
   [x, y, z]: [number, number, number],
   yaw: number,
   r: [number, number, number, number],
+  strike?: Pose,
 ): void {
   const rnd = mulberry32(Math.floor(r[0] * 1e6) * 31 + Math.floor(r[1] * 1e6) + r[2] * 1e5);
   const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
@@ -176,6 +183,7 @@ export function supporter(
   const fan = rnd() < 0.3;
   let chance = rnd();
   const pose =
+    strike ??
     POSES[
       Math.max(
         0,

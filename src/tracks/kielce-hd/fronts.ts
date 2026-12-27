@@ -50,6 +50,25 @@ export class Fronts {
     return false;
   }
 
+  /**
+   * Is this the board under the eaves of a house with a photographed front? The photograph has
+   * its own cornice there, and the two would run through each other.
+   */
+  hidesBoard(p: number[][]): boolean {
+    const [x, z] = [(p[0][0] + p[1][0]) / 2, (p[0][2] + p[1][2]) / 2];
+    const [bx, bz] = [p[1][0] - p[0][0], p[1][2] - p[0][2]];
+    return this.pieces.some((w) => {
+      const [ex, ez] = [w.q[0] - w.p[0], w.q[2] - w.p[2]];
+      const l = Math.hypot(ex, ez);
+      const [dx, dz] = [x - w.p[0], z - w.p[2]];
+      const at = (dx * ex + dz * ez) / l;
+      const out = (dz * ex - dx * ez) / l;
+      const turn = (bx * ex + bz * ez) / l / Math.hypot(bx, bz);
+      const under = w.y1 - p[2][1];
+      return at > -0.5 && at < l + 0.5 && out > 0 && out < 0.9 && turn > 0.95 && under < 0.9;
+    });
+  }
+
   build(relief: (x: number, z: number) => Put, flat: (x: number, z: number) => Put): void {
     for (const { front, a, b, p, q, y0, y1 } of this.pieces) {
       const len = total(front.line);

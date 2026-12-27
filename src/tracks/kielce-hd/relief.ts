@@ -322,7 +322,7 @@ export function hash(...v: number[]): number {
 
 export type ReliefLayer = 'house' | 'tenement' | 'tenementArch' | 'block' | 'blockPlain' | 'public';
 
-/** Windows of a wall with `bays` × `floors` of them; `house` is the same number all round it. */
+/** Windows of a wall with `bays` (or none) × `floors` of them; `house` is the same number all round it. */
 export function windows(
   w: Wall,
   layer: ReliefLayer,

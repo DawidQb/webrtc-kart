@@ -263,7 +263,9 @@ function building(
     const [tu, tv] = layer === 'blockPlain' ? [3, 2] : s.tile;
     const bn = layer === 'blockPlain' ? Math.max(1, Math.round(len / 3.6)) : bays;
     const w0 = (off + i) % 3;
-    if (plain) quad(base + clear, top, 'plaster', [0, len / 6, 0, (top - base) / 6]);
+    // (Not where windows are cut into the wall itself: it would cover them.)
+    if (plain && (!m.fine || b.type === 'church'))
+      quad(base + clear, top, 'plaster', [0, len / 6, 0, (top - base) / 6]);
     if (b.type === 'church' && near && len > 2) churchWindows(m, p, q, base, top - base);
     else {
       let from = 0;

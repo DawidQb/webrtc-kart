@@ -100,7 +100,7 @@ export const KNOWN: [x: number, z: number, s: Scheme][] = [
   [1434, -1774, SUNNY],
   [1490, -1826, { sections: [0xe0d6cd], stairs: 0xb8613f, gable: 0xf8f7f1 }],
   [1465, -1811, { sections: [0xf3d3ab], gable: 0xf3d3ab }],
-  [1369, -1838, { sections: [0xdcc9b6, 0xb79a86], gable: 0xb89c8a, blank: true }],
+  [1369, -1838, { sections: [0xdcc9b6, 0xb79a86], gable: 0xd3bba9, blank: true }],
   [1711, -1831, { sections: [LEAF], gable: LEAF, corner: true }],
   [1751.5, -1818, { sections: [HONEY, YELLOW], hat: 0xf0ecb0, gable: HONEY, corner: true }],
   [1308, -1745, PALE],

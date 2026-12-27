@@ -1,7 +1,7 @@
 import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
-import type { Section, Town } from '../real-town/spec';
+import type { Lettering, Section, Town } from '../real-town/spec';
 import { buildCampus, campus, campusFacades, campusLetters, isCampus } from './campus';
 import { hedwigChurch, isNave } from './church';
 import { hostel, middle, storeysOf } from './flats';
@@ -10,6 +10,7 @@ import { gateGround, isGate, politechnikaGate, SQUARE } from './gate';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
 import { BEND, buildSchools, isCollege, schoolFacades, schoolParts } from './school';
+import { buildStatues } from './statues';
 import { hdTownHall } from './town-hall';
 
 /**
@@ -49,10 +50,13 @@ const inside = ({ ring }: Building, [x, z]: [number, number]) => {
   return odd;
 };
 
+/** A row of stalls that the map has right before the shops of Sienkiewicza 58. */
+const isStall = (b: Building) => b.type === 'shed' && inside(b, [-555, -126]);
+
 const buildings = () => [
   ...KIELCE.map
     .buildings()
-    .filter((b) => ![isNave, isGate, isCampus, isCollege].some((own) => own(b)))
+    .filter((b) => ![isNave, isGate, isCampus, isCollege, isStall].some((own) => own(b)))
     .flatMap((b): Building | Building[] => {
       const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
       if (known) return { ...b, floors: known.floors, roof: known.roof ?? b.roof };
@@ -63,6 +67,15 @@ const buildings = () => [
     }),
   ...campus(),
 ];
+
+/** Letters that hang in front of their wall, clear of its eaves, and stand out from it. */
+const hung = (l: Lettering): Lettering => {
+  if (l.text === 'KIELCE') return { ...l, up: 13.2 };
+  if (l.text !== 'GALERIA ECHO' || l.bend) return l;
+  // (The map's wall is a step further out than the plain town's letters.)
+  const [nx, nz] = [0.753, 0.658];
+  return { ...l, x: l.x + nx * 1.1, z: l.z + nz * 1.1, face: [nx, nz], fg: '#a3222b' };
+};
 
 /** The lap's sections, with an own railing round the bend by the school. */
 const sections = KIELCE.sections.flatMap((s): Section[] => {
@@ -76,6 +89,22 @@ const sections = KIELCE.sections.flatMap((s): Section[] => {
 });
 
 /** Kielce, corrected where photographs show better. */
+/** On the beam over the start (its middle is at x, z), for those before it and behind it. */
+const GANTRY = [1, -1].map((side): Lettering => {
+  const face: [number, number] = [0.981 * side, 0.193 * side];
+  return {
+    x: 60.03 + face[0] * 0.17,
+    z: -27.14 + face[1] * 0.17,
+    ground: [60.03, -27.14],
+    up: 5.93,
+    face,
+    w: 7.4,
+    h: 0.86,
+    fg: '#ffffff',
+    text: 'START  ·  META',
+  };
+});
+
 export const KIELCE_HD: Town = {
   ...KIELCE,
   // More people have come to see this one.
@@ -89,19 +118,20 @@ export const KIELCE_HD: Town = {
   get trees() {
     return [...KIELCE.trees, ...estateTrees()];
   },
-  // (The lamps of the Rynek have the same cast feet as those in Sienkiewicza.)
-  lamps: KIELCE.lamps.map((l) => (l.from < 0.01 ? { ...l, kind: 'crook' } : l)),
+  // (The lamps round the Rynek have the same cast feet as those in Sienkiewicza.)
+  lamps: KIELCE.lamps.map((l) => (l.kind === 'lantern' ? { ...l, kind: 'crook' } : l)),
   landmarks: (m, t, terrain) => {
     buildLandmarks(m, t, terrain, {
       hall: (y) => hdTownHall(m as HdMasonry, y),
       plaza: () => koronaPlaza(m as HdMasonry, terrain),
+      statues: () => buildStatues(m as HdMasonry, terrain),
     });
     hedwigChurch(m as HdMasonry, terrain);
     politechnikaGate(m as HdMasonry, terrain);
     buildCampus(m as HdMasonry, terrain);
     buildSchools(m as HdMasonry, t, terrain);
   },
-  letters: [...koronaLetters(KIELCE.letters ?? []), ...campusLetters()],
+  letters: [...koronaLetters(KIELCE.letters ?? []).map(hung), ...campusLetters(), ...GANTRY],
   facades: [
     ...HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false as const }) })),
     ...campusFacades(),

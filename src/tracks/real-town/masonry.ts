@@ -139,6 +139,11 @@ export class Masonry {
     }
   }
 
+  /** A sheet of glass one can walk round, as a thin box. */
+  pane([x, y, z]: number[], size: [number, number, number], a: number, hex: number): void {
+    this.box(x, y, z, size, a, 'plaster', hex);
+  }
+
   /** A box standing on y, turned by `a` (radians from +x towards +z). */
   box(
     x: number,

@@ -61,7 +61,9 @@ export function buildProps(
     const e = t.pointAt(s, sd * (o - 2.6));
     m.busy.push([p.x, p.z, 0.15]);
     m.goto(p.x, p.z, true);
-    m.box(p.x, p.y - 0.6, p.z, [0.17, 9.2, 0.17], -p.yaw, 'sheet', steel);
+    // (Beside a bridge it stands down on the bank.)
+    const foot = m.fine ? Math.max(0.6, p.y - terrain.heightAt(p.x, p.z) + 0.3) : 0.6;
+    m.box(p.x, p.y - foot, p.z, [0.17, 8.6 + foot, 0.17], -p.yaw, 'sheet', steel);
     beam(m, [p.x, p.y + 8.5, p.z], [e.x, e.y + 8.9, e.z], [0.09, 0.09], 'sheet', steel);
     m.box(e.x, e.y + 8.84, e.z, [0.95, 0.12, 0.34], -p.yaw, 'plaster', 0xe9ecec);
   };
@@ -330,7 +332,7 @@ function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGrou
   // Panes between the posts, off the ground.
   const pane = (u: number, out: number, w: number, turn: number) => {
     const q = at(u, out);
-    m.box(q.x, p.y + 0.3, q.z, [w, 1.9, 0.03], turn, 'plaster', 0xa9c3cb);
+    m.pane([q.x, p.y + 0.3, q.z], [w, 1.9, 0.03], turn, 0xa9c3cb);
   };
   for (const u of [-1.335, 0, 1.335]) pane(u, 0.75, 1.24, a);
   pane(-2, 0.1, 1.2, a + Math.PI / 2);
@@ -514,18 +516,51 @@ function buildSigns(
     // Facing the drivers: its right is their right.
     const rx = -Math.cos(p.yaw);
     const rz = Math.sin(p.yaw);
-    const v = pos.length / 3;
-    for (const [a, b] of [
+    const corners = [
       [-1, 0],
       [1, 0],
       [1, 1],
       [-1, 1],
-    ]) {
-      pos.push(p.x + (rx * a * s.w) / 2, p.y + s.y + b * s.h, p.z + (rz * a * s.w) / 2);
-      uv.push(...cell(i, (a + 1) / 2, b));
-    }
-    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    ];
+    /** Its corners `back` behind it, in the order of somebody who looks at it from there. */
+    const behind = (back: number) =>
+      corners.map(([a, b]) => [
+        p.x - (rx * a * s.w) / 2 + Math.sin(p.yaw) * back,
+        p.y + s.y + b * s.h,
+        p.z - (rz * a * s.w) / 2 + Math.cos(p.yaw) * back,
+      ]);
+    const face = (at: number[][]) => {
+      const v = pos.length / 3;
+      corners.forEach(([a, b], k) => {
+        pos.push(...at[k]);
+        uv.push(...cell(i, (a + 1) / 2, b));
+      });
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    face(
+      corners.map(([a, b]) => [
+        p.x + (rx * a * s.w) / 2,
+        p.y + s.y + b * s.h,
+        p.z + (rz * a * s.w) / 2,
+      ]),
+    );
     m.goto(p.x, p.z, true);
+    if (m.fine) {
+      // Streets have their names on both sides of a plate; the back of a road sign is bare.
+      const bare = (at: number[][]) =>
+        m.face(
+          at,
+          corners.map(([a, b]) => [((a + 1) * s.w) / 12, (b * s.h) / 6]),
+          'sheet',
+          0xc3c8ca,
+        );
+      bare(behind(0.015));
+      if (s.w <= 2.5) {
+        face(behind(0.125));
+        const [a, b, c, d] = behind(0.11);
+        bare([b, a, d, c]);
+      }
+    }
     for (const k of s.w > 2.5 ? [-0.38, 0.38] : [0]) {
       const back = 0.07;
       m.box(
@@ -554,7 +589,10 @@ function buildSigns(
       const z = s.z - nx * side - nz * back;
       const v = pos.length / 3;
       pos.push(x, y, z, x, y + s.h, z);
-      uv.push(...cell(row, k / n, 0), ...cell(row, k / n, 1));
+      // (Up to its edge, a picture has a line of its neighbour's colour in it.)
+      const [du, dv] = m.fine ? [0.02, 0.05] : [0, 0];
+      const f = du + (k / n) * (1 - 2 * du);
+      uv.push(...cell(row, f, dv), ...cell(row, f, 1 - dv));
       if (k < n) idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
     }
   });

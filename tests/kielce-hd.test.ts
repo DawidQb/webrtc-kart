@@ -6,14 +6,19 @@ import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
 import { buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
 import { isCampus } from '../src/tracks/kielce-hd/campus';
+import { onWheels } from '../src/tracks/kielce-hd/cars';
 import { isNave } from '../src/tracks/kielce-hd/church';
+import { groundUnder } from '../src/tracks/kielce-hd/footing';
+import { Fronts } from '../src/tracks/kielce-hd/fronts';
 import { isGate, politechnikaGate, SQUARE } from '../src/tracks/kielce-hd/gate';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
+import { Wall, windows } from '../src/tracks/kielce-hd/relief';
 import { isCollege } from '../src/tracks/kielce-hd/school';
+import { buildStatues } from '../src/tracks/kielce-hd/statues';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
 import { MAP } from '../src/tracks/kielce-real/data';
 import { KIELCE } from '../src/tracks/kielce-real/town';
@@ -255,6 +260,21 @@ describe('Kielce High-Res', () => {
     expect(nearest).toBeGreaterThan(t.wallOffset - 0.2);
   }, 60_000);
 
+  /** Between the rings of a body: positive if its faces look outwards. */
+  const volume = (rows: number[][][]) => {
+    const n = rows[0].length;
+    const m = rows.flat().reduce((s, p) => s.map((v, i) => v + p[i]), [0, 0, 0]);
+    const at = (i: number, j: number) =>
+      new THREE.Vector3(...(rows[i][j % n].map((v, q) => v - m[q] / (rows.length * n)) as P3));
+    let sum = 0;
+    for (let i = 0; i + 1 < rows.length; i++)
+      for (let j = 0; j < n; j++) {
+        const [a, b, c, d] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+        sum += a.dot(b.clone().cross(c)) + a.dot(c.clone().cross(d));
+      }
+    return sum;
+  };
+
   it('has more spectators than the true-scale Kielce, each a whole body', () => {
     KIELCE.people!.forEach(([, , every], i) =>
       expect(KIELCE_HD.people![i][2]).toBeLessThan(every * 0.7),
@@ -279,19 +299,7 @@ describe('Kielce High-Res', () => {
           if (which === 'near') top = Math.max(top, ...rows.flat().map((p) => p[1]));
           seen.add(hex(0, 0).toString(16));
           if (open || rows.length < 3) return;
-          // Its faces look outwards: the volume between them is positive.
-          const m = rows.flat().reduce((s, p) => s.map((v, i) => v + p[i]), [0, 0, 0]);
-          const at = (i: number, j: number) =>
-            new THREE.Vector3(
-              ...(rows[i][j % n].map((v, q) => v - m[q] / (rows.length * n)) as P3),
-            );
-          let volume = 0;
-          for (let i = 0; i + 1 < rows.length; i++)
-            for (let j = 0; j < n; j++) {
-              const [a, b, c, d] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
-              volume += a.dot(b.clone().cross(c)) + a.dot(c.clone().cross(d));
-            }
-          volumes.push(volume);
+          volumes.push(volume(rows));
         };
       const m = { rounded: () => ({ near: net('near'), far: net('far') }) };
       const chance = [rnd(), rnd(), rnd(), rnd()] as [number, number, number, number];
@@ -307,9 +315,136 @@ describe('Kielce High-Res', () => {
     expect(seen.size).toBeGreaterThan(25);
   });
 
+  it('knows the ground beside the lap: pavement, verge, and the river bank below a bridge', () => {
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const ground = groundUnder(t, KIELCE_HD, terrain);
+    const step = (name: string, own: number) => {
+      const { from, to } = KIELCE_HD.sections.find((s) => s.name === name)!;
+      const p = t.pointAt(((from + to) / 2) * t.length, t.wallOffset + own);
+      return ground(p.x, p.z) - p.y;
+    };
+    expect(step('sienkiewicza', 1)).toBeCloseTo(0.058);
+    expect(step('szydlowek', 1)).toBeCloseTo(-0.03);
+    expect(step('silnica', 0.1)).toBeCloseTo(0.08);
+    expect(step('silnica', 1)).toBeLessThan(-0.35);
+    expect(step('most', 1)).toBeLessThan(-1);
+  });
+
+  it('stands a car on all its wheels, also on a slope', () => {
+    const slope = (x: number, z: number) => 5 + 0.08 * x - 0.05 * z;
+    for (const a of [0, 1, 2.5, -2]) {
+      const m = onWheels(new THREE.Matrix4(), [3, 9, 4], a, slope);
+      expect(m.determinant()).toBeCloseTo(1);
+      for (const [u, v] of [
+        [1.3, 0.7],
+        [1.3, -0.7],
+        [-1.3, 0.7],
+        [-1.3, -0.7],
+      ]) {
+        const p = new THREE.Vector3(u, 0, v).applyMatrix4(m);
+        expect(Math.abs(p.y - slope(p.x, p.z))).toBeLessThan(0.02);
+      }
+      // Its nose still points along `a`.
+      const nose = new THREE.Vector3(1, 0, 0).transformDirection(m);
+      expect(nose.x * Math.cos(a) + nose.z * Math.sin(a)).toBeGreaterThan(0.99);
+    }
+    // (Half on a wall it stays level.)
+    const wall = onWheels(new THREE.Matrix4(), [0, 9, 0], 0, (x) => (x > 0 ? 9 : 4));
+    expect(new THREE.Vector3(1, 0, 0).applyMatrix4(wall).y).toBe(9);
+  });
+
+  it('stands the boar, the coach, the flags and the fountain on the ground, clear of the race', () => {
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
+    /** The lowest point of what stands within three metres of a place. */
+    const feet = new Map<string, number>();
+    const volumes: number[] = [];
+    const seen = (which: string, x: number, z: number, rows: number[][][]) => {
+      const key = `${which} ${Math.round(x / 6)},${Math.round(z / 6)}`;
+      const low = Math.min(...rows.flat().map((p) => p[1] - terrain.heightAt(p[0], p[2])));
+      feet.set(key, Math.min(feet.get(key) ?? 99, low));
+    };
+    const rounded = vi.spyOn(m, 'rounded').mockImplementation((x, z) => {
+      expect(offLap([x, z])).toBeGreaterThan(t.wallOffset + 2);
+      const net =
+        (which: string): Net =>
+        (rows, _hex, { open }) => {
+          seen(which, x, z, rows);
+          if (!open && rows.length > 2) volumes.push(volume(rows));
+        };
+      return { near: net('near'), far: net('far') };
+    });
+    buildStatues(m, terrain);
+    expect(rounded.mock.calls.length).toBeGreaterThan(20);
+    expect(volumes.length).toBeGreaterThan(150);
+    expect(Math.min(...volumes)).toBeGreaterThan(0);
+    // From close by and from afar: nothing hangs in the air (the coach is on a wall, and so are
+    // its passengers; the boar has a slab of its own).
+    for (const [key, low] of feet) expect(low, key).toBeLessThan(1.6);
+    const at = (x: number, z: number, which = 'near') =>
+      feet.get(`${which} ${Math.round(x / 6)},${Math.round(z / 6)}`)!;
+    for (const which of ['near', 'far']) {
+      expect(at(-258, 49, which)).toBeLessThan(0.35);
+      expect(at(22, 4, which)).toBeLessThan(0.02);
+      expect(at(-724, -404, which)).toBeLessThan(0.02);
+    }
+  });
+
+  it('names the start on both sides of its gantry', () => {
+    const [a, b] = KIELCE_HD.letters!.filter((l) => l.text.startsWith('START'));
+    const beam = t.pointAt(0, 0);
+    for (const l of [a, b]) {
+      expect(l.up).toBeGreaterThan(5.4);
+      expect(l.up + l.h / 2).toBeLessThan(6.6);
+      expect(l.w).toBeLessThan(2 * t.halfWidth + 3);
+      // Just before the beam's face, which is 0.15 m from its middle.
+      const off = (l.x - beam.x) * l.face![0] + (l.z - beam.z) * l.face![1];
+      expect(off).toBeGreaterThan(0.155);
+      expect(off).toBeLessThan(0.2);
+    }
+    expect(a.face![0]).toBeCloseTo(-b.face![0]);
+    expect(KIELCE.letters!.some((l) => l.text.startsWith('START'))).toBe(false);
+  });
+
+  it('leaves out windows where the wall has no room, and stalls before the shops', () => {
+    const codes = new Set<number>();
+    const put = (_: number[][], __: number[][], code: number) => void codes.add(code);
+    const wall = new Wall(put, [0, 0, 0], [0.9, 0], 7, 0xddccaa);
+    windows(wall, 'public', 0, 2, [0, 0], 0.4);
+    expect(Math.max(...codes)).toBeLessThan(64);
+    const front: P2 = [-555, -126];
+    const at = (town: typeof KIELCE) =>
+      town.map.buildings().filter(({ ring }) =>
+        contains(
+          Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
+          front,
+        ),
+      );
+    expect(at(KIELCE)).toHaveLength(1);
+    expect(at(KIELCE_HD)).toHaveLength(0);
+  });
+
+  it('has one cornice on a photographed house, not a board through it', () => {
+    const fronts = new Fronts();
+    const [a, b] = FRONTS[1].line;
+    const quad = (y0: number, y1: number, out: number) => {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [nx, nz] = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l].map((v) => v * out);
+      const at = (p: P2, y: number) => [p[0] + nx, y, p[1] + nz];
+      return [at(a, y0), at(b, y0), at(b, y1), at(a, y1)];
+    };
+    expect(fronts.hidesBoard(quad(26, 26.24, 0.4))).toBe(false);
+    expect(fronts.take(quad(18, 26.5, 0), 'tenement')).toBe(true);
+    expect(fronts.hidesBoard(quad(26, 26.24, 0.4))).toBe(true);
+    // The one at the back, and a lower one, stay.
+    expect(fronts.hidesBoard(quad(26, 26.24, -9))).toBe(false);
+    expect(fronts.hidesBoard(quad(20, 20.24, 0.4))).toBe(false);
+  });
+
   it('draws walls, trees and cars more simply from afar, and still more so under strain', () => {
     const scene = new THREE.Scene();
     const lamps = vi.spyOn(HdMasonry.prototype, 'standing');
+    const people = vi.spyOn(HdMasonry.prototype, 'rounded');
     const view = buildTrackView(t, scene);
     // The lamps of Sienkiewicza stand beside the lap, and in nobody's house.
     const at = lamps.mock.calls;
@@ -325,6 +460,14 @@ describe('Kielce High-Res', () => {
       expect(houses.some((h) => contains(h, p))).toBe(false);
     }
     lamps.mockRestore();
+    // Nobody hangs in the air beyond the railing of a bridge (the statues are further off).
+    const ground = groundUnder(t, KIELCE_HD, buildTerrain(t, KIELCE_HD));
+    expect(people.mock.calls.length).toBeGreaterThan(300);
+    for (const [x, z] of people.mock.calls) {
+      const { s, d } = t.project(x, ground(x, z), z);
+      if (offLap([x, z]) < 16) expect(t.pointAt(s, d).y - ground(x, z)).toBeLessThan(0.7);
+    }
+    people.mockRestore();
     const lods: THREE.LOD[] = [];
     const batches: THREE.BatchedMesh[] = [];
     view.group.traverse((o) => {
@@ -334,6 +477,20 @@ describe('Kielce High-Res', () => {
     expect(lods.length).toBeGreaterThan(50);
     expect(batches).toHaveLength(1);
     expect(batches[0].instanceCount).toBeGreaterThan(300);
+    // Every wheel is on the ground, but for a few cars that stand across a step.
+    const place = new THREE.Matrix4();
+    let adrift = 0;
+    for (let i = 0; i < batches[0].instanceCount; i++) {
+      batches[0].getMatrixAt(i, place);
+      const gaps = [-1.3, 1.3].flatMap((u) =>
+        [-0.7, 0.7].map((v) => {
+          const p = new THREE.Vector3(u, 0, v).applyMatrix4(place);
+          return p.y - ground(p.x, p.z);
+        }),
+      );
+      if (Math.max(...gaps) > 0.08) adrift++;
+    }
+    expect(adrift).toBeLessThan(batches[0].instanceCount * 0.01);
     const near = lods.filter((l) => l.name.startsWith('near '));
     const far = () => Math.max(...near.map((l) => l.levels.at(-1)!.distance));
     const usual = far();

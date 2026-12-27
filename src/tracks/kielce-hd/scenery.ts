@@ -16,6 +16,7 @@ import type { Track } from '../track';
 import { kielceAssets } from './assets';
 import { buildBoards } from './boards';
 import { buildEstate, buildShrubs } from './estate';
+import { groundUnder } from './footing';
 import { HOLE, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
 import { HdMasonry, RELIEF_TO } from './masonry';
@@ -26,6 +27,28 @@ import { hdGround, hdRoadMaterials, streetTextures } from './street';
 import { KIELCE_HD } from './town';
 import { hdFoliage } from './trees';
 import { buildCars } from './cars';
+
+/** Panes that one can see through, with the sky in them: those of the bus shelters. */
+function glassPanes(panes: HdMasonry['panes']): THREE.Mesh[] {
+  if (!panes.length) return [];
+  const glass = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xa9c3cb,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    }),
+    panes.length,
+  );
+  const [m, size] = [new THREE.Matrix4(), new THREE.Vector3()];
+  panes.forEach(({ at: [x, y, z], size: s, a }, i) =>
+    glass.setMatrixAt(i, m.makeRotationY(-a).scale(size.fromArray(s)).setPosition(x, y, z)),
+  );
+  glass.name = 'glass';
+  return [glass];
+}
 
 /** The real Kielce with photographed materials, sky and leaves, its near walls in relief. */
 export function buildKielceHd(
@@ -60,16 +83,16 @@ export function buildKielceHd(
   const walls = townMaterial(assets);
   const [, colours, normals] = walls.textures;
   const street = streetTextures(assets);
-  const ground = hdGround(t, town, street.pairs, { colours, normals }, HOLE);
-  add(groundMesh(terrain, ground.material), koronaFloor(terrain, ground.floor));
+  const land = hdGround(t, town, street.pairs, { colours, normals }, HOLE);
+  add(groundMesh(terrain, land.material), koronaFloor(terrain, land.floor));
   const water = buildWater(t, town, terrain);
   add(water.mesh);
 
-  const { materials, textures } = hdRoadMaterials(ground.material, town, t, street.pairs);
+  const { materials, textures } = hdRoadMaterials(land.material, town, t, street.pairs);
   const streets = sideRoads(town, t);
   const road = buildRoad(t, town, materials, streets);
   add(...road.meshes);
-  disposables.push(...Object.values(materials), ...textures, ...ground.textures);
+  disposables.push(...Object.values(materials), ...textures, ...land.textures);
 
   const masonry = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
   const free = freeGround(town.map);
@@ -83,13 +106,19 @@ export function buildKielceHd(
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
-  standPeople(masonry, t, town, terrain, free, streets, (_, ...a) => supporter(masonry, ...a));
+  const ground = groundUnder(t, town, terrain);
+  standPeople(masonry, t, town, terrain, free, streets, (_, [x, y, z], ...a) => {
+    const foot = ground(x, z);
+    // (Nobody beyond the railing of a bridge.)
+    if (y - foot < 0.6) supporter(masonry, [x, foot, z], ...a);
+  });
   const shrubs = [...masonry.shrubs, ...buildEstate(masonry, t, town, terrain)];
   const built = masonry.build(walls.material);
   add(...built, ...props.meshes);
   // (Added again within a LOD, which takes them out of the group itself.)
   group.add(...built.filter((o) => !o.castShadow).map(nearOnly));
   streetLamps(masonry, t, town, free);
+  add(...glassPanes(masonry.panes));
   const near = masonry.buildNear(walls.material);
   group.add(...near.lods);
   disposables.push(...near.meshes.map((m) => m.geometry), ...props.textures);
@@ -99,7 +128,7 @@ export function buildKielceHd(
   const trees = buildTrees(t, town, terrain, free, foliage);
   // (Not the pictures: their cards would throw streaks of shade on each other.)
   for (const m of trees.meshes) m.receiveShadow = m.material !== foliage.far;
-  const cars = buildCars(masonry.cars);
+  const cars = buildCars(masonry.cars, ground);
   const beds = buildShrubs(shrubs, foliage.leaves);
   add(...beds.meshes);
   group.add(...beds.lods);

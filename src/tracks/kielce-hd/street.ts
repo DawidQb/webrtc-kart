@@ -138,6 +138,23 @@ function streetMaterial(
   return material;
 }
 
+/** Banners are printed on both sides: whoever is behind one can read it too. */
+function legibleBehind(material: THREE.Material, count: number): void {
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <map_fragment>',
+      `vec2 bannerAt = vMapUv;
+vec2 toRight = dFdx(vMapUv), upwards = dFdy(vMapUv);
+if (toRight.x * upwards.y < toRight.y * upwards.x) {
+  float k = bannerAt.x * ${count.toFixed(1)};
+  bannerAt.x = (floor(k) + 1.0 - fract(k)) / ${count.toFixed(1)};
+}
+diffuseColor *= textureGrad(map, bannerAt, toRight, upwards);`,
+    );
+  };
+  material.customProgramCacheKey = () => `banner ${count}`;
+}
+
 /** The road's materials, with photographs where the shared town has painted pictures. */
 export function hdRoadMaterials(
   ground: THREE.Material,
@@ -146,6 +163,7 @@ export function hdRoadMaterials(
   { setts, fans, paving, asphalt, old }: Record<RoadSurface, Pair>,
 ): { materials: Record<RoadMaterial, THREE.Material>; textures: THREE.Texture[] } {
   const painted = roadMaterials(ground, town.banners);
+  legibleBehind(painted.materials.banner, town.banners.length);
   const sienkiewicza = town.sections.find((s) => s.name === 'sienkiewicza')!;
   const bodzentynska = town.sections.find((s) => s.name === 'bodzentynska')!;
   // Along the road one unit of the texture is 3 m of setts.

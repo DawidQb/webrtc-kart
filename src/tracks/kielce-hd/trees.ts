@@ -357,7 +357,23 @@ else {
   const patch = far.onBeforeCompile;
   far.onBeforeCompile = (s, r) => {
     patch(s, r);
+    // Three pictures cross in each tree, and light shows where. One that turns to the camera does
+    // as well; every other tree has it the other way round.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vFlip;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+vec3 trunk = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+vec2 toEye = normalize(cameraPosition.xz - trunk.xz);
+vec3 aside = vec3(toEye.y, 0.0, -toEye.x) * (abs(position.z) < 0.01 ? position.x : 0.0);
+transformed.xz = (transpose(mat3(instanceMatrix)) * aside).xz / length(instanceMatrix[0].xyz);
+vFlip = fract(trunk.x * 0.37 + trunk.z * 0.61) < 0.5 ? 1.0 : -1.0;
+if (vFlip < 0.0) vMapUv.x = (2.0 * picture + 1.0) / ${names.length.toFixed(1)} - vMapUv.x;`,
+      );
     s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFlip;')
+      .replace('q.x *= gl_FrontFacing ? 1.0 : -1.0;', 'q.x *= vFlip;')
       .replace(
         '#include <map_fragment>',
         '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.8);',

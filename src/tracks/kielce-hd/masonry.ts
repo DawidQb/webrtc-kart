@@ -108,6 +108,17 @@ const RELIEF: Partial<Record<LayerName, [ReliefLayer | 'shop', number, number]>>
   shop: ['shop', 3, 2],
 };
 
+/** Walls shorter than this (m) have no windows. */
+const NARROW: Record<ReliefLayer | 'shop', number> = {
+  house: 2.05,
+  tenement: 1.67,
+  tenementArch: 1.67,
+  block: 2.2,
+  blockPlain: 2.2,
+  public: 2.23,
+  shop: 1.67,
+};
+
 /** Side of the squares that change between relief and picture (m), and how far off they do. */
 const CELL = 56;
 export const RELIEF_TO = 150;
@@ -158,6 +169,8 @@ export class HdMasonry extends Masonry {
   readonly fronts: Fronts;
   /** Hedges and the like, that landmarks have. */
   readonly shrubs: Shrub[] = [];
+  /** Sheets of glass that one can see through: where each stands, its size and its turn. */
+  readonly panes: { at: number[]; size: number[]; a: number }[] = [];
   /** How high the block with the painted kite is. */
   kiteTop = 0;
   /** Along the feet of the blocks of flats near the lap. */
@@ -191,15 +204,26 @@ export class HdMasonry extends Masonry {
   override face(p: number[][], uv: number[][], layer: LayerName, hex: number, shade = 1): void {
     const wall = p.length === 4 && Math.abs(p[0][1] - p[1][1]) < 1e-6 && upright(p);
     if (wall && this.fronts.take(p, layer)) return;
+    const board = wall && layer === 'plaster' && p[2][1] - p[1][1] < 0.3;
+    if (board && this.fronts.hidesBoard(p)) return;
     const relief = wall ? RELIEF[layer] : undefined;
     const mid = [(p[0][0] + p[1][0]) / 2, (p[0][2] + p[1][2]) / 2];
     if (relief) {
+      // Round a corner in short steps the wall has no room for windows.
+      const l = Math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]);
+      const bare = l < NARROW[relief[0]];
+      const far = (chunk: Chunk) => {
+        const h = (p[2][1] - p[1][1]) / 6;
+        const plain = p.map((_, i) => [i === 1 || i === 2 ? l / 6 : 0, i > 1 ? h : 0]);
+        const code = bare ? this.code(p, 'plaster', hex) : LAYER[layer];
+        this.put(chunk, p, bare ? plain : uv, code, hex, shade, this.open);
+      };
       const lap = this.find(mid[0], mid[1]);
       const [ex, ez] = [p[1][0] - p[0][0], p[1][2] - p[0][2]];
       // (Backs of houses only where they are very near.)
       if (lap && (lap.d < 18 || lap.dz * ex - lap.dx * ez > -0.15 * lap.d * Math.hypot(ex, ez))) {
         const cell = this.cell(mid[0], mid[1]);
-        this.put(cell.flat, p, uv, LAYER[layer], hex, shade, this.open);
+        far(cell.flat);
         const [kind, tu, tv] = relief;
         const w = new Wall(
           this.into(cell.relief),
@@ -208,7 +232,7 @@ export class HdMasonry extends Masonry {
           p[2][1] - p[1][1],
           hex,
         );
-        const bays = Math.max(1, Math.round(Math.abs(uv[1][0] - uv[0][0]) * tu));
+        const bays = bare ? 0 : Math.max(1, Math.round(Math.abs(uv[1][0] - uv[0][0]) * tu));
         // (All walls of a house stand on one level.)
         const house = hash(hex, p[0][1] * 7, Math.round(mid[0] / 90), Math.round(mid[1] / 90));
         if (kind === 'shop') shops(w, bays, house);
@@ -221,10 +245,14 @@ export class HdMasonry extends Masonry {
             [Math.round(uv[0][0] * tu), Math.round(uv[0][1] * tv)],
             house,
           );
-        return;
-      }
+      } else far(this.chunk);
+      return;
     }
     this.put(this.chunk, p, uv, this.code(p, layer, hex), hex, shade, this.open);
+  }
+
+  override pane(at: number[], size: [number, number, number], a: number): void {
+    this.panes.push({ at, size, a });
   }
 
   override flats(w: FlatsWall): void {

@@ -99,8 +99,11 @@ export function buildLandmarks(
   m: Masonry,
   t: Track,
   terrain: RealTerrain,
-  /** Builds these in place of the ones below: the town hall (at height y), Korona's plaza. */
-  own: { hall?: (y: number) => void; plaza?: () => void } = {},
+  /**
+   * Builds these in place of the ones below: the town hall (at height y), Korona's plaza, and
+   * the pump, the fountain, the boar, the bronze coach and the flags beside it.
+   */
+  own: { hall?: (y: number) => void; plaza?: () => void; statues?: () => void } = {},
 ): void {
   const stand = (
     build: (k: Kit) => void,
@@ -111,11 +114,12 @@ export function buildLandmarks(
   ) => standKit(m, terrain, build, surfaceOf, at, facing(...face), scale, sink);
   const site = (name: string) => LANDMARK_SITES[name];
 
-  rynek(m, terrain, stand, own.hall);
+  own.statues?.();
+  rynek(m, terrain, stand, !own.statues, own.hall);
   promenade(m, t);
-  artists(m, terrain, stand);
+  artists(m, terrain, stand, !own.statues);
   railwayStation(m, terrain);
-  busStation(m, terrain, stand);
+  busStation(m, terrain, stand, !own.statues);
   {
     const [x, z] = site('Kościół pw. Świętego Krzyża');
     stand(holyCross, [x, z], [0.91, -0.41]);
@@ -162,7 +166,13 @@ function wing(
 }
 
 /** The Rynek: the town hall with its court, the pump, cafés, benches and the flower tubs. */
-function rynek(m: Masonry, terrain: RealTerrain, stand: Stand, hall?: (y: number) => void): void {
+function rynek(
+  m: Masonry,
+  terrain: RealTerrain,
+  stand: Stand,
+  statues: boolean,
+  hall?: (y: number) => void,
+): void {
   const y = terrain.heightAt(-22, -20);
   m.goto(-59, -41);
   if (hall) hall(y);
@@ -173,7 +183,7 @@ function rynek(m: Masonry, terrain: RealTerrain, stand: Stand, hall?: (y: number
     wing(m, y, [-84, -85.6], [-108.7, -32.6], 12, 11.4, stone, C.roofRed);
     stand(townHall, [-31.6, -23.2], [0.91, 0.41], [1.12, 1, 1], 0.1);
   }
-  stand(pump, [31, -9], [0, -1]);
+  if (statues) stand(pump, [31, -9], [0, -1]);
 
   const h = (x: number, z: number) => terrain.heightAt(x, z);
   m.goto(40, 0, true);
@@ -197,7 +207,7 @@ function rynek(m: Masonry, terrain: RealTerrain, stand: Stand, hall?: (y: number
     bench(m, x, h(x, z), z, a);
   for (let i = 0; i < 8; i++) tub(m, 30 + i * 4.2, h(30 + i * 4.2, -19), -19 + i * 0.4, 0.1);
   // The dry fountain: jets straight out of the paving.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < (statues ? 10 : 0); i++) {
     const [x, z] = [22 + (i % 5) * 1.8, 4 + Math.floor(i / 5) * 2.4];
     const top = 0.9 + ((i * 7) % 5) * 0.3;
     m.box(x, h(x, z), z, [0.07, top, 0.07], 0, 'plaster', 0xf4fafc);
@@ -239,13 +249,13 @@ function promenade(m: Masonry, t: Track): void {
 }
 
 /** Plac Artystów: the row of granite pillars, the terraces, and Kiełek the boar. */
-function artists(m: Masonry, terrain: RealTerrain, stand: Stand): void {
+function artists(m: Masonry, terrain: RealTerrain, stand: Stand, statues: boolean): void {
   const out: P2 = [-0.45, 0.893]; // away from the street
   for (let i = 0; i < 7; i++) {
     const [x, z] = [-273.5 + out[0] * i * 5.2, 50 + out[1] * i * 5.2];
     if (clear(x, z, 0.8)) stand(obelisk, [x, z], [0.893, 0.45], [1.15, 0.85, 1.15]);
   }
-  stand(boar, BOAR, [0.45, -0.893], [1.25, 1.25, 1.25]);
+  if (statues) stand(boar, BOAR, [0.45, -0.893], [1.25, 1.25, 1.25]);
   // Low granite terraces up the slope at the back of the square.
   const a = Math.atan2(-0.45, -0.893);
   for (let i = 0; i < 4; i++) {
@@ -293,7 +303,7 @@ function railwayStation(m: Masonry, terrain: RealTerrain): void {
  * on columns, a bronze-brown cone, a band of windows, and a dome covered in round skylights.
  * In front of it, terraces of rust-coloured steel, and a monument to old coaches.
  */
-function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
+function busStation(m: Masonry, terrain: RealTerrain, stand: Stand, statues: boolean): void {
   const [cx, cz] = STATION;
   const y = terrain.heightAt(cx, cz);
   m.goto(cx, cz);
@@ -467,14 +477,14 @@ function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
     }
   }
   // Flags, and the bronze coach with its passengers.
-  [0xc8202f, 0xf4f4f1, 0x24489c].forEach((hex, i) => {
+  (statues ? [0xc8202f, 0xf4f4f1, 0x24489c] : []).forEach((hex, i) => {
     const [x, z] = [-724 + i * 3.4, -404 + i * 2.6];
     const g = terrain.heightAt(x, z);
     m.goto(x, z, true);
     m.box(x, g - 0.3, z, [0.13, 10.5, 0.13], 0, 'sheet', 0xe6e8e9);
     m.box(x + 0.75, g + 6, z, [1.35, 4, 0.05], 0.15, 'plaster', hex);
   });
-  stand(oldBus, [-739, -424], [-0.92, -0.38]);
+  if (statues) stand(oldBus, [-739, -424], [-0.92, -0.38]);
   // Coaches at the stands on the far side.
   for (let i = 0; i < 7; i++) {
     const a = -2.75 + i * 0.34;

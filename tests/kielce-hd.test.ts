@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
-import { KNOWN, plan } from '../src/tracks/kielce-hd/flats';
+import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
 import { isNave } from '../src/tracks/kielce-hd/church';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
@@ -41,6 +41,7 @@ describe('Kielce High-Res', () => {
       'Hałun',
       'Jankiewicz',
       'Kruk',
+      'Awoobis',
     ])
       expect(t.def.credits).toContain(who);
     expect(t.def.credits).toContain('CC BY-SA');
@@ -105,6 +106,14 @@ describe('Kielce High-Res', () => {
     }
   });
 
+  it('has the hostels of the Politechnika, with flat roofs', () => {
+    for (const h of HOSTELS) {
+      const mine = KIELCE_HD.map.buildings().filter((b) => hostel(middle(b.ring)) === h);
+      expect(mine.length, `hostel at ${h[0]}, ${h[1]}`).toBeGreaterThan(0);
+      for (const b of mine) expect([b.type, b.roof, b.floors]).toEqual(['block', 'flat', 9]);
+    }
+  });
+
   it('plants trees between the blocks, clear of them and of the lap', () => {
     const trees = estateTrees();
     expect(trees.length).toBeGreaterThan(150);
@@ -127,14 +136,8 @@ describe('Kielce High-Res', () => {
     const { count, pos } = KIELCE_HD.map.trees();
     const trees = Array.from({ length: count }, (_, i): P2 => [pos[i * 2], pos[i * 2 + 1]]);
     expect(trees.filter((p) => contains(HOLE, p))).toEqual([]);
-    for (const { ring } of KIELCE_HD.map.buildings()) {
-      let [x, z] = [0, 0];
-      for (let i = 0; i < ring.length; i += 2) {
-        x += (ring[i] * 2) / ring.length;
-        z += (ring[i + 1] * 2) / ring.length;
-      }
-      expect(contains(HOLE, [x, z])).toBe(false);
-    }
+    for (const { ring } of KIELCE_HD.map.buildings())
+      expect(contains(HOLE, middle(ring))).toBe(false);
   });
 
   it('has the church of Saint Hedwig once', () => {

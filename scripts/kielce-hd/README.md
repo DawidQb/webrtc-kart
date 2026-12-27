@@ -65,11 +65,15 @@ all by ceresina (2010 and 2011),
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Blocks that they don't show get
 colours of the same kind.
 
-Three more things are built after photographs, none of which is in the game:
+Four more things are built after photographs, none of which is in the game:
 
 - the **church of Saint Hedwig** on the estate (`church.ts`), and the straw and pink block behind it:
   [JKRUK 20190308 KOSCIOŁ SW JADWIGI KIELCE](https://commons.wikimedia.org/wiki/File:JKRUK_20190308_KOSCIO%C5%81_SW_JADWIGI_KIELCE_DSCN3938a.jpg)
   by Jarosław Kruk, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/);
+- the **students' hostels of the Politechnika**, their colours and those of two blocks behind them
+  (`flats.ts`): [360 Politechnika Świętokrzyska 4](https://commons.wikimedia.org/wiki/File:360_Politechnika_%C5%9Awi%C4%99tokrzyska_4.jpg)
+  by Awoobis (2023), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), a panorama whose
+  directions agree with the map to a fifth of a degree;
 - the **sunken plaza of Galeria Korona** with its lower and its middle entrance (`korona.ts`):
   [20130421 Kielce Galeria Korona 3164](https://commons.wikimedia.org/wiki/File:20130421_Kielce_Galeria_Korona_3164.jpg) by Jakub Hałun,
   [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), and

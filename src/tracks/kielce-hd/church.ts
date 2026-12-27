@@ -1,6 +1,7 @@
 import type { Building } from '../real-town/map';
 import { contains, type P2 } from '../real-town/roof';
 import type { RealTerrain } from '../real-town/terrain';
+import { middle } from './flats';
 import type { HdMasonry } from './masonry';
 import { CODE } from './materials';
 import { Wall, type Put } from './relief';
@@ -45,13 +46,7 @@ const RIDGE = [
 /** The parts of the map's church that this one takes the place of. */
 export const isNave = (b: Building): boolean => {
   if (b.type !== 'church') return false;
-  const n = b.ring.length / 2;
-  let [x, z] = [0, 0];
-  for (let i = 0; i < b.ring.length; i += 2) {
-    x += b.ring[i] / n;
-    z += b.ring[i + 1] / n;
-  }
-  return contains(PIERS, [x, z]) && b.ring.length > 40;
+  return contains(PIERS, middle(b.ring)) && b.ring.length > 40;
 };
 
 /** How high a pointed arch is `u` (-1 to 1) from its middle, as a share of its rise. */

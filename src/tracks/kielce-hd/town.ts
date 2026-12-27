@@ -3,6 +3,7 @@ import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
 import type { Town } from '../real-town/spec';
 import { hedwigChurch, isNave } from './church';
+import { hostel, middle } from './flats';
 import { estateGround, estateTrees } from './estate';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
@@ -51,7 +52,10 @@ const buildings = () =>
     .filter((b) => !isNave(b))
     .map((b) => {
       const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
-      return known ? { ...b, floors: known.floors, roof: known.roof ?? b.roof } : b;
+      if (known) return { ...b, floors: known.floors, roof: known.roof ?? b.roof };
+      return b.type === 'public' && hostel(middle(b.ring))
+        ? { ...b, type: 'block', roof: 'flat' }
+        : b;
     });
 
 /** Kielce, corrected where photographs show better. */

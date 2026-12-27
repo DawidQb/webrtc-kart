@@ -11,6 +11,7 @@ import { hash, pierced, Wall, type Opening, type Put, type Rect } from './relief
  *
  * The colours of the blocks by the lap are those in three photographs of the estate's skyline
  * (Wikimedia Commons, by "ceresina", 2010 and 2011), matched to the map from where they were taken.
+ * So are the students' hostels of the Politechnika, after a panorama by "Awoobis" (2023).
  */
 
 const APRICOT = 0xf3d3b3;
@@ -25,6 +26,7 @@ const WHITE = 0xf4f2ed;
 const LIME = 0xdfe8ae;
 const STRAW = 0xefe5c2;
 const ROSE = 0xe9b9b0;
+const PEACH: Scheme = { sections: [0xeed3bb], gable: 0xeed3bb };
 
 interface Scheme {
   /** Of each staircase, from west to east (or north to south). */
@@ -39,6 +41,8 @@ interface Scheme {
   strips?: number;
   /** This colour comes down over the others like a stair, from one end. */
   over?: number;
+  /** A students' hostel: rows of windows on both sides, and a glazed staircase that stands out. */
+  hostel?: boolean;
 }
 
 const GARDEN: Scheme = {
@@ -72,11 +76,37 @@ export const KNOWN: [x: number, z: number, s: Scheme][] = [
   [1752, -2058, { sections: [STRAW], strips: ROSE, gable: STRAW }],
   [1814, -1796, { sections: [YELLOW, MINT, YELLOW], hat: APRICOT, gable: CREAM }],
   [1791, -1745, { sections: [APRICOT, YELLOW, APRICOT], gable: APRICOT }],
+  // (Across the lawns from the hostels.)
+  [938, -262, PEACH],
+  [918, -206, PEACH],
   [1247, -2296, SKIES],
   [1313, -2345, SKIES],
   [1380, -2414, SKIES],
 ];
 const USUAL = [GARDEN, LIMES, SUNNY, CORALS, SKIES, { ...GARDEN, foot: undefined }, PALE];
+
+/** The hostels of the Politechnika: a point inside each, and its colour. */
+export const HOSTELS: [x: number, z: number, hex: number][] = [
+  [1027, -738, 0xdf949b],
+  [969, -702, 0xeae0b2],
+  [926, -729, 0xe3998f],
+  [927, -661, 0xefe2b8],
+  [872.5, -760, 0xefbf95],
+  [816, -792, 0xf0e4bc],
+];
+/** Which of them it is, or belongs to, by the middle of its outline. */
+export const hostel = ([x, z]: [number, number]) =>
+  HOSTELS.find(([a, b]) => Math.hypot(a - x, b - z) < 12);
+
+/** The middle of an outline's corners. */
+export const middle = (ring: ArrayLike<number>): [number, number] => {
+  let [x, z] = [0, 0];
+  for (let i = 0; i < ring.length; i += 2) {
+    x += (ring[i] * 2) / ring.length;
+    z += (ring[i + 1] * 2) / ring.length;
+  }
+  return [x, z];
+};
 
 /** Is it on the estate, or on another one? */
 const onEstate = (x: number, z: number) => x > 1180 && z < -1480;
@@ -116,11 +146,14 @@ export function plan(w: FlatsWall): Block {
   const [cx, cz] = [0, 1].map((k) => ring.reduce((s, p) => s + p[k], 0) / ring.length);
   const known = KNOWN.find(([x, z]) => Math.hypot(x - cx, z - cz) < 9);
   const look = hash(Math.round(cx), Math.round(cz));
+  const students = hostel([cx, cz]);
   const scheme: Scheme = known
     ? known[2]
-    : onEstate(cx, cz)
-      ? USUAL[Math.floor(look * USUAL.length)]
-      : { sections: [w.hex, blend(w.hex, WHITE, 0.55)], gable: w.hex };
+    : students
+      ? { sections: [students[2]], hostel: true }
+      : onEstate(cx, cz)
+        ? USUAL[Math.floor(look * USUAL.length)]
+        : { sections: [w.hex, blend(w.hex, WHITE, 0.55)], gable: w.hex };
   // Loggias look south, or west where a block stands the other way.
   const side: [number, number] = [-u[1], u[0]];
   const right = Math.abs(side[1]) > 0.45 ? side[1] > 0 : side[0] < 0;
@@ -170,12 +203,14 @@ export function flatsWall(
   const along = (c: number) =>
     (from[0] + ex * (c + 0.5) * cw) * p.u[0] + (from[1] + ez * (c + 0.5) * cw) * p.u[1] - p.a;
   const { scheme } = p;
+  if (scheme.hostel && L < 8)
+    return staircase(w, puts((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, nx, nz));
   const pattern = sunny ? SUN : BACK;
   const start = ((Math.round(along(0) / ROOM) % 4) + 4) % 4;
   const kind = (c: number): string => {
     if (L < 2.3) return 'b';
     if (gable) return floors > 6 && cols > 2 && c === cols >> 1 ? 'w' : 'b';
-    return pattern[(start + c) % 4];
+    return scheme.hostel ? 'r' : pattern[(start + c) % 4];
   };
   const hue = (c: number, f: number): number => {
     if (gable && scheme.over === undefined) {
@@ -237,7 +272,7 @@ function distant(w: Wall, kinds: string[], sunny: boolean, first: number, h: num
   const code = sunny ? CODE.flatsSun : CODE.flatsBack;
   const floors = h / FLOOR;
   w.panel([0, h, w.length, w.height], 0, RENDER);
-  if (kinds.every((k) => k !== 'b'))
+  if (kinds.every((k) => 'lws'.includes(k)))
     return w.panel([0, 0, w.length, h], 0, code, w.hex, 1, [
       first,
       floors,
@@ -249,8 +284,34 @@ function distant(w: Wall, kinds: string[], sunny: boolean, first: number, h: num
     if (k === 'b') w.panel(r, 0, RENDER);
     else w.panel(r, 0, CODE.flatsSun, w.hex, 1, [2, floors, 3, 0]);
   });
+  if (kinds[0] === 'r') for (let y = 0; y < h - 0.1; y += FLOOR) sill(w, [0.2, w.length - 0.2], y);
 }
 const FLOOR = 2.8;
+
+/** The pale slabs under a hostel's windows. */
+const sill = (w: Wall, [a, b]: [number, number], y: number) =>
+  w.panel([a, y + 0.22, b, y + 0.84], 0.05, RENDER, 0xdcd8d2);
+
+/** The glazed staircase of a hostel, with the way in. */
+function staircase(
+  { from, to, base, top }: FlatsWall,
+  { near, far }: { near: Put | null; far: Put },
+): void {
+  const h = top - base;
+  for (const put of near ? [far, near] : [far]) {
+    const w = new Wall(put, [from[0], base, from[1]], to, h, 0x353c42);
+    const l = w.length;
+    w.panel([0, 0, l, h - 0.5], 0, CODE.glazing, w.hex, 1, [0, h / 4.4, l / 6, 0]);
+    w.block([0, h - 0.5, l, h], 0.06, 0x8b9093, { code: CODE.paint });
+    if (put !== near) continue;
+    for (let y = FLOOR; y < h - 1; y += FLOOR)
+      w.block([0, y - 0.09, l, y + 0.09], 0.05, 0x5d656a, { code: CODE.paint });
+    if (l > 5) {
+      w.panel([l / 2 - 0.9, 0.02, l / 2 + 0.9, 2.3], 0.03, picture('glassDoor'), 0xffffff, 0.8);
+      entrance(w, l / 2, 0);
+    }
+  }
+}
 const RENDER = CODE.render;
 
 const pick = <T>(list: readonly T[], n: number): T => list[Math.floor(n * 997) % list.length];
@@ -310,6 +371,12 @@ function rooms(
           window: pick(CURTAINS, luck),
         });
         if (isPlain(luck)) plainPane(w, [u - 0.75, y + 0.86, u + 0.75, y + 2.24], -0.165, luck);
+      } else if (k === 'r') {
+        // Students look out of wide windows, over a pale slab.
+        const [a, b] = [u - cw / 2 + 0.28, u + cw / 2 - 0.28];
+        holes.push({ u, w: b - a, y0: 0.9, y1: 2.28, deep: 0.17, window: pick(CURTAINS, luck) });
+        if (isPlain(luck)) plainPane(w, [a, y + 0.9, b, y + 2.28], -0.165, luck);
+        sill(w, [a, b], y);
       } else if (k === 's') {
         if (f === 0) {
           door = u;
@@ -451,6 +518,8 @@ export function roofHouses(
   const a = Math.atan2(p.u[1], p.u[0]);
   const parts = Math.max(1, Math.round((p.b - p.a) / p.part));
   const high = w.floors > 6;
+  // (A hostel's staircase is a part of its own on the map.)
+  if (p.scheme.hostel && p.b - p.a < 8) return;
   for (let k = 0; k < parts; k++) {
     const s = p.a + (k + 0.5) * p.part;
     const at = (d: number, e: number): [number, number] => [
@@ -462,7 +531,9 @@ export function roofHouses(
       if (inside(x, z)) box(x, w.top + 0.1 + up, z, size, a, hex);
     };
     if (high && k % 2 === 0) {
-      const hex = p.scheme.over ?? p.scheme.hat ?? p.scheme.sections[0];
+      const hex = p.scheme.hostel
+        ? 0xa9b0b3
+        : (p.scheme.over ?? p.scheme.hat ?? p.scheme.sections[0]);
       put(0, -1.5, [5.4, 2.9, 4.2], hex);
       put(0, -1.5, [5.7, 0.14, 4.5], 0x8b8f91, 2.9);
       put(1.5, -1.2, [0.07, 3.4, 0.07], 0x777b7e, 3);

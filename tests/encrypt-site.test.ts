@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findLeaks, readGameBundle } from '../scripts/encrypt-site';
+import { deriveKey } from '../src/unlock/crypto';
+import { findLeaks, listPacks, packFile, readGameBundle } from '../scripts/encrypt-site';
 
 function fakeDist(extra = false): string {
   const dir = mkdtempSync(join(tmpdir(), 'wk-'));
@@ -26,6 +27,25 @@ describe('encrypt-site helpers', () => {
 
   it('refuses unexpected extra files', () => {
     expect(() => readGameBundle(fakeDist(true))).toThrow(/style\.css/);
+  });
+
+  it('leaves the packs out of the bundle', () => {
+    const dir = fakeDist();
+    mkdirSync(join(dir, 'packs'));
+    writeFileSync(join(dir, 'packs/some-town.pack'), 'PICTURES');
+    expect(listPacks(dir)).toEqual({ 'some-town': 'packs/some-town.pack' });
+    expect(Object.keys(readGameBundle(dir).files)).toEqual(['index.js']);
+    expect(listPacks(fakeDist())).toEqual({});
+  });
+
+  it('names a pack after its contents and the key', async () => {
+    const [a, b] = await Promise.all(['pw', 'other'].map((p) => deriveKey(p, 1000)));
+    const data = new Uint8Array([1, 2, 3]);
+    const name = await packFile(a, data);
+    expect(name).toMatch(/^pack-[0-9a-f]{12}\.bin$/);
+    expect(await packFile(await deriveKey('pw', 1000), data)).toBe(name);
+    expect(await packFile(b, data)).not.toBe(name);
+    expect(await packFile(a, new Uint8Array([1, 2, 4]))).not.toBe(name);
   });
 
   it('finds plaintext leaks and ignores empty/short needles', () => {

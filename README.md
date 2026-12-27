@@ -17,7 +17,8 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
   scale, built from open map data ([sources](scripts/real-map/README.md)): Żywiec (one 5.3 km lap
   from the Rynek to Sporysz and Grojec and back through the castle park), Kielce (one 8 km lap
   down Sienkiewicza, round the bus station, and by Galeria Korona, Słoneczne Wzgórze and Galeria
-  Echo back to the Rynek) and Berlin-Neukölln (one 9 km lap from Hermannplatz down Reuterstraße and
+  Echo back to the Rynek; once more as _Kielce High-Res_, with photographed materials, sky and house
+  fronts, [from here](scripts/kielce-hd/README.md)) and Berlin-Neukölln (one 9 km lap from Hermannplatz down Reuterstraße and
   Sonnenallee, through old Rixdorf, along Karl-Marx-Straße and over the runway of Tempelhofer
   Feld).
 - **Drivers**: twelve figures of Polish history, art and folklore, among them a winged hussar,
@@ -69,6 +70,8 @@ difficulty and power-ups, the friend presses _I'm ready!_, and the host starts.
 - **Password protection** (`scripts/encrypt-site.ts`, `src/unlock`): the built game is
   encrypted with AES-GCM using a key derived from the password (PBKDF2). GitHub Pages serves
   only a small unlock page and the encrypted payload. The password is never stored in the repo.
+- **Packs** (`packs/`, `src/util/pack.ts`): the pictures of a track that has many. Each pack is a
+  file of its own (encrypted, too), downloaded when the track is picked and then kept by the browser.
 
 ```
 src/game     simulation, AI, items, race session, rendering helpers

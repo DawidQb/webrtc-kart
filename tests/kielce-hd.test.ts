@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { makePack } from '../scripts/packs';
+import { getTrack } from '../src/tracks';
+import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
+import { MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
+import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
+import { MAP } from '../src/tracks/kielce-real/data';
+import { buildTrackView } from '../src/tracks/track-mesh';
+import { readPack } from '../src/util/pack';
+import { checkTown } from './real-town';
+
+const t = getTrack('kielce-hd');
+
+describe('Kielce High-Res', () => {
+  it('is the same lap as the true-scale Kielce, under another sun', () => {
+    const real = getTrack('kielce-real');
+    expect(t.length).toBe(real.length);
+    expect(t.def.boostPads).toBe(real.def.boostPads);
+    expect(t.def.itemRows).toBe(real.def.itemRows);
+    // The plain one keeps its looks, and needs no pack.
+    expect(real.def.pack).toBeUndefined();
+    expect(real.def.theme.film).toBeUndefined();
+    expect(t.def.theme.film).toBeGreaterThan(0);
+  });
+
+  it('names whose photographs it shows', () => {
+    for (const who of ['OpenStreetMap', 'Zala', 'Justynaw14', 'Niedźwiedzki', 'Drożdżewski'])
+      expect(t.def.credits).toContain(who);
+    expect(t.def.credits).toContain('CC BY-SA');
+  });
+
+  it('finds every picture in its pack', () => {
+    const files = [...readPack(makePack('kielce-hd')).keys()];
+    const wanted = [...MATERIALS, ...ROADS].flatMap((m) => [`${m}.jpg`, `${m}_n.jpg`]);
+    wanted.push(...FRONT_PICTURES.map((f) => `${f}.jpg`));
+    wanted.push('leaves.webp', 'pictures.webp', 'sky.jpg', 'sky_env.bin');
+    expect(files.sort()).toEqual(wanted.sort());
+  });
+
+  it('puts the photographed fronts on real houses', () => {
+    const walls = MAP.buildings().flatMap(({ ring }) => {
+      const n = ring.length / 2;
+      const at = (i: number) => [ring[(i % n) * 2], ring[(i % n) * 2 + 1]];
+      return Array.from({ length: n }, (_, i) => [at(i), at(i + 1)]);
+    });
+    const off = ([x, z]: [number, number]) =>
+      Math.min(
+        ...walls.map(([[ax, az], [bx, bz]]) => {
+          const [dx, dz] = [bx - ax, bz - az];
+          const f = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+          const k = Math.max(0, Math.min(1, f));
+          return Math.hypot(ax + dx * k - x, az + dz * k - z);
+        }),
+      );
+    for (const { line, parts } of FRONTS) {
+      for (const p of line) expect(off(p)).toBeLessThan(0.3);
+      expect(parts.at(-1)!.to).toBe(1);
+      for (const { holes } of parts)
+        for (const [l, o, r, u] of holes) {
+          expect(l).toBeLessThan(r);
+          expect(o).toBeLessThan(u);
+        }
+    }
+  });
+
+  it('draws walls, trees and cars more simply from afar, and still more so under strain', () => {
+    const scene = new THREE.Scene();
+    const view = buildTrackView(t, scene);
+    const lods: THREE.LOD[] = [];
+    const batches: THREE.BatchedMesh[] = [];
+    view.group.traverse((o) => {
+      if (o instanceof THREE.LOD) lods.push(o);
+      if (o instanceof THREE.BatchedMesh) batches.push(o);
+    });
+    expect(lods.length).toBeGreaterThan(50);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].instanceCount).toBeGreaterThan(300);
+    const near = lods.filter((l) => l.name.startsWith('near '));
+    const far = () => Math.max(...near.map((l) => l.levels.at(-1)!.distance));
+    const usual = far();
+    scene.userData.strain = 3;
+    view.update(0);
+    expect(far()).toBeLessThan(usual / 2);
+    scene.userData.strain = 0;
+    view.update(0);
+    expect(far()).toBe(usual);
+    // What a camera at the start sees of it (without shadows).
+    const cam = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 3000);
+    const [a, b] = [t.pointAt(2, 0), t.pointAt(30, 0)];
+    cam.position.set(a.x, a.y + 2, a.z);
+    cam.lookAt(b.x, b.y + 1, b.z);
+    scene.updateMatrixWorld(true);
+    cam.updateMatrixWorld();
+    const seen = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+    );
+    for (const l of lods) l.update(cam);
+    let triangles = 0;
+    view.group.traverseVisible((o) => {
+      if (!(o instanceof THREE.Mesh) || o instanceof THREE.BatchedMesh) return;
+      if (!seen.intersectsObject(o)) return;
+      const g = o.geometry as THREE.BufferGeometry;
+      const n = (g.index ?? g.getAttribute('position')).count / 3;
+      triangles += n * (o instanceof THREE.InstancedMesh ? o.count : 1);
+    });
+    expect(triangles).toBeGreaterThan(300_000);
+    expect(triangles).toBeLessThan(1_500_000);
+    view.dispose();
+  }, 60_000);
+});
+
+checkTown('Kielce High-Res', t, KIELCE_HD, {
+  title: 'Kielce High-Res Opus 5.6',
+  gates: 0,
+  trees: 12_000,
+  lap: [300, 480],
+});

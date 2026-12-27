@@ -210,7 +210,7 @@ export class RaceSession {
     this.sound = opts.audio ? new RaceAudio(opts.audio, this.track.def.ambience) : null;
     this.laps = opts.laps ?? this.track.def.laps ?? LAPS;
     this.world = worldOf(this.track, this.laps);
-    applyView(rc.camera, this.track.def.theme);
+    applyView(rc, this.track.def.theme);
     this.trackView = buildTrackView(this.track, rc.scene);
     this.lights = new Lighting(rc.scene, this.track.def.theme);
     this.chase = new ChaseCam(rc.camera, undefined, undefined, (pos) => this.constrainCamera(pos));

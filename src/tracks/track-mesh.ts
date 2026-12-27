@@ -13,6 +13,7 @@ import { BOOST_PAD_HALF_WIDTH, BOOST_PAD_LENGTH, type Track, type World } from '
 import type { TrackId } from './types';
 import { buildTownScenery } from './real-town/scenery';
 import { ZYWIEC } from './zywiec-real/town';
+import { buildKielceHd } from './kielce-hd/scenery';
 import { buildZywiecScenery } from './zywiec-scenery';
 
 interface Living {
@@ -25,6 +26,8 @@ interface Living {
   mood?(): Mood;
   /** Where birds have taken off since the last call (for their sound). */
   startled?(): Passer[];
+  /** A picture of everything round about, to light and mirror from. */
+  environment?: { map: THREE.Texture; intensity: number } | null;
 }
 
 type SceneryBuilder = (t: Track, group: THREE.Group, disposables: { dispose(): void }[]) => Living;
@@ -59,6 +62,7 @@ const SCENERY: Record<TrackId, { build: SceneryBuilder; ownGround?: boolean; own
     malta: { build: buildMaltaScenery, ownGround: true, ownRoad: true },
     paintings: { build: buildPaintingsScenery, ownGround: true, ownRoad: true },
     reef: { build: buildReefScenery, ownGround: true, ownRoad: true },
+    'kielce-hd': { build: buildKielceHd, ownGround: true, ownRoad: true },
   };
 
 /** Sky, fog and light at one moment (colours, distances in metres, light intensities). */
@@ -401,6 +405,10 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
   }
 
   const view = scenery.build(t, group, disposables);
+  if (view.environment) {
+    scene.environment = view.environment.map;
+    scene.environmentIntensity = view.environment.intensity;
+  }
   let shown: Mood | null = null;
 
   scene.add(group);
@@ -425,6 +433,7 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     startled: () => view.startled?.() ?? [],
     dispose() {
       scene.remove(group);
+      if (view.environment) scene.environment = null;
       for (const d of disposables) d.dispose();
     },
   };

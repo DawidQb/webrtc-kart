@@ -14,17 +14,21 @@ export interface RenderContext {
 const SLOW_FRAME = 1 / 45;
 /** Judge over this much time (s), so slow machines adapt as quickly as fast ones. */
 const WINDOW = 1.5;
+/** How often a track may be asked to spare the GPU, once the resolution is at its lowest. */
+const MOST_STRAIN = 3;
 /** Longer gaps are not rendering (hidden tab, loading a track). */
 const GAP = 0.5;
 
 /**
  * Adaptive resolution: if frames stay slow (over a 1.5 s window), drop the pixel ratio a step, down
- * to `min`. It never goes back up, so it can't oscillate. Long gaps (hidden tab, loading) are
- * ignored.
+ * to `min`. Still slow there, `strain` goes up step by step: rich tracks then leave things out.
+ * Nothing ever goes back up, so it can't oscillate. Long gaps (hidden tab, loading) are ignored.
  */
 export class ResolutionGovernor {
   private time = 0;
   private frames = 0;
+  /** 0: all is well. */
+  strain = 0;
   constructor(
     public ratio: number,
     private readonly min = 1,
@@ -33,7 +37,7 @@ export class ResolutionGovernor {
 
   /** Returns the new pixel ratio when it changes, else null. */
   sample(elapsed: number): number | null {
-    if (elapsed <= 0 || elapsed > GAP || this.ratio <= this.min) return null;
+    if (elapsed <= 0 || elapsed > GAP || this.strain >= MOST_STRAIN) return null;
     this.time += elapsed;
     this.frames++;
     if (this.time < WINDOW) return null;
@@ -41,20 +45,30 @@ export class ResolutionGovernor {
     this.time = 0;
     this.frames = 0;
     if (avg <= SLOW_FRAME) return null;
+    if (this.ratio <= this.min) {
+      this.strain++;
+      return null;
+    }
     this.ratio = Math.max(this.min, this.ratio - this.step);
     return this.ratio;
   }
 }
 
+/** How hard the GPU finds it to keep up (0–3): what lives in the scene may do with less. */
+export const strainOf = (scene: THREE.Object3D | null): number =>
+  (scene?.userData.strain as number | undefined) ?? 0;
+
 /** How far the camera sees (m): scenery beyond it is cut off. */
 export const CAMERA_FAR = 2000;
 const CAMERA_NEAR = 0.1;
 
-/** Set how near and far the camera sees on this track. */
+/** Set how near and far the camera sees on this track, and how it takes bright light. */
 export function applyView(
-  camera: THREE.PerspectiveCamera,
-  { view }: Pick<TrackTheme, 'view'>,
+  { camera, renderer }: Pick<RenderContext, 'camera' | 'renderer'>,
+  { view, film }: Pick<TrackTheme, 'view' | 'film'>,
 ): void {
+  renderer.toneMapping = film ? THREE.ACESFilmicToneMapping : THREE.NoToneMapping;
+  renderer.toneMappingExposure = film ?? 1;
   camera.near = view?.near ?? CAMERA_NEAR;
   camera.far = view?.far ?? CAMERA_FAR;
   camera.updateProjectionMatrix();
@@ -90,6 +104,7 @@ export function createRenderContext(container: HTMLElement): RenderContext {
     camera,
     adapt(elapsed) {
       const r = governor.sample(elapsed);
+      scene.userData.strain = governor.strain;
       if (r === null) return;
       renderer.setPixelRatio(r);
       resize();

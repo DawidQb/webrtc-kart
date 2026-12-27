@@ -1,0 +1,517 @@
+import { CODE } from './materials';
+import { WINDOWS, ROOMS, type WindowName } from './names';
+
+/**
+ * House walls in relief: windows set into the wall, with sills, surrounds, cornices and
+ * pediments, shop windows with rooms behind them. The proportions are those of the painted walls
+ * (../real-town/textures.ts), which take over in the distance.
+ */
+
+/** Takes a polygon: its corners, texture coordinates, material, colour, and how open it lies. */
+export type Put = (p: number[][], uv: number[][], code: number, hex: number, open?: number) => void;
+
+/** A stretch of wall seen from outside: from its left end, in metres along, up and out. */
+export class Wall {
+  readonly length: number;
+  private readonly e: [number, number];
+  constructor(
+    readonly put: Put,
+    readonly from: [x: number, y: number, z: number],
+    to: [x: number, z: number],
+    readonly height: number,
+    readonly hex: number,
+  ) {
+    const [dx, dz] = [to[0] - from[0], to[1] - from[2]];
+    this.length = Math.hypot(dx, dz);
+    this.e = [dx / this.length, dz / this.length];
+  }
+
+  at(u: number, y: number, out: number): number[] {
+    const [ex, ez] = this.e;
+    return [this.from[0] + ex * u - ez * out, this.from[1] + y, this.from[2] + ez * u + ex * out];
+  }
+
+  /** An upright rectangle, `out` in front of the wall; `uv`: left, top, right, bottom. */
+  panel(
+    [u0, y0, u1, y1]: Rect,
+    out: number,
+    code = CODE.material('plaster'),
+    hex = this.hex,
+    open = 1,
+    [a, b, c, d]: Rect = [0, 0, 1, 1],
+  ): void {
+    if (u1 - u0 < 1e-3 || y1 - y0 < 1e-3) return;
+    this.put(
+      [this.at(u0, y0, out), this.at(u1, y0, out), this.at(u1, y1, out), this.at(u0, y1, out)],
+      [
+        [a, d],
+        [c, d],
+        [c, b],
+        [a, b],
+      ],
+      code,
+      hex,
+      open,
+    );
+  }
+
+  /** A block standing out from `back` to `out`; `skip` leaves out hidden sides. */
+  block(
+    [u0, y0, u1, y1]: Rect,
+    out: number,
+    hex = this.hex,
+    o: { back?: number; code?: number; ends?: boolean; top?: boolean; bottom?: boolean } = {},
+  ): void {
+    const { back = 0, code = CODE.material('worn'), ends = true, top = true, bottom = true } = o;
+    const q = (p: number[][], open: number) => this.put(p, FLAT, code, hex, open);
+    this.panel([u0, y0, u1, y1], out, code, hex);
+    if (top)
+      q(
+        [this.at(u0, y1, out), this.at(u1, y1, out), this.at(u1, y1, back), this.at(u0, y1, back)],
+        1,
+      );
+    if (bottom)
+      q(
+        [this.at(u0, y0, back), this.at(u1, y0, back), this.at(u1, y0, out), this.at(u0, y0, out)],
+        0.5,
+      );
+    if (ends) {
+      q(
+        [this.at(u0, y0, back), this.at(u0, y0, out), this.at(u0, y1, out), this.at(u0, y1, back)],
+        0.85,
+      );
+      q(
+        [this.at(u1, y0, out), this.at(u1, y0, back), this.at(u1, y1, back), this.at(u1, y1, out)],
+        0.85,
+      );
+    }
+  }
+
+  /** The four inner sides of a hole `deep` into the wall. */
+  reveal([u0, y0, u1, y1]: Rect, deep: number, hex = this.hex, top = true): void {
+    const q = (p: number[][], open: number) => this.put(p, FLAT, CODE.material('worn'), hex, open);
+    const [a, b, c, d] = [
+      [u0, y0],
+      [u1, y0],
+      [u1, y1],
+      [u0, y1],
+    ] as const;
+    const side = (p: readonly [number, number], r: readonly [number, number], open: number) =>
+      q([this.at(...p, 0), this.at(...r, 0), this.at(...r, -deep), this.at(...p, -deep)], open);
+    side(b, a, 0.75);
+    side(c, b, 0.6);
+    side(a, d, 0.6);
+    if (top) side(d, c, 0.4);
+  }
+}
+
+export type Rect = [u0: number, y0: number, u1: number, y1: number];
+const FLAT = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [0, 1],
+];
+const TRIM = 0xe9e4d8;
+
+const picture = (w: WindowName) => CODE.window(WINDOWS.indexOf(w));
+
+export interface Opening {
+  /** Middle and width along the wall; bottom and top. */
+  u: number;
+  w: number;
+  y0: number;
+  y1: number;
+  window: WindowName;
+  deep?: number;
+  /** A round head: how much of the height it takes. */
+  arch?: number;
+}
+
+const ARCH = 10;
+
+/** The wall between y0 and y1 with holes in it, and what is in them. */
+export function pierced(w: Wall, y0: number, y1: number, holes: Opening[]): void {
+  const hs = [...holes].sort((a, b) => a.u - b.u);
+  if (!hs.length) return w.panel([0, y0, w.length, y1], 0);
+  const lo = Math.min(...hs.map((h) => h.y0));
+  const hi = Math.max(...hs.map((h) => h.y1));
+  w.panel([0, y0, w.length, lo], 0);
+  w.panel([0, hi, w.length, y1], 0);
+  let at = 0;
+  for (const h of hs) {
+    const [a, b] = [h.u - h.w / 2, h.u + h.w / 2];
+    w.panel([at, lo, a, hi], 0);
+    w.panel([a, lo, b, h.y0], 0);
+    w.panel([a, h.y1, b, hi], 0);
+    at = b;
+    const deep = h.deep ?? 0.16;
+    const code = picture(h.window);
+    w.panel([a, h.y0, b, h.y1], -deep, code, 0xffffff, 0.8);
+    if (!h.arch) {
+      w.reveal([a, h.y0, b, h.y1], deep);
+      continue;
+    }
+    // A round head: the spandrels over it, and the curve's own depth.
+    const spring = h.y1 - (h.y1 - h.y0) * h.arch;
+    const rise = h.y1 - spring;
+    w.reveal([a, h.y0, b, spring], deep, w.hex, false);
+    const p = Array.from({ length: ARCH + 1 }, (_, k) => {
+      const t = Math.PI * (1 - k / ARCH);
+      return [h.u + (Math.cos(t) * h.w) / 2, spring + Math.sin(t) * rise] as const;
+    });
+    for (let k = 0; k < ARCH; k++) {
+      const [q, r] = [p[k], p[k + 1]];
+      w.put(
+        [w.at(...q, 0), w.at(...r, 0), w.at(r[0], h.y1, 0), w.at(q[0], h.y1, 0)],
+        FLAT,
+        CODE.material('plaster'),
+        w.hex,
+      );
+      w.put(
+        [w.at(...r, 0), w.at(...q, 0), w.at(...q, -deep), w.at(...r, -deep)],
+        FLAT,
+        CODE.material('worn'),
+        w.hex,
+        0.5,
+      );
+    }
+  }
+  w.panel([at, lo, w.length, hi], 0);
+}
+
+/** Bands round an opening, a sill under it. */
+export function surround(w: Wall, h: Opening, t: number, hex: number, out = 0.05): void {
+  const [a, b] = [h.u - h.w / 2, h.u + h.w / 2];
+  const top = h.arch ? h.y1 - (h.y1 - h.y0) * h.arch : h.y1;
+  w.block([a - t, h.y0, a, top], out, hex, { top: false, bottom: false });
+  w.block([b, h.y0, b + t, top], out, hex, { top: false, bottom: false });
+  if (h.arch) {
+    const rise = h.y1 - top;
+    const p = Array.from({ length: ARCH + 1 }, (_, k) => {
+      const q = Math.PI * (1 - k / ARCH);
+      const [c, s] = [Math.cos(q), Math.sin(q)];
+      return [
+        [h.u + (c * h.w) / 2, top + s * rise],
+        [h.u + c * (h.w / 2 + t), top + s * (rise + t)],
+      ] as [[number, number], [number, number]];
+    });
+    for (let k = 0; k < ARCH; k++) {
+      const [q, r] = [p[k], p[k + 1]];
+      const code = CODE.material('worn');
+      w.put(
+        [w.at(...q[0], out), w.at(...r[0], out), w.at(...r[1], out), w.at(...q[1], out)],
+        FLAT,
+        code,
+        hex,
+      );
+      w.put(
+        [w.at(...q[1], out), w.at(...r[1], out), w.at(...r[1], 0), w.at(...q[1], 0)],
+        FLAT,
+        code,
+        hex,
+      );
+    }
+    w.block([h.u - t * 0.7, h.y1 - 0.02, h.u + t * 0.7, h.y1 + t * 1.7], out + 0.06, hex);
+  } else w.block([a - t, h.y1, b + t, h.y1 + t], out, hex);
+  w.block([a - t - 0.05, h.y0 - 0.09, b + t + 0.05, h.y0], out + 0.1, hex);
+}
+
+/** A little roof over a window: a moulding, and on it a triangle (or a segment of a circle). */
+export function hood(
+  w: Wall,
+  u: number,
+  half: number,
+  y: number,
+  hex: number,
+  kind: 'flat' | 'gable' | 'round',
+): void {
+  w.block([u - half, y, u + half, y + 0.07], 0.13, hex);
+  w.block([u - half - 0.05, y + 0.07, u + half + 0.05, y + 0.13], 0.19, hex);
+  for (const s of [-1, 1])
+    w.block([u + s * (half - 0.1) - 0.055, y - 0.26, u + s * (half - 0.1) + 0.055, y], 0.1, hex);
+  if (kind === 'flat') return;
+  const n = kind === 'gable' ? 2 : 8;
+  const rise = kind === 'gable' ? 0.34 : 0.3;
+  const top = Array.from({ length: n + 1 }, (_, k) => {
+    const f = (k / n) * 2 - 1;
+    const v = kind === 'gable' ? 1 - Math.abs(f) : Math.sqrt(Math.max(0, 1 - f * f * 0.98));
+    return [u + f * (half + 0.05), y + 0.13 + v * rise] as const;
+  });
+  const code = CODE.material('worn');
+  for (let k = 0; k < n; k++) {
+    const [p, q] = [top[k], top[k + 1]];
+    const low = y + 0.13;
+    // The field of the pediment, and the moulding along its edge.
+    w.put(
+      [w.at(p[0], low, 0.05), w.at(q[0], low, 0.05), w.at(...q, 0.05), w.at(...p, 0.05)],
+      FLAT,
+      code,
+      hex,
+      0.8,
+    );
+    const t = 0.07;
+    const bar = [w.at(...p, 0.19), w.at(...q, 0.19), w.at(q[0], q[1] + t, 0.19)];
+    w.put([...bar, w.at(p[0], p[1] + t, 0.19)], FLAT, code, hex);
+    w.put(
+      [
+        w.at(p[0], p[1] + t, 0.19),
+        w.at(q[0], q[1] + t, 0.19),
+        w.at(q[0], q[1] + t, 0),
+        w.at(p[0], p[1] + t, 0),
+      ],
+      FLAT,
+      code,
+      hex,
+    );
+    w.put([w.at(...p, 0), w.at(...q, 0), w.at(...q, 0.19), w.at(...p, 0.19)], FLAT, code, hex, 0.5);
+  }
+}
+
+/** The main cornice right under the eaves, on brackets. */
+export function crown(w: Wall, hex: number, rich: boolean): void {
+  const y = w.height;
+  const L = w.length;
+  if (!rich) {
+    w.block([0, y - 0.28, L, y - 0.08], 0.1, hex);
+    w.block([0, y - 0.08, L, y + 0.02], 0.17, hex);
+    return;
+  }
+  w.block([0, y - 0.72, L, y - 0.6], 0.07, hex);
+  w.block([0, y - 0.26, L, y - 0.12], 0.24, hex);
+  w.block([0, y - 0.12, L, y + 0.02], 0.34, hex);
+  const n = Math.max(1, Math.round(L / 0.42));
+  for (let k = 0; k < n; k++) {
+    const u = ((k + 0.5) / n) * L;
+    w.block([u - 0.07, y - 0.46, u + 0.07, y - 0.26], 0.2, hex, { top: false });
+  }
+}
+
+/** A rain pipe with its hopper, down the wall at u. */
+export function pipe(w: Wall, u: number, y0: number, hex: number): void {
+  const r = 0.055;
+  const N = 6;
+  for (let k = 0; k < N; k++) {
+    const [a, b] = [k, k + 1].map((q) => (q / N) * Math.PI * 2);
+    const c = (t: number, y: number) => w.at(u + Math.cos(t) * r, y, 0.1 + Math.sin(t) * r);
+    w.put([c(a, y0), c(b, y0), c(b, w.height - 0.2), c(a, w.height - 0.2)], FLAT, CODE.paint, hex);
+  }
+  w.block([u - 0.13, w.height - 0.4, u + 0.13, w.height - 0.12], 0.24, hex, { code: CODE.paint });
+}
+
+const pick = <T>(list: readonly T[], n: number): T => list[Math.floor(n) % list.length];
+
+/** A number from 0 to 1 that is always the same for the same place. */
+export function hash(...v: number[]): number {
+  let h = 2166136261;
+  for (const x of v) {
+    h ^= Math.round(x * 64);
+    h = Math.imul(h, 16777619);
+    h ^= h >>> 13;
+  }
+  return ((h >>> 0) % 10007) / 10007;
+}
+
+export type ReliefLayer = 'house' | 'tenement' | 'tenementArch' | 'block' | 'blockPlain' | 'public';
+
+/** Windows of a wall with `bays` × `floors` of them; `house` is the same number all round it. */
+export function windows(
+  w: Wall,
+  layer: ReliefLayer,
+  bays: number,
+  floors: number,
+  [col, row]: [number, number],
+  house: number,
+): void {
+  const bw = w.length / bays;
+  const fh = w.height / floors;
+  const old = layer === 'tenement' || layer === 'tenementArch';
+  const style = house * 97;
+  const trim = old ? pick([TRIM, 0xf2efe6, 0xddd3bf, TRIM], style) : TRIM;
+  const usual: WindowName = old
+    ? pick(['lace', 'bars', 'brown', 'plants', 'dark', 'blind'] as const, style * 1.7)
+    : pick(['lace', 'blind', 'plants'] as const, style * 1.7);
+  const arched = layer === 'tenementArch' && style % 1 < 0.45;
+  for (let f = 0; f < floors; f++) {
+    const y = f * fh;
+    const holes: Opening[] = [];
+    for (let b = 0; b < bays; b++) {
+      const u = (b + 0.5) * bw;
+      const luck = hash(house, b, f + row);
+      // Somebody has always changed theirs.
+      const own: WindowName = luck < 0.7 ? usual : pick(['lace', 'plants', 'blind'], luck * 50);
+      const one = (o: Omit<Opening, 'window'> & { window?: WindowName }) =>
+        holes.push({ window: own, ...o });
+      if (layer === 'tenement') one({ u, w: bw * 0.387, y0: y + fh * 0.227, y1: y + fh * 0.773 });
+      else if (layer === 'tenementArch')
+        one({
+          u,
+          w: bw * 0.4,
+          y0: y + fh * 0.219,
+          y1: y + fh * 0.742,
+          ...(arched && { arch: 0.255, window: usual === 'brown' ? 'archBrown' : 'archWhite' }),
+        });
+      else if (layer === 'house') {
+        const c = (b + col) % 3;
+        const door = (f + row) % 2 === 1 && c === 1;
+        one({
+          u,
+          w: bw * (c === 2 ? 0.387 : 0.49),
+          y0: y + fh * (door ? 0.05 : 0.305),
+          y1: y + fh * 0.727,
+          ...(door && { window: 'balcony' }),
+        });
+      } else if (layer === 'public')
+        one({ u, w: bw * 0.727, y0: y + fh * 0.258, y1: y + fh * 0.766, deep: 0.12 });
+      else if (layer === 'blockPlain')
+        one({
+          u,
+          w: bw * ((b + col) % 3 === 1 ? 0.363 : 0.61),
+          y0: y + fh * 0.297,
+          y1: y + fh * 0.719,
+          deep: 0.1,
+        });
+      else {
+        // A block of flats: two windows and between them the way out to the balcony.
+        const at = (a: number, z: number) => ({
+          u: (b + (a + z) / 1024) * bw,
+          w: ((z - a) / 512) * bw,
+        });
+        one({ ...at(24, 142), y0: y + fh * 0.289, y1: y + fh * 0.727, deep: 0.1 });
+        one({
+          ...at(180, 350),
+          y0: y + fh * 0.03,
+          y1: y + fh * 0.78,
+          deep: 0.9,
+          window: 'balcony',
+        });
+        one({ ...at(386, 488), y0: y + fh * 0.289, y1: y + fh * 0.727, deep: 0.1 });
+      }
+    }
+    pierced(w, y, y + fh, holes);
+    for (const h of holes) {
+      if (h.window === 'balcony') continue;
+      if (!old) {
+        w.block([h.u - h.w / 2 - 0.06, h.y0 - 0.05, h.u + h.w / 2 + 0.06, h.y0], 0.09, 0xb9b6ae, {
+          code: CODE.paint,
+        });
+        if (layer === 'house' && style % 1 < 0.5) surround(w, h, 0.09, trim, 0.03);
+        continue;
+      }
+      surround(w, h, bw * 0.064, trim);
+      const kind =
+        layer === 'tenement'
+          ? 'flat'
+          : arched
+            ? null
+            : pick(['gable', 'round', 'flat'] as const, style + f);
+      if (kind) hood(w, h.u, bw * 0.305, y + fh * 0.815, trim, kind);
+      // A panel under the window.
+      if (style % 1 > 0.6)
+        w.block([h.u - h.w / 2, y + fh * 0.1, h.u + h.w / 2, y + fh * 0.18], 0.03, trim);
+    }
+    if (old && w.length > 2)
+      w.block(
+        [0, y + fh * 0.023, w.length, y + fh * 0.07],
+        layer === 'tenement' ? 0.07 : 0.09,
+        trim,
+        {
+          ends: false,
+        },
+      );
+  }
+  if (layer === 'block' || layer === 'blockPlain') return;
+  crown(w, old ? trim : w.hex, old && w.length > 4);
+  if (w.length > 5) pipe(w, 0.18, 0, pick([0x8d9296, 0x7a4a36, 0x5f6468], style));
+}
+
+const FRAMES = [0x2b2d30, 0x4a3323, 0xe6e4dd, 0x2f4538, 0x3a3f45, 0x5b2a26];
+const SHOP_WALLS = [0xd8d0c0, 0xb9b0a2, 0x9c8f80, 0xe4ddcf];
+
+/** The ground floor of a town house: shop windows, doors, a plinth and a moulding over them. */
+export function shops(w: Wall, bays: number, house: number): void {
+  const bw = w.length / bays;
+  const h = w.height;
+  const style = house * 71;
+  const frame = pick(FRAMES, style);
+  const stone = hash(house, 5) < 0.5 ? w.hex : pick(SHOP_WALLS, style * 3);
+  const wall = new Wall(
+    w.put,
+    w.from,
+    [w.at(w.length, 0, 0)[0], w.at(w.length, 0, 0)[2]],
+    h,
+    stone,
+  );
+  const y1 = h * 0.76;
+  const kinds = Array.from({ length: bays }, (_, b) => {
+    const v = hash(house, b, 9);
+    return (b % 3 === 1 && v < 0.8) || v > 0.93 ? 'door' : 'window';
+  });
+  const wide = (k: number) => bw * (kinds[k] === 'door' ? 0.44 : 0.8);
+  let at = 0;
+  kinds.forEach((kind, k) => {
+    const u = (k + 0.5) * bw;
+    const [a, b] = [u - wide(k) / 2, u + wide(k) / 2];
+    const foot = kind === 'door' ? 0.06 : 0.42;
+    wall.panel([at, 0, a, h], 0);
+    wall.panel([a, 0, b, foot], 0);
+    wall.panel([a, y1, b, h], 0);
+    at = b;
+    const deep = kind === 'door' ? 0.34 : 0.22;
+    wall.reveal([a, foot, b, y1], deep, stone);
+    const bar = 0.07;
+    if (kind === 'door') {
+      const photo = hash(house, k, 3) < 0.6;
+      wall.panel(
+        [a, foot, b, y1],
+        -deep,
+        photo ? CODE.window(WINDOWS.indexOf('glassDoor')) : CODE.window(WINDOWS.indexOf('balcony')),
+        photo ? 0xffffff : frame,
+        0.7,
+      );
+      wall.block([a - 0.05, 0, b + 0.05, foot], 0.24, 0x9b968d, {
+        code: CODE.material('concrete'),
+      });
+      return;
+    }
+    // One of the photographed displays now and then, else a room to look into.
+    const v = hash(house, k, 7);
+    if (v < 0.12) {
+      wall.panel([a, foot, b, y1], -deep, picture('shopSport'), 0xffffff, 0.8);
+      return;
+    }
+    if (v < 0.2) {
+      wall.panel([a, foot, b, y1], -deep, picture('shopCurtain'), 0xffffff, 0.8);
+      return;
+    }
+    const room = CODE.room(Math.floor(hash(house, 11) * ROOMS + (k % 3 === 2 ? 1 : 0)) % ROOMS);
+    const [ru, rh] = [(b - a) / 3.4, (y1 - foot) / 3.4];
+    const r0 = hash(house, k) * 0.4;
+    wall.panel([a, foot, b, y1], -deep, room, 0xffffff, 1, [r0, 0.72 - rh, r0 + ru, 0.72]);
+    // Frame, a mullion, a light over the transom.
+    const o = { back: -deep, code: CODE.paint };
+    const d = -deep + 0.06;
+    wall.block([a, foot, b, foot + bar], d, frame, o);
+    wall.block([a, y1 - bar, b, y1], d, frame, o);
+    wall.block([a, foot, a + bar, y1], d, frame, o);
+    wall.block([b - bar, foot, b, y1], d, frame, o);
+    const t = y1 - (y1 - foot) * 0.24;
+    wall.block([a, t - 0.03, b, t + 0.03], d, frame, o);
+    if (hash(house, 13) < 0.6) wall.block([u - 0.03, foot, u + 0.03, y1], d, frame, o);
+    wall.block([a - 0.04, foot - 0.06, b + 0.04, foot], 0.05, 0xa7a297, {
+      code: CODE.material('concrete'),
+    });
+  });
+  wall.panel([at, 0, w.length, h], 0);
+  // Plinth between the doors, and the moulding under the first floor.
+  at = 0;
+  kinds.forEach((kind, k) => {
+    if (kind !== 'door') return;
+    const u = (k + 0.5) * bw;
+    wall.block([at, 0, u - wide(k) / 2, 0.36], 0.04, 0x8f887c, { code: CODE.material('concrete') });
+    at = u + wide(k) / 2;
+  });
+  wall.block([at, 0, w.length, 0.36], 0.04, 0x8f887c, { code: CODE.material('concrete') });
+  wall.block([0, h - 0.2, w.length, h - 0.06], 0.12, stone, { ends: false });
+  wall.block([0, h - 0.06, w.length, h + 0.02], 0.2, stone, { ends: false });
+}

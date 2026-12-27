@@ -1,4 +1,5 @@
 import { decryptBundle, deriveKey, exportKey, importKey, type Bundle } from './crypto';
+import { offerPacks } from './packs';
 import { unlockTexts } from './texts';
 import { LANG_STORAGE_KEY, SITE_KEY_STORAGE_KEY } from '../i18n/storage-keys';
 
@@ -21,7 +22,8 @@ const getPayload = () =>
     return new Uint8Array(await r.arrayBuffer());
   }));
 
-async function run(bundle: Bundle): Promise<void> {
+async function run(bundle: Bundle, key: CryptoKey): Promise<void> {
+  offerPacks(key, bundle.packs ?? {});
   document.getElementById('gate')?.remove();
   const code = bundle.files[bundle.entry];
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
@@ -32,8 +34,8 @@ async function tryStoredKey(): Promise<boolean> {
   const stored = safeGet(SITE_KEY_STORAGE_KEY);
   if (!stored) return false;
   try {
-    const bundle = await decryptBundle(await importKey(stored), await getPayload());
-    await run(bundle);
+    const key = await importKey(stored);
+    await run(await decryptBundle(key, await getPayload()), key);
     return true;
   } catch {
     localStorage.removeItem(SITE_KEY_STORAGE_KEY);
@@ -54,7 +56,7 @@ form.addEventListener('submit', async (e) => {
     } catch {
       /* storage unavailable: just don't remember */
     }
-    await run(bundle);
+    await run(bundle, key);
   } catch {
     error.textContent = t.wrong;
     form.classList.remove('shake');

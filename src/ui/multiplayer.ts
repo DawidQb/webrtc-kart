@@ -6,7 +6,8 @@ import { Lobby, type LobbyStart } from '../net/lobby';
 import type { RaceSettings } from '../net/protocol';
 import { DIFFICULTIES, updateSettings } from '../settings';
 import { TRACK_DEFS } from '../tracks';
-import { TRACK_IDS } from '../tracks/types';
+import { prepareTrack, trackProgress, trackReady } from '../tracks/assets';
+import { TRACK_IDS, type TrackId } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
 import { driverPortrait } from './driver-portrait';
@@ -96,6 +97,44 @@ export class MultiplayerPanel {
   private pingLine(rtt: number): HTMLElement {
     this.pingEl = h('p', { class: 'mp-ping' }, t('mp.ping', { ms: rtt }));
     return this.pingEl;
+  }
+
+  /** The track whose pictures failed to download (until another is picked). */
+  private failed: TrackId | null = null;
+
+  /**
+   * Both must have the track's pictures before the race can start: get them here, in the lobby.
+   * Returns what to tell the player meanwhile, or null when the track is ready.
+   */
+  private download(track: TrackId, button: ButtonFn): HTMLElement | null {
+    if (trackReady(track)) return null;
+    if (this.failed === track) {
+      const again = () => {
+        this.failed = null;
+        this.rerender();
+      };
+      return h(
+        'div',
+        { class: 'mp-failed' },
+        h('p', { class: 'mp-hint', role: 'alert' }, t('common.downloadFailed')),
+        button(t('mp.retry'), again),
+      );
+    }
+    const line = h('p', { class: 'mp-hint', role: 'status' });
+    const show = () => {
+      const percent = Math.floor(trackProgress(track) * 100);
+      line.textContent = t('mp.downloading', { percent });
+    };
+    show();
+    // (Shown in place, like the ping: rendering anew would swallow clicks.)
+    prepareTrack(track, show).then(
+      () => this.lobby?.settings.track === track && this.rerender(),
+      () => {
+        this.failed = track;
+        this.rerender();
+      },
+    );
+    return line;
   }
 
   private stopPing(): void {
@@ -240,6 +279,7 @@ export class MultiplayerPanel {
         ) as HTMLButtonElement;
         b.disabled = !host || !TRACK_DEFS[id];
         b.addEventListener('click', () => {
+          this.failed = null;
           updateSettings({ track: id });
           // (Each track has its own number of laps.)
           lobby.setSettings({ track: id, laps: this.net.settings().laps });
@@ -288,21 +328,22 @@ export class MultiplayerPanel {
     });
 
     const actions: HTMLElement[] = [];
+    const download = this.download(st.track, button);
     let hint = '';
     if (host) {
       const start = button(t('setup.start'), () => lobby.start(), true) as HTMLButtonElement;
-      start.disabled = !lobby.canStart;
+      start.disabled = !lobby.canStart || download !== null;
       actions.push(start);
       if (!lobby.friendHere) hint = t('mp.waitBack');
       else if (!lobby.guestReady) hint = t('mp.waitReady');
     } else {
-      actions.push(
-        button(
-          lobby.guestReady ? t('mp.notYet') : t('mp.imReady'),
-          () => lobby.setReady(!lobby.guestReady),
-          true,
-        ),
-      );
+      const ready = button(
+        lobby.guestReady ? t('mp.notYet') : t('mp.imReady'),
+        () => lobby.setReady(!lobby.guestReady),
+        true,
+      ) as HTMLButtonElement;
+      ready.disabled = download !== null;
+      actions.push(ready);
       hint = !lobby.friendHere
         ? t('mp.waitBack')
         : lobby.guestReady
@@ -322,7 +363,7 @@ export class MultiplayerPanel {
         h('h3', {}, t('setup.difficulty')),
         diff,
         power,
-        hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : '',
+        download ?? (hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : ''),
         this.rtt !== null ? this.pingLine(this.rtt) : '',
         h(
           'div',

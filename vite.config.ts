@@ -1,7 +1,9 @@
 import { defineConfig } from 'vitest/config';
+import { packs } from './scripts/packs.ts';
 
 export default defineConfig({
   base: '/webrtc-kart/',
+  plugins: [packs()],
   build: {
     target: 'es2022',
     sourcemap: false,

@@ -95,7 +95,13 @@ function surfaceOf(hex: number): LayerName {
   return 'plaster';
 }
 
-export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void {
+export function buildLandmarks(
+  m: Masonry,
+  t: Track,
+  terrain: RealTerrain,
+  /** Builds the town hall and its wings at height y in place of the ones below. */
+  hall?: (y: number) => void,
+): void {
   const stand = (
     build: (k: Kit) => void,
     at: P2,
@@ -105,7 +111,7 @@ export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void
   ) => standKit(m, terrain, build, surfaceOf, at, facing(...face), scale, sink);
   const site = (name: string) => LANDMARK_SITES[name];
 
-  rynek(m, terrain, stand);
+  rynek(m, terrain, stand, hall);
   promenade(m, t);
   artists(m, terrain, stand);
   railwayStation(m, terrain);
@@ -156,14 +162,17 @@ function wing(
 }
 
 /** The Rynek: the town hall with its court, the pump, cafés, benches and the flower tubs. */
-function rynek(m: Masonry, terrain: RealTerrain, stand: Stand): void {
+function rynek(m: Masonry, terrain: RealTerrain, stand: Stand, hall?: (y: number) => void): void {
   const y = terrain.heightAt(-22, -20);
   m.goto(-59, -41);
-  const stone = 0xdddacf;
-  wing(m, y, [-14.9, -42.4], [-83.9, -85.6], 13, 11.6, stone, C.roofRed);
-  wing(m, y, [-109, -32.6], [-34.8, 1.8], 13, 11.6, stone, C.roofRed);
-  wing(m, y, [-84, -85.6], [-108.7, -32.6], 12, 11.4, stone, C.roofRed);
-  stand(townHall, [-31.6, -23.2], [0.91, 0.41], [1.12, 1, 1], 0.1);
+  if (hall) hall(y);
+  else {
+    const stone = 0xdddacf;
+    wing(m, y, [-14.9, -42.4], [-83.9, -85.6], 13, 11.6, stone, C.roofRed);
+    wing(m, y, [-109, -32.6], [-34.8, 1.8], 13, 11.6, stone, C.roofRed);
+    wing(m, y, [-84, -85.6], [-108.7, -32.6], 12, 11.4, stone, C.roofRed);
+    stand(townHall, [-31.6, -23.2], [0.91, 0.41], [1.12, 1, 1], 0.1);
+  }
   stand(pump, [31, -9], [0, -1]);
 
   const h = (x: number, z: number) => terrain.heightAt(x, z);

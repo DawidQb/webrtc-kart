@@ -132,7 +132,13 @@ function balcony(m: Masonry, a: P2, b: P2, d: number, y: number): void {
   box(0, -0.06, 0.45, [2.1, 0.16, 0.95], false);
   for (const h of [0.12, 0.92]) box(0, h, 0.88, [2.05, 0.06, 0.05]);
   for (let k = -4; k <= 4; k++) box(k * 0.25, 0.1, 0.88, [0.035, 0.85, 0.035]);
-  for (const u of [-1.02, 1.02]) box(u, 0.1, 0.45, [0.04, 0.88, 0.9]);
+  for (const u of [-1.02, 1.02]) {
+    if (!m.fine) box(u, 0.1, 0.45, [0.04, 0.88, 0.9]);
+    else {
+      for (const h of [0.12, 0.92]) box(u, h, 0.45, [0.05, 0.06, 0.9]);
+      for (let k = 0; k < 4; k++) box(u, 0.1, 0.12 + k * 0.22, [0.035, 0.85, 0.035]);
+    }
+  }
   m.goto(a[0] + dx * d, a[1] + dz * d);
 }
 

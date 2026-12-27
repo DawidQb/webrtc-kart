@@ -1,0 +1,252 @@
+import * as THREE from 'three';
+import { buildingAtlas } from '../real-town/textures';
+import type { KielceAssets, Layers } from './assets';
+import {
+  MATERIALS,
+  MATERIAL_MEANS,
+  MATERIAL_SIZES,
+  ROOMS,
+  WINDOWS,
+  type MaterialName,
+} from './names';
+
+/**
+ * What a face of the town is made of, as the number in its third texture coordinate: below
+ * PAINTED the layers of the painted atlas (houses far away), then photographed materials, windows,
+ * rooms behind glass, and whole fronts.
+ */
+export const CODE = {
+  material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /** Walls of shops and malls, drawn by the shader in the painted ones' measures. */
+  retail: 58,
+  glazing: 59,
+  curtain: 60,
+  perforated: 61,
+  /** Smooth paint: railings, frames, cars. */
+  paint: 63,
+  window: (i: number) => 64 + i,
+  room: (i: number) => 96 + i,
+  front: (i: number) => 128 + i,
+  /** The same picture, where it shows glass. */
+  frontGlass: (i: number) => 192 + i,
+} as const;
+
+/** How deep a room behind a shop window looks (m), and how wide its picture is. */
+const ROOM = { deep: 1.6, wide: 3.4 };
+
+export function arrayTexture(l: Layers | null, srgb: boolean): THREE.DataArrayTexture {
+  const t = l?.depth
+    ? new THREE.DataArrayTexture(l.data, l.width, l.height, l.depth)
+    : new THREE.DataArrayTexture(new Uint8Array([128, 128, 200, 255]), 1, 1, 1);
+  t.format = THREE.RGBAFormat;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = srgb ? 8 : 4;
+  t.needsUpdate = true;
+  return t;
+}
+
+const floats = (v: number[]) => `float[${v.length}](${v.map((x) => x.toFixed(4)).join(', ')})`;
+
+/** The one material of everything built: photographed surfaces, windows, fronts. */
+export function townMaterial(assets: KielceAssets | null): {
+  material: THREE.MeshStandardMaterial;
+  textures: THREE.Texture[];
+} {
+  const atlas = buildingAtlas();
+  const colours = arrayTexture(assets?.colours ?? null, true);
+  const normals = arrayTexture(assets?.normals ?? null, false);
+  const pictures = arrayTexture(assets?.pictures ?? null, true);
+  const fronts = arrayTexture(assets?.fronts ?? null, true);
+  fronts.wrapS = fronts.wrapT = THREE.ClampToEdgeWrapping;
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      atlas: { value: atlas },
+      matColour: { value: colours },
+      matNormal: { value: normals },
+      pictures: { value: pictures },
+      fronts: { value: fronts },
+    });
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute vec3 surface;
+varying vec2 vSurface;
+flat varying float vCode;
+varying vec3 vWorld;
+varying vec3 vFace;`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vSurface = surface.xy;
+vCode = surface.z;
+vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vFace = normal;`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform mediump sampler2DArray atlas;
+uniform mediump sampler2DArray matColour;
+uniform mediump sampler2DArray matNormal;
+uniform mediump sampler2DArray pictures;
+uniform mediump sampler2DArray fronts;
+varying vec2 vSurface;
+flat varying float vCode;
+varying vec3 vWorld;
+varying vec3 vFace;
+const float SIZES[${MATERIALS.length}] = ${floats(MATERIAL_SIZES)};
+const float MEANS[${MATERIALS.length}] = ${floats(MATERIAL_MEANS)};
+float luck(vec2 v) { return fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); }
+/** 1 on lines of this half width along the edges of unit squares, soft from afar. */
+float bars(float x, float half_) {
+  float w = fwidth(x) * 0.7 + 1e-4;
+  float d = 0.5 - abs(fract(x) - 0.5);
+  return min(1.0, half_ / w) * (1.0 - smoothstep(half_ - w * 0.5, half_ + w, d));
+}
+/** What is behind shop glass: a picture \`wide\` panes across, seen at an angle. */
+vec3 inside(vec2 pane, float wide, float floor_, vec2 slide) {
+  vec2 at = vec2(pane.x / wide, 1.0 - pane.y * 1.1);
+  float shop = floor(at.x);
+  vec2 k = at + slide * 0.42;
+  float layer = floor(luck(vec2(shop, floor_)) * ${ROOMS.toFixed(1)});
+  vec2 m = abs(mod(k - vec2(shop, 0.0) + 1.0, 2.0) - 1.0);
+  return textureGrad(pictures, vec3(m, layer + ${WINDOWS.length.toFixed(1)}), dFdx(at), dFdy(at)).rgb;
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `int code = int(vCode + 0.5);
+vec3 faceN = normalize(vFace) * (gl_FrontFacing ? 1.0 : -1.0);
+vec3 faceT = abs(faceN.y) > 0.995 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(faceN.z, 0.0, -faceN.x));
+vec3 faceB = cross(faceN, faceT);
+// (Pictures start at their top.)
+vec2 flatAt = vec2(dot(vWorld, faceT), -dot(vWorld, faceB));
+vec2 bump = vec2(0.0);
+float rough = 0.88;
+float glass = 0.0;
+float metal = 0.0;
+vec3 room = vec3(0.0);
+// (Filmic tones make colours louder than they are.)
+vec3 tone = mix(vec3(dot(vColor.rgb, vec3(0.25, 0.65, 0.1))), vColor.rgb, 0.82);
+if (code < 32) {
+  vec4 surf = texture(atlas, vec3(vSurface, vCode));
+  glass = 1.0 - smoothstep(0.08, 0.4, surf.a);
+  tone = surf.rgb * mix(vec3(1.0), tone * 1.08, smoothstep(0.6, 0.95, surf.a));
+  bump = (texture(matNormal, vec3(flatAt / 1.8, 0.0)).xy * 2.0 - 1.0) * (1.0 - glass) * 0.8;
+} else if (code >= 58 && code <= 61) {
+  vec3 eye = normalize(vWorld - cameraPosition);
+  vec2 slide = vec2(dot(eye, faceT), -dot(eye, faceB)) / max(0.25, -dot(eye, faceN));
+  vec2 q = vSurface;
+  if (code == 61) {
+    // Golden sheets with holes of many sizes, three panels to a repeat.
+    vec2 h = q * 9.0;
+    float w = (fwidth(h.x) + fwidth(h.y)) * 0.6;
+    vec2 c = fract(h) - 0.5, d = fract(h + 0.5) - 0.5;
+    float r = 0.15 + 0.2 * luck(mod(floor(h), 27.0));
+    float r2 = 0.05 + 0.08 * luck(mod(floor(h + 0.5), 27.0) + 5.0);
+    float hole = max(1.0 - smoothstep(r - w, r + w, length(c)), 1.0 - smoothstep(r2 - w, r2 + w, length(d)));
+    float seam = max(bars(q.x * 3.0, 0.012), bars(q.y * 3.0, 0.012));
+    tone *= mix(1.0, 0.035, hole) * (1.0 - 0.4 * seam) * (0.94 + 0.12 * luck(floor(q * 3.0)));
+    rough = mix(0.36, 0.9, hole);
+    metal = 0.55 * (1.0 - hole);
+  } else if (code == 60) {
+    // Milky panes in black steel, five by four to a bay.
+    float steel = max(max(bars(q.x, 0.035), bars(q.x * 5.0, 0.028)), bars(q.y * 4.0, 0.03));
+    vec2 id = floor(q * vec2(5.0, 4.0));
+    tone *= 0.88 + 0.16 * luck(id);
+    room = tone * 0.13 * (1.0 - steel);
+    tone = mix(tone, vec3(0.018, 0.02, 0.022), steel);
+    glass = 0.4 * (1.0 - steel);
+    rough = 0.45;
+  } else {
+    // Shop glass from floor to ceiling, or (58) below a plain wall.
+    bool box = code == 58;
+    vec2 pane = box ? vec2(q.x * 5.0, (fract(q.y) - 0.06) / 0.45) : vec2(q.x * 4.0, fract(q.y));
+    float frame = max(bars(pane.x, 0.03), bars(pane.y / 0.73, 0.016));
+    frame = max(frame, max(step(pane.y, 0.02), step(0.98, pane.y)));
+    vec3 seen = inside(pane, 3.0, floor(q.y), slide) * 0.6;
+    if (pane.y > 0.73) seen *= 0.25;
+    if (box && (pane.y < 0.0 || pane.y > 1.0)) {
+      float seam = max(bars(q.x * 4.0, 0.01), bars(q.y * 8.0, 0.02));
+      float ledge = step(0.53, fract(q.y)) * step(fract(q.y), 0.59);
+      tone = mix(tone * (1.0 - 0.3 * seam), vec3(0.62), ledge);
+      rough = 0.6;
+    } else {
+      room = seen * (1.0 - frame);
+      tone = vec3(0.03) * frame;
+      glass = 1.0 - frame;
+      rough = 0.4;
+    }
+  }
+} else if (code < 63) {
+  int m = code - 32;
+  vec2 at = flatAt / SIZES[m];
+  // (Once more, much larger, against the eye finding the repeats.)
+  float broad = texture(matColour, vec3(at * 0.137 + 0.31, float(m))).g / MEANS[m];
+  vec3 grain = texture(matColour, vec3(at, float(m))).rgb / MEANS[m];
+  // (Plaster is painted: its picture was not.)
+  if (m < 2) grain = mix(vec3(1.0), vec3(grain.g), 0.45);
+  tone *= grain * mix(1.0, broad, m < 2 ? 0.25 : 0.45);
+  vec3 n = texture(matNormal, vec3(at, float(m))).rgb;
+  bump = n.xy * 2.0 - 1.0;
+  rough = n.z;
+} else if (code == 63) {
+  rough = 0.42;
+} else if (code < 96) {
+  vec4 p = texture(pictures, vec3(vSurface, float(code - 64)));
+  glass = smoothstep(0.95, 0.55, p.a);
+  tone = p.rgb * mix(tone, vec3(0.62), glass);
+  rough = 0.5;
+} else if (code < 128) {
+  // A room: its far wall slides behind the pane as you pass.
+  vec3 eye = normalize(vWorld - cameraPosition);
+  vec2 slide = vec2(dot(eye, faceT), -dot(eye, faceB)) / max(0.18, -dot(eye, faceN));
+  vec2 at = vSurface + slide * ${(ROOM.deep / ROOM.wide).toFixed(3)};
+  at = abs(mod(at + 1.0, 2.0) - 1.0);
+  room = texture(pictures, vec3(at, float(code - 96 + ${WINDOWS.length}))).rgb * tone * 0.62;
+  tone = vec3(0.0);
+  glass = 1.0;
+} else {
+  bool pane = code >= 192;
+  tone = texture(fronts, vec3(vSurface, float(code - (pane ? 192 : 128)))).rgb * tone;
+  glass = pane ? 0.8 : 0.0;
+  bump = (texture(matNormal, vec3(flatAt / 1.8, 0.0)).xy * 2.0 - 1.0) * (1.0 - glass) * 0.7;
+}
+rough = mix(rough, 0.06, glass);
+diffuseColor.rgb = tone;`,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        `{
+  // Bumps finer than a pixel only sparkle.
+  bump *= 1.0 - smoothstep(18.0, 70.0, length(vViewPosition));
+  vec3 n = faceT * bump.x + faceB * bump.y + faceN * sqrt(max(0.05, 1.0 - dot(bump, bump)));
+  // Panes are never quite flat: the houses opposite wobble in them.
+  n += glass * 0.012 * vec3(sin(vWorld.y * 5.0 + vWorld.x), 0.0, sin(vWorld.y * 4.1 + vWorld.z));
+  normal = normalize((viewMatrix * vec4(n, 0.0)).xyz);
+}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += room;',
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        `#include <aomap_fragment>
+// How much of the sky the place sees.
+reflectedLight.indirectDiffuse *= vColor.a;
+reflectedLight.indirectSpecular *= mix(vColor.a * vColor.a, 0.9, glass);`,
+      );
+  };
+  return { material, textures: [atlas, colours, normals, pictures, fronts] };
+}

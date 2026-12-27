@@ -1,0 +1,59 @@
+# The pictures of Kielce High-Res
+
+The track _Kielce High-Res_ drives the same lap as the true-scale Kielce
+([its map](../real-map/README.md)), with photographed materials, sky, leaves, windows and house
+fronts. They lie in `packs/kielce-hd/`, which the build turns into one file, `kielce-hd.pack`
+(about 29 MB). The game downloads it when somebody picks the track, not before, and the browser
+keeps it. On the protected site it is encrypted like the game.
+
+The pictures are committed, so you only need this to change them:
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install numpy pillow
+python scripts/kielce-hd/fetch.py sources
+python scripts/kielce-hd/build.py sources packs/kielce-hd          # or only some steps:
+python scripts/kielce-hd/build.py sources packs/kielce-hd fronts leaves
+```
+
+- `sources.py`: what is fetched, and where the house fronts are in the photographs.
+- `fetch.py`: the downloads.
+- `build.py`: `materials` (colour, relief and roughness of each surface), `sky` (the dome, and the
+  light that comes from it), `pictures` (windows, and the rooms behind the shops), `fronts` and
+  `leaves` (sprays of leaves for the trees, put together from single twigs).
+
+House fronts are straightened to the front's corners, evenly lit, and freed of what stands before
+them (lamp posts, flags, people) by copying the neighbouring bay. No person and no number plate is
+left in them.
+
+## Sources and licences
+
+Materials, sky, leaves and shop rooms are from [Poly Haven](https://polyhaven.com), all
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/): [kloofendal_38d_partly_cloudy_puresky](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky), [white_stucco_02](https://polyhaven.com/a/white_stucco_02), [plastered_wall](https://polyhaven.com/a/plastered_wall), [clay_roof_tiles_03](https://polyhaven.com/a/clay_roof_tiles_03), [grey_roof_tiles_02](https://polyhaven.com/a/grey_roof_tiles_02), [box_profile_metal_sheet](https://polyhaven.com/a/box_profile_metal_sheet), [bitumen](https://polyhaven.com/a/bitumen), [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008), [red_brick_03](https://polyhaven.com/a/red_brick_03), [white_sandstone_blocks_02](https://polyhaven.com/a/white_sandstone_blocks_02), [weathered_planks](https://polyhaven.com/a/weathered_planks), [bark_brown_02](https://polyhaven.com/a/bark_brown_02), [gravel_stones](https://polyhaven.com/a/gravel_stones), [leafy_grass](https://polyhaven.com/a/leafy_grass), [cobblestone_pavement](https://polyhaven.com/a/cobblestone_pavement), [floor_pattern_02](https://polyhaven.com/a/floor_pattern_02), [concrete_pavement_02](https://polyhaven.com/a/concrete_pavement_02), [asphalt_pit_lane](https://polyhaven.com/a/asphalt_pit_lane), [asphalt_06](https://polyhaven.com/a/asphalt_06), [witsand_woolshop](https://polyhaven.com/a/witsand_woolshop), [decor_shop](https://polyhaven.com/a/decor_shop), [phone_shop](https://polyhaven.com/a/phone_shop), [comfy_cafe](https://polyhaven.com/a/comfy_cafe), [warm_restaurant](https://polyhaven.com/a/warm_restaurant), [warm_bar](https://polyhaven.com/a/warm_bar), [gear_store](https://polyhaven.com/a/gear_store), [shrub_03](https://polyhaven.com/a/shrub_03), [searsia_lucida](https://polyhaven.com/a/searsia_lucida), [fir_tree_01](https://polyhaven.com/a/fir_tree_01), [grass_medium_02](https://polyhaven.com/a/grass_medium_02), [grass_bermuda_01](https://polyhaven.com/a/grass_bermuda_01).
+
+The photographs of Kielce are from Wikimedia Commons:
+
+| Photograph                                                                                                                       | Author                                  | Licence                                                                      | What is taken from it              |
+| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- |
+| [Dom na ul. Sienkiewicza 44 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%281%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a balcony window                   |
+| [Dom na ul. Sienkiewicza 44 (2)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%282%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | the front of no. 44, a shop window |
+| [Dom na ul. Sienkiewicza 44 (3)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%283%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
+| [Dom na ul. Sienkiewicza 52 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_52_%281%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | three windows                      |
+| [Zabudowa ul. Sienkiewicza (1) (jw16)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%281%29_%28jw16%29.JPG) | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
+| [Zabudowa ul. Sienkiewicza (12)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%2812%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a shop window                      |
+| [Kamienica ul. Sienkiewicza nr 6 Kielce](https://commons.wikimedia.org/wiki/File:Kamienica_ul._Sienkiewicza_nr_6_Kielce.jpg)     | Robert Niedźwiedzki                     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)                    | two windows                        |
+| [Kielce - Sienkiewicza 19](https://commons.wikimedia.org/wiki/File:Kielce_-_Sienkiewicza_19_-_15.10.2026_15-04-51.jpg)           | Radosław Drożdżewski (User:Zwiadowca21) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | a glass door                       |
+| [Kielce Rynek 3 dom 03](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_03.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 3 dom 05](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_05.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 5 dom 04](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_5_dom_04.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 10 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_10_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 11 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_11_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 14 dom 02](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_14_dom_02.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 15 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_15_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Kamienica Saskich 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_Saskich_01.jpg)                           | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Kamienica Sołtyków 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_So%C5%82tyk%C3%B3w_01.jpg)               | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Hotel Bristol 02](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Bristol_02.jpg)                                   | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+
+All of them were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
+photograph stays under the same licence: these are `bristol.jpg`, `rynek*.jpg`,
+`sienkiewicza44.jpg` and `pictures.webp` in `packs/kielce-hd/`.

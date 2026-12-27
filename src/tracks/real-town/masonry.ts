@@ -4,15 +4,29 @@ import { buildingAtlas, LAYER } from './textures';
 
 export type LayerName = keyof typeof LAYER;
 
+/** A car or van at the kerb: where it stands, which way (radians from +x towards +z), its paint. */
+export interface ParkedCar {
+  at: [x: number, y: number, z: number];
+  a: number;
+  hex: number;
+  van?: boolean;
+}
+
 /**
  * Collects textured, coloured faces for everything built of brick, plaster, tiles and
  * concrete. One material draws them all (a texture array picks the surface); the faces are
  * split into square tiles of the map, so the camera only draws the streets it can see.
  */
 export class Masonry {
-  private readonly chunks = new Map<string, Chunk>();
-  private chunk!: Chunk;
-  private readonly c = new THREE.Color();
+  protected readonly chunks = new Map<string, Chunk>();
+  protected chunk!: Chunk;
+  protected readonly c = new THREE.Color();
+  /** Small things in more detail, with twice the sides on round ones. */
+  readonly fine: boolean = false;
+  /** Cars are kept here to be drawn by someone else, instead of being built of faces. */
+  readonly cars?: ParkedCar[];
+  /** What follows is lacquered sheet, not plaster. */
+  lacquer = false;
   /** Where something stands in the street (x, z, radius): nobody else does. */
   readonly busy: [x: number, z: number, r: number][] = [];
 
@@ -24,8 +38,12 @@ export class Masonry {
   goto(x: number, z: number, fine = false): void {
     const key = `${Math.floor(x / this.size)},${Math.floor(z / this.size)}${fine ? 'f' : ''}`;
     let c = this.chunks.get(key);
-    if (!c) this.chunks.set(key, (c = new Chunk(fine)));
+    if (!c) this.chunks.set(key, (c = this.newChunk(fine)));
     this.chunk = c;
+  }
+
+  protected newChunk(fine: boolean): Chunk {
+    return new Chunk(fine);
   }
 
   /** Is something in the way of a thing `r` round at (x, z)? */
@@ -37,7 +55,19 @@ export class Masonry {
 
   /** A convex polygon (counter-clockwise seen from outside) with a uv per corner. */
   face(p: number[][], uv: number[][], layer: LayerName, hex: number, shade = 1): void {
-    const { pos, nor, col, tex, idx } = this.chunk;
+    this.put(this.chunk, p, uv, LAYER[layer], hex, shade);
+  }
+
+  /** Add a polygon to a chunk; `code` says what it is made of, `open` how much sky it sees. */
+  protected put(
+    { pos, nor, col, tex, idx }: Chunk,
+    p: number[][],
+    uv: number[][],
+    code: number,
+    hex: number,
+    shade: number,
+    open?: (p: number[]) => number,
+  ): void {
     const base = pos.length / 3;
     // Newell's normal: right for any planar polygon.
     let nx = 0;
@@ -56,8 +86,8 @@ export class Masonry {
     for (let i = 0; i < p.length; i++) {
       pos.push(p[i][0], p[i][1], p[i][2]);
       nor.push((nx / l) * 127, (ny / l) * 127, (nz / l) * 127, 0);
-      col.push(byte(c.r), byte(c.g), byte(c.b), 255);
-      tex.push(uv[i][0], uv[i][1], LAYER[layer]);
+      col.push(byte(c.r), byte(c.g), byte(c.b), open ? Math.round(open(p[i]) * 255) : 255);
+      tex.push(uv[i][0], uv[i][1], code);
     }
     for (let i = 1; i < p.length - 1; i++) idx.push(base, base + i, base + i + 1);
   }
@@ -188,13 +218,7 @@ export class Masonry {
     const out: THREE.Mesh[] = [];
     for (const [key, c] of this.chunks) {
       if (!c.idx.length) continue;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(c.nor), 4, true));
-      g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(c.col), 4, true));
-      g.setAttribute('surface', new THREE.Float32BufferAttribute(c.tex, 3));
-      g.setIndex(c.idx);
-      const m = new THREE.Mesh(g, material);
+      const m = new THREE.Mesh(c.geometry(), material);
       m.name = `town ${key}`;
       m.castShadow = !c.fine;
       m.receiveShadow = true;
@@ -205,13 +229,32 @@ export class Masonry {
   }
 }
 
-class Chunk {
-  readonly pos: number[] = [];
-  readonly nor: number[] = [];
-  readonly col: number[] = [];
-  readonly tex: number[] = [];
-  readonly idx: number[] = [];
+/** Numbers added one after the other. */
+export interface Numbers {
+  readonly length: number;
+  push(...v: number[]): void;
+}
+
+export class Chunk {
+  readonly pos: Numbers = [];
+  readonly nor: Numbers = [];
+  readonly col: Numbers = [];
+  readonly tex: Numbers = [];
+  readonly idx: Numbers = [];
   constructor(readonly fine: boolean) {}
+
+  geometry(): THREE.BufferGeometry {
+    const [pos, nor, col, tex, idx] = [this.pos, this.nor, this.col, this.tex, this.idx].map(
+      (v) => v as number[],
+    );
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(nor), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(col), 4, true));
+    g.setAttribute('surface', new THREE.Float32BufferAttribute(tex, 3));
+    g.setIndex(idx);
+    return g;
+  }
 }
 
 /** A straight beam (width × height) between two points. */

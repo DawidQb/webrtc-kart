@@ -13,7 +13,7 @@ import { canvas, paint } from './textures';
  * Trees where trees really stand (from the map and the satellite picture). Near the road each
  * is a trunk with leafy sprays; further off, crossed pictures of the same trees.
  */
-interface Species {
+export interface Species {
   tones: string[];
   trunk: string;
   height: number;
@@ -27,7 +27,7 @@ interface Species {
 
 const round = (t: number) => Math.sqrt(Math.max(0, 1 - (2 * t - 0.85) ** 2 / 1.32));
 type Kind = TreeKind;
-const SPECIES: Record<Kind, Species> = {
+export const SPECIES: Record<Kind, Species> = {
   broadleaf: {
     tones: ['#22381a', '#2f4d22', '#40642c', '#557d38', '#6f9548'],
     trunk: '#5a4a3a',
@@ -388,14 +388,67 @@ function drawSpray(
   }
 }
 
-const TILE = 512;
+/** The size of one picture of a tree. */
+export const TILE = 512;
 
-export function buildTrees(
-  t: Track,
-  town: Town,
-  terrain: RealTerrain,
-  free: FreeGround,
-): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
+/** How trees look: whole ones for close by, and pictures of them for further off. */
+export interface Foliage {
+  /** The geometry of a near tree (unit height and width) and its material. */
+  tree(kind: TreeKind): THREE.BufferGeometry;
+  leaves: THREE.Material;
+  /** Pictures side by side, one for each of TREE_KINDS. */
+  far: THREE.Material;
+  textures: THREE.Texture[];
+  /** Trees nearer to the lap than this are whole ones (m), in map squares of this size. */
+  near: number;
+  cell: number;
+  /** Whole trees become pictures this far from the camera (default: they never do). */
+  until?: number;
+}
+
+/** Whole trees on crossed cards: `atlas` has one picture for each of TREE_KINDS, side by side. */
+export function treePictures(atlas: THREE.Texture): THREE.MeshLambertMaterial {
+  const names = TREE_KINDS;
+  const material = new THREE.MeshLambertMaterial({
+    map: atlas,
+    alphaTest: canvas(1, 1) ? 0.42 : 0,
+    side: THREE.DoubleSide,
+  });
+  // Leaves let light through and never go black on the shaded side; crowns are darker inside.
+  material.onBeforeCompile = (s) => {
+    // One draw for all species of a map square: each tree brings its picture's number.
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float picture;')
+      .replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>\nvMapUv.x += picture / ${names.length.toFixed(1)};`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+// Round crowns out of flat cards: the normal swells with the place in the picture.
+vec2 q = vec2(fract(vMapUv.x * TILES) * 2.0 - 1.0, vMapUv.y * 1.5 - 0.65);
+q.x *= gl_FrontFacing ? 1.0 : -1.0;
+vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+vec3 right = normalize(cross(up, vec3(0.0, 0.0, 1.0)));
+normal = normalize(right * q.x + up * q.y + cross(right, up) * 0.75);`.replace(
+          'TILES',
+          names.length.toFixed(1),
+        ),
+      )
+      .replace(
+        '#include <alphatest_fragment>',
+        `// Keep the crowns full in the distance, where mipmaps thin them out.
+diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * ${(TILE * 6).toFixed(1)}), 0.0, 4.0);
+#include <alphatest_fragment>`,
+      );
+  };
+  return material;
+}
+
+/** Trees painted by the program itself. */
+function paintedFoliage(): Foliage {
   const names = [...TREE_KINDS];
   const atlas = paint(
     TILE * names.length,
@@ -439,41 +492,25 @@ gl_Position = projectionMatrix * mvPosition;`,
       '#include <normal_fragment_begin>\nnormal = normalize(vNormal);',
     );
   };
-  const material = new THREE.MeshLambertMaterial({
-    map: atlas,
-    alphaTest: canvas(1, 1) ? 0.42 : 0,
-    side: THREE.DoubleSide,
-  });
-  // Leaves let light through and never go black on the shaded side; crowns are darker inside.
-  material.onBeforeCompile = (s) => {
-    // One draw for all species of a map square: each tree brings its picture's number.
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float picture;')
-      .replace(
-        '#include <uv_vertex>',
-        `#include <uv_vertex>\nvMapUv.x += picture / ${names.length.toFixed(1)};`,
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <normal_fragment_begin>',
-        `#include <normal_fragment_begin>
-// Round crowns out of flat cards: the normal swells with the place in the picture.
-vec2 q = vec2(fract(vMapUv.x * TILES) * 2.0 - 1.0, vMapUv.y * 1.5 - 0.65);
-q.x *= gl_FrontFacing ? 1.0 : -1.0;
-vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-vec3 right = normalize(cross(up, vec3(0.0, 0.0, 1.0)));
-normal = normalize(right * q.x + up * q.y + cross(right, up) * 0.75);`.replace(
-          'TILES',
-          names.length.toFixed(1),
-        ),
-      )
-      .replace(
-        '#include <alphatest_fragment>',
-        `// Keep the crowns full in the distance, where mipmaps thin them out.
-diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * ${(TILE * 6).toFixed(1)}), 0.0, 4.0);
-#include <alphatest_fragment>`,
-      );
+  const material = treePictures(atlas);
+  return {
+    tree: (k) => leafyTree(SPECIES[k], names.indexOf(k), names.length, 77),
+    leaves,
+    far: material,
+    textures: [atlas, sprays],
+    near: 48,
+    cell: 200,
   };
+}
+
+export function buildTrees(
+  t: Track,
+  town: Town,
+  terrain: RealTerrain,
+  free: FreeGround,
+  look: Foliage = paintedFoliage(),
+): { meshes: THREE.InstancedMesh[]; lods: THREE.LOD[]; textures: THREE.Texture[] } {
+  const names = [...TREE_KINDS];
   const map = town.map.trees();
   const extra = town.trees;
   const count = map.count + extra.length;
@@ -517,7 +554,8 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     for (const p of polePlaces(t, [a * t.length, b * t.length], free))
       clear.push({ x: p.x, z: p.z, r: 0.75 });
   // Map squares, so that only the trees in view are drawn.
-  const lists = new Map<string, { m: THREE.Matrix4; c: THREE.Color; kind: number }[]>();
+  type Placed = { m: THREE.Matrix4; c: THREE.Color; kind: number };
+  const lists = new Map<string, Placed[]>();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < count; i++) {
@@ -531,7 +569,7 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
     if (wet(x, z)) continue;
     const at = t.pointAt(pr.s, 0);
     const d = Math.hypot(x - at.x, z - at.z);
-    const near = d < 48;
+    const near = d < look.near;
     let k = (size[i] / 100) * (0.9 + rnd() * 0.2);
     let wide = s.width * k * (0.9 + rnd() * 0.2);
     if (d < 60) {
@@ -551,7 +589,7 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
       if (cars && s.from < 0.1) wide = Math.min(wide, 2 * (d - t.wallOffset - 2.6));
       if (s.from < 0.1) wide = Math.min(wide, Math.max(1.6, 2 * (d - t.wallOffset - 0.2)));
     }
-    const cell = near ? 200 : 420;
+    const cell = near ? look.cell : 420;
     const key = `${near ? name : 'all'}:${near ? 'near' : 'far'}:${Math.floor(x / cell)},${Math.floor(z / cell)}`;
     let l = lists.get(key);
     if (!l) lists.set(key, (l = []));
@@ -570,42 +608,51 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
   const geos = new Map<string, THREE.BufferGeometry>();
   const card = cards(3, 0, names.length);
   const meshes: THREE.InstancedMesh[] = [];
-  for (const [key, list] of lists) {
-    const [name, range] = key.split(':');
-    const near = range === 'near';
-    let geo: THREE.BufferGeometry;
-    if (near) {
-      if (!geos.has(name))
-        geos.set(
-          name,
-          leafyTree(SPECIES[name as Kind], names.indexOf(name as Kind), names.length, 77),
-        );
-      geo = geos.get(name)!;
-    } else {
-      geo = card.clone();
-      const pictures = Float32Array.from(list, (l) => l.kind);
-      geo.setAttribute('picture', new THREE.InstancedBufferAttribute(pictures, 1));
-    }
-    const im = new THREE.InstancedMesh(geo, near ? leaves : material, list.length);
+  const lods: THREE.LOD[] = [];
+  const instances = (key: string, geo: THREE.BufferGeometry, list: Placed[], whole: boolean) => {
+    const im = new THREE.InstancedMesh(geo, whole ? look.leaves : look.far, list.length);
     list.forEach(({ m, c }, i) => {
       im.setMatrixAt(i, m);
       im.setColorAt(i, c);
     });
     im.name = `trees ${key}`;
-    im.castShadow = near;
+    im.castShadow = whole;
     im.receiveShadow = false;
     meshes.push(im);
+    return im;
+  };
+  const pictures = (key: string, list: Placed[]) => {
+    const geo = card.clone();
+    const kinds = Float32Array.from(list, (l) => l.kind);
+    geo.setAttribute('picture', new THREE.InstancedBufferAttribute(kinds, 1));
+    return instances(key, geo, list, false);
+  };
+  for (const [key, list] of lists) {
+    const [name, range] = key.split(':');
+    if (range !== 'near') {
+      pictures(key, list);
+      continue;
+    }
+    if (!geos.has(name)) geos.set(name, look.tree(name as Kind));
+    const whole = instances(key, geos.get(name)!, list, true);
+    if (!look.until) continue;
+    const lod = new THREE.LOD();
+    const middle = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    for (const { m } of list) middle.add(p.setFromMatrixPosition(m));
+    lod.position.copy(middle.divideScalar(list.length));
+    const twin = pictures(`${key} pictures`, list);
+    twin.castShadow = true;
+    for (const o of [whole, twin]) o.position.copy(lod.position).negate();
+    lod.addLevel(whole, 0);
+    lod.addLevel(twin, look.until, 0.06);
+    lods.push(lod);
   }
-  return { meshes, textures: [atlas, sprays] };
+  return { meshes, lods, textures: look.textures };
 }
 
-/** Tufts of grass and meadow flowers along the open parts of the road. */
-export function buildGrass(
-  t: Track,
-  town: Town,
-  terrain: RealTerrain,
-): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
-  const map = paint(
+const paintedGrass = () =>
+  paint(
     256,
     128,
     (c, w, h) => {
@@ -631,6 +678,19 @@ export function buildGrass(
     },
     { repeat: false, fallback: 0x6d8f3d },
   );
+
+/** Tufts of grass and meadow flowers along the open parts of the road. */
+export function buildGrass(
+  t: Track,
+  town: Town,
+  terrain: RealTerrain,
+  look: { map: THREE.Texture; every: number; tall: number } = {
+    map: paintedGrass(),
+    every: 1,
+    tall: 1,
+  },
+): { meshes: THREE.InstancedMesh[]; textures: THREE.Texture[] } {
+  const { map } = look;
   const material = new THREE.MeshLambertMaterial({
     map,
     alphaTest: canvas(1, 1) ? 0.35 : 0,
@@ -684,7 +744,7 @@ export function buildGrass(
   for (const i of open) {
     if (skip.some(([a, b]) => i > a && i < b)) continue;
     for (const sd of [-1, 1])
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 2 * look.every; k++) {
         const o = rnd();
         const d =
           sd * (o < 0.4 ? t.wallOffset + 0.25 + rnd() * 0.5 : t.wallOffset + 0.7 + rnd() * 5.5);
@@ -696,7 +756,7 @@ export function buildGrass(
           own < 1.6
             ? p.y - 0.05
             : Math.max(terrain.heightAt(p.x, p.z), p.y - 0.03 - (own - 1.6) * 0.17);
-        const s = 0.3 + rnd() * 0.35;
+        const s = (0.3 + rnd() * 0.35) * look.tall;
         const key = Math.floor(i / 100);
         let l = lists.get(key);
         if (!l) lists.set(key, (l = []));

@@ -111,7 +111,7 @@ describe('songs', () => {
   });
 
   it('every track races to its own song (the true-scale towns share their song)', () => {
-    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id.replace('-real', ''));
+    for (const id of TRACK_IDS) expect(trackSong(id)).toBe(id.replace(/-(real|hd)$/, ''));
   });
 
   it('reads written bars: notes in 16ths, rests, sharps and flats', () => {

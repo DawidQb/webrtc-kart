@@ -1,0 +1,270 @@
+import * as THREE from 'three';
+import { Chunk, Masonry, type LayerName, type Numbers, type ParkedCar } from '../real-town/masonry';
+import { LAYER } from '../real-town/textures';
+import type { Track } from '../track';
+import { Fronts } from './fronts';
+import { CODE } from './materials';
+import type { MaterialName } from './names';
+import { hash, shops, Wall, windows, type Put, type ReliefLayer } from './relief';
+
+type TypedArray = Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
+type Bytes = Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>;
+
+/** Numbers in a typed array that grows: millions of them would not fit into plain lists. */
+class Growing<T extends TypedArray | Bytes> implements Numbers {
+  length = 0;
+  constructor(private data: T) {}
+  push(...v: number[]): void {
+    if (this.length + v.length > this.data.length) {
+      const more = new (this.data.constructor as new (n: number) => T)(this.data.length * 2);
+      more.set(this.data as never);
+      this.data = more;
+    }
+    for (const x of v) this.data[this.length++] = x;
+  }
+  done(): T {
+    return this.data.slice(0, this.length) as T;
+  }
+}
+
+class BigChunk extends Chunk {
+  override readonly pos = new Growing(new Float32Array(3072));
+  override readonly nor = new Growing(new Int8Array(4096));
+  override readonly col = new Growing(new Uint8Array(4096));
+  override readonly tex = new Growing(new Float32Array(3072));
+  override readonly idx = new Growing(new Uint32Array(4096));
+
+  override geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 4, true));
+    g.setAttribute('surface', new THREE.BufferAttribute(this.tex.done(), 3));
+    g.setIndex(new THREE.BufferAttribute(this.idx.done(), 1));
+    return g;
+  }
+}
+
+/** Plain surfaces of the shared town, and the photographed material each becomes. */
+const PLAIN: Partial<Record<LayerName, MaterialName>> = {
+  plaster: 'plaster',
+  wood: 'wood',
+  tiles: 'tiles',
+  sheet: 'sheet',
+  bitumen: 'bitumen',
+  stone: 'stone',
+  concrete: 'concrete',
+  brick: 'brick',
+};
+
+/** Shops and malls, which the shader draws. */
+const DRAWN = {
+  retail: CODE.retail,
+  glazing: CODE.glazing,
+  curtain: CODE.curtain,
+  perforated: CODE.perforated,
+} satisfies Partial<Record<LayerName, number>>;
+
+/** Walls with windows: bays and floors in one repeat of the painted picture. */
+const RELIEF: Partial<Record<LayerName, [ReliefLayer | 'shop', number, number]>> = {
+  house: ['house', 3, 2],
+  tenement: ['tenement', 3, 2],
+  tenementArch: ['tenementArch', 3, 2],
+  block: ['block', 1, 2],
+  blockPlain: ['blockPlain', 3, 2],
+  public: ['public', 3, 2],
+  shop: ['shop', 3, 2],
+};
+
+/** Side of the squares that change between relief and picture (m), and how far off they do. */
+const CELL = 56;
+export const RELIEF_TO = 150;
+/** Walls further from the lap than this never get any relief. */
+const NEAR = 62;
+
+/** Which places lie near the lap, and which way it is from there. */
+export function lapFinder(t: Track, reach: number) {
+  const SIZE = 16;
+  const cells = new Map<string, number[]>();
+  const key = (i: number, j: number) => `${i},${j}`;
+  for (let i = 0; i < t.n; i += 2) {
+    const k = key(Math.floor(t.px[i] / SIZE), Math.floor(t.pz[i] / SIZE));
+    const l = cells.get(k);
+    if (l) l.push(i);
+    else cells.set(k, [i]);
+  }
+  /** Direction and distance to the nearest point of the lap, or null. */
+  return (x: number, z: number): { dx: number; dz: number; d: number } | null => {
+    const r = Math.ceil(reach / SIZE);
+    const [ci, cj] = [Math.floor(x / SIZE), Math.floor(z / SIZE)];
+    let best: { dx: number; dz: number; d: number } | null = null;
+    for (let i = ci - r; i <= ci + r; i++)
+      for (let j = cj - r; j <= cj + r; j++)
+        for (const k of cells.get(key(i, j)) ?? []) {
+          const [dx, dz] = [t.px[k] - x, t.pz[k] - z];
+          const d = Math.hypot(dx, dz);
+          if (d < (best?.d ?? reach)) best = { dx, dz, d };
+        }
+    return best;
+  };
+}
+
+/**
+ * The town's walls again, but of photographed materials; near the lap their windows, mouldings and
+ * shops stand in relief, and houses that were photographed carry their own fronts.
+ */
+export class HdMasonry extends Masonry {
+  /** Near walls twice: in relief, and flat for further away. */
+  private readonly cells = new Map<string, { relief: BigChunk; flat: BigChunk }>();
+  private readonly find: ReturnType<typeof lapFinder>;
+  override readonly fine = true;
+  override readonly cars: ParkedCar[] = [];
+  readonly fronts: Fronts;
+
+  constructor(
+    t: Track,
+    private readonly ground: (x: number, z: number) => number,
+  ) {
+    super();
+    this.find = lapFinder(t, NEAR);
+    this.fronts = new Fronts();
+  }
+
+  protected override newChunk(fine: boolean): Chunk {
+    return new BigChunk(fine);
+  }
+
+  /** Down in the street less of the sky is to be seen than up by the roofs. */
+  private readonly open = ([x, y, z]: number[]) =>
+    Math.min(1, 0.55 + 0.45 * Math.max(0, (y - this.ground(x, z)) / 9));
+
+  private cell(x: number, z: number) {
+    const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+    let c = this.cells.get(key);
+    if (!c) this.cells.set(key, (c = { relief: new BigChunk(false), flat: new BigChunk(false) }));
+    return c;
+  }
+
+  override face(p: number[][], uv: number[][], layer: LayerName, hex: number, shade = 1): void {
+    const wall = p.length === 4 && Math.abs(p[0][1] - p[1][1]) < 1e-6 && upright(p);
+    if (wall && this.fronts.take(p, layer)) return;
+    const relief = wall ? RELIEF[layer] : undefined;
+    const mid = [(p[0][0] + p[1][0]) / 2, (p[0][2] + p[1][2]) / 2];
+    if (relief) {
+      const lap = this.find(mid[0], mid[1]);
+      const [ex, ez] = [p[1][0] - p[0][0], p[1][2] - p[0][2]];
+      // (Backs of houses only where they are very near.)
+      if (lap && (lap.d < 18 || lap.dz * ex - lap.dx * ez > -0.15 * lap.d * Math.hypot(ex, ez))) {
+        const cell = this.cell(mid[0], mid[1]);
+        this.put(cell.flat, p, uv, LAYER[layer], hex, shade, this.open);
+        const [kind, tu, tv] = relief;
+        const w = new Wall(
+          this.into(cell.relief),
+          [p[0][0], p[0][1], p[0][2]],
+          [p[1][0], p[1][2]],
+          p[2][1] - p[1][1],
+          hex,
+        );
+        const bays = Math.max(1, Math.round(Math.abs(uv[1][0] - uv[0][0]) * tu));
+        // (All walls of a house stand on one level.)
+        const house = hash(hex, p[0][1] * 7, Math.round(mid[0] / 90), Math.round(mid[1] / 90));
+        if (kind === 'shop') shops(w, bays, house);
+        else
+          windows(
+            w,
+            kind,
+            bays,
+            Math.max(1, Math.round((uv[2][1] - uv[1][1]) * tv)),
+            [Math.round(uv[0][0] * tu), Math.round(uv[0][1] * tv)],
+            house,
+          );
+        return;
+      }
+    }
+    this.put(this.chunk, p, uv, this.code(p, layer, hex), hex, shade, this.open);
+  }
+
+  /** What a plain face is made of. */
+  private code(p: number[][], layer: LayerName, hex: number): number {
+    const m = PLAIN[layer];
+    if (layer in DRAWN) return DRAWN[layer as keyof typeof DRAWN];
+    if (!m) return LAYER[layer];
+    if (this.lacquer) return CODE.paint;
+    const [r, g, b] = [hex >> 16, (hex >> 8) & 255, hex & 255];
+    const red = r > b * 1.35 && r > g * 1.15;
+    if (m === 'tiles') return CODE.material(red ? 'tiles' : 'slate');
+    if (m === 'stone') return CODE.material(red ? 'brick' : 'stone');
+    // Thin and small things are painted: a rail has no room for the ribs of a metal sheet.
+    const a = Math.hypot(...p[1].map((v, i) => v - p[0][i]));
+    const c = Math.hypot(...p[p.length - 1].map((v, i) => v - p[0][i]));
+    const small = Math.min(a, c) < 0.35 || a * c < 0.7;
+    if (small && m !== 'wood') return CODE.paint;
+    if (m === 'sheet' && a * c < 6) return CODE.paint;
+    // Walls of rusty steel are smooth, not ribbed like a roof.
+    if (m === 'sheet' && red && p.length === 4 && upright(p)) return CODE.material('worn');
+    return CODE.material(m);
+  }
+
+  /** Lets the relief write into a chunk. */
+  into(chunk: Chunk): Put {
+    return (p, uv, code, hex, open = 1) =>
+      this.put(chunk, p, uv, code, hex, 1, (q) => open * this.open(q));
+  }
+
+  /** A stretch of wall from its left end to its right one, for the landmarks. */
+  wall(
+    from: [x: number, y: number, z: number],
+    to: [x: number, z: number],
+    h: number,
+    hex: number,
+  ) {
+    return new Wall(this.into(this.chunk), from, to, h, hex);
+  }
+
+  override build(material: THREE.Material): THREE.Mesh[] {
+    this.fronts.build(
+      (x, z) => this.into(this.cell(x, z).relief),
+      (x, z) => this.into(this.cell(x, z).flat),
+    );
+    return super.build(material);
+  }
+
+  /** The near walls: relief close by, pictures further off. */
+  buildNear(material: THREE.Material): { lods: THREE.LOD[]; meshes: THREE.Mesh[] } {
+    const lods: THREE.LOD[] = [];
+    const meshes: THREE.Mesh[] = [];
+    for (const [key, { relief, flat }] of this.cells) {
+      const [i, j] = key.split(',').map(Number);
+      const lod = new THREE.LOD();
+      lod.name = `near ${key}`;
+      lod.position.set((i + 0.5) * CELL, 0, (j + 0.5) * CELL);
+      for (const [c, from] of [
+        [relief, 0],
+        [flat, RELIEF_TO],
+      ] as const) {
+        if (!c.idx.length) continue;
+        const g = c.geometry();
+        const m = new THREE.Mesh(g, material);
+        m.position.copy(lod.position).negate();
+        m.castShadow = m.receiveShadow = true;
+        m.name = from ? `walls ${key}` : `relief ${key}`;
+        lod.addLevel(m, from, 0.04);
+        meshes.push(m);
+      }
+      if (lod.levels.length) {
+        lod.position.y = this.ground(lod.position.x, lod.position.z);
+        for (const l of lod.levels) l.object.position.y = -lod.position.y;
+        lods.push(lod);
+      }
+    }
+    this.cells.clear();
+    return { lods, meshes };
+  }
+}
+
+/** Is it an upright rectangle with its long sides level? */
+const upright = (p: number[][]) =>
+  Math.hypot(p[3][0] - p[0][0], p[3][2] - p[0][2]) < 1e-6 &&
+  Math.hypot(p[2][0] - p[1][0], p[2][2] - p[1][2]) < 1e-6 &&
+  Math.abs(p[2][1] - p[3][1]) < 1e-6 &&
+  p[3][1] > p[0][1];

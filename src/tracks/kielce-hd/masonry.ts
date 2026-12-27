@@ -248,6 +248,7 @@ export class HdMasonry extends Masonry {
         m.position.copy(lod.position).negate();
         m.castShadow = m.receiveShadow = true;
         m.name = from ? `walls ${key}` : `relief ${key}`;
+        if (!from) thinShadow(m);
         lod.addLevel(m, from, 0.04);
         meshes.push(m);
       }
@@ -260,6 +261,44 @@ export class HdMasonry extends Masonry {
     this.cells.clear();
     return { lods, meshes };
   }
+}
+
+/** Narrower than this (m) and it can't be seen in the shadows further off: about a texel there. */
+const THIN = 0.16;
+
+/**
+ * Relief throws its whole shadow close by. In the wide shadow map behind that, only what is broad
+ * enough to show is drawn: most of a front is mouldings and window bars a few centimetres wide.
+ */
+function thinShadow(m: THREE.Mesh) {
+  const index = m.geometry.index!;
+  const at = m.geometry.getAttribute('position').array;
+  const [broad, thin]: number[][] = [[], []];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    (width(at, a * 3, b * 3, c * 3) < THIN ? thin : broad).push(a, b, c);
+  }
+  (index.array as Uint32Array).set(broad);
+  (index.array as Uint32Array).set(thin, broad.length);
+  m.onBeforeShadow = (_renderer, _object, _camera, sun, geometry) => {
+    const { left, right } = sun as THREE.OrthographicCamera;
+    if (right - left > 120) geometry.setDrawRange(0, broad.length);
+  };
+  m.onAfterShadow = (_renderer, _object, _camera, _sun, geometry) => {
+    geometry.setDrawRange(0, Infinity);
+  };
+}
+
+/** The height of a triangle over its longest side; its corners start at a, b and c in `p`. */
+function width(p: ArrayLike<number>, a: number, b: number, c: number) {
+  const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
+  const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+  const longest = Math.max(
+    Math.hypot(ux, uy, uz),
+    Math.hypot(vx, vy, vz),
+    Math.hypot(ux - vx, uy - vy, uz - vz),
+  );
+  return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / (longest || 1);
 }
 
 /** Is it an upright rectangle with its long sides level? */

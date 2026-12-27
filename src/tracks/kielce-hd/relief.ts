@@ -126,6 +126,8 @@ export interface Opening {
   deep?: number;
   /** A round head: how much of the height it takes. */
   arch?: number;
+  /** One can step out of it: no sill. */
+  way?: boolean;
 }
 
 const ARCH = 10;
@@ -222,7 +224,7 @@ export function surround(w: Wall, h: Opening, t: number, hex: number, out = 0.05
     }
     w.block([h.u - t * 0.7, h.y1 - 0.02, h.u + t * 0.7, h.y1 + t * 1.7], out + 0.06, hex);
   } else w.block([a - t, h.y1, b + t, h.y1 + t], out, hex);
-  w.block([a - t - 0.05, h.y0 - 0.09, b + t + 0.05, h.y0], out + 0.1, hex);
+  if (!h.way) w.block([a - t - 0.05, h.y0 - 0.09, b + t + 0.05, h.y0], out + 0.1, hex);
 }
 
 /** A little roof over a window: a moulding, and on it a triangle (or a segment of a circle). */
@@ -320,9 +322,15 @@ export function hash(...v: number[]): number {
   return ((h >>> 0) % 10007) / 10007;
 }
 
+/** Top of the moulding between two storeys of a town house, the step before a balcony's door. */
+const STEP = 0.07;
+
 export type ReliefLayer = 'house' | 'tenement' | 'tenementArch' | 'block' | 'blockPlain' | 'public';
 
-/** Windows of a wall with `bays` (or none) × `floors` of them; `house` is the same number all round it. */
+/**
+ * Windows of a wall with `bays` (or none) × `floors` of them; `house` is the same number all
+ * round it. Those of the bays `ways` go down to the floor: there is a balcony before them.
+ */
 export function windows(
   w: Wall,
   layer: ReliefLayer,
@@ -330,6 +338,7 @@ export function windows(
   floors: number,
   [col, row]: [number, number],
   house: number,
+  ways: number[] = [],
 ): void {
   const bw = w.length / bays;
   const fh = w.height / floors;
@@ -350,16 +359,22 @@ export function windows(
       const own: WindowName = luck < 0.7 ? usual : pick(['lace', 'plants', 'blind'], luck * 50);
       const one = (o: Omit<Opening, 'window'> & { window?: WindowName }) =>
         holes.push({ window: own, ...o });
-      if (layer === 'tenement') one({ u, w: bw * 0.387, y0: y + fh * 0.227, y1: y + fh * 0.773 });
-      else if (layer === 'tenementArch')
+      const way = old && ways.includes(b);
+      if (layer === 'tenement')
+        one({ u, w: bw * 0.387, y0: y + fh * (way ? STEP : 0.227), y1: y + fh * 0.773, way });
+      else if (layer === 'tenementArch') {
+        const y0 = way ? STEP : 0.219;
+        // (Its head is as high as those beside it.)
+        const arch = (0.255 * (0.742 - 0.219)) / (0.742 - y0);
         one({
           u,
           w: bw * 0.4,
-          y0: y + fh * 0.219,
+          y0: y + fh * y0,
           y1: y + fh * 0.742,
-          ...(arched && { arch: 0.255, window: usual === 'brown' ? 'archBrown' : 'archWhite' }),
+          way,
+          ...(arched && { arch, window: usual === 'brown' ? 'archBrown' : 'archWhite' }),
         });
-      else if (layer === 'house') {
+      } else if (layer === 'house') {
         const c = (b + col) % 3;
         const door = (f + row) % 2 === 1 && c === 1;
         one({
@@ -415,12 +430,12 @@ export function windows(
             : pick(['gable', 'round', 'flat'] as const, style + f);
       if (kind) hood(w, h.u, bw * 0.305, y + fh * 0.815, trim, kind);
       // A panel under the window.
-      if (style % 1 > 0.6)
+      if (style % 1 > 0.6 && !h.way)
         w.block([h.u - h.w / 2, y + fh * 0.1, h.u + h.w / 2, y + fh * 0.18], 0.03, trim);
     }
     if (old && w.length > 2)
       w.block(
-        [0, y + fh * 0.023, w.length, y + fh * 0.07],
+        [0, y + fh * 0.023, w.length, y + fh * STEP],
         layer === 'tenement' ? 0.07 : 0.09,
         trim,
         {

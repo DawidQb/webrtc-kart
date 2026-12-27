@@ -424,6 +424,24 @@ describe('Kielce High-Res', () => {
     expect(at(KIELCE_HD)).toHaveLength(0);
   });
 
+  it('has a door behind every balcony of a town house, not a window with a sill', () => {
+    for (const layer of ['tenement', 'tenementArch'] as const) {
+      // The lowest glass of each of three bays, 3 m wide, on both storeys.
+      const glass = new Map<string, number>();
+      const put = (p: number[][], _: number[][], code: number) => {
+        if (code < 64) return;
+        const [x, y] = [0, 1].map((k) => Math.min(...p.map((v) => v[k])));
+        const key = `${Math.floor(x / 3)} ${Math.floor(y / 3.4)}`;
+        glass.set(key, Math.min(glass.get(key) ?? 99, y % 3.4));
+      };
+      windows(new Wall(put, [0, 0, 0], [9, 0], 6.8, 0xddccaa), layer, 3, 2, [0, 1], 0.4, [1]);
+      expect(glass.size).toBe(6);
+      for (const [key, y] of glass)
+        if (key.startsWith('1')) expect(y).toBeLessThan(0.3);
+        else expect(y).toBeGreaterThan(0.7);
+    }
+  });
+
   it('has one cornice on a photographed house, not a board through it', () => {
     const fronts = new Fronts();
     const [a, b] = FRONTS[1].line;

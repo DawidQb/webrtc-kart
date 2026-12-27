@@ -42,6 +42,8 @@ export class Masonry {
   readonly cars?: ParkedCar[];
   /** Builds a wall of a block of flats in its own way, with balconies and what is on the roof. */
   flats?(w: FlatsWall): void;
+  /** The bays of the wall that follows from which one steps out on a balcony. */
+  ways: number[] = [];
   /** What follows is lacquered sheet, not plaster. */
   lacquer = false;
   /** Where something stands in the street (x, z, radius): nobody else does. */

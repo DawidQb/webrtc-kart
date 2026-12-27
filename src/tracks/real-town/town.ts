@@ -286,6 +286,22 @@ function building(
         }
       }
       if (b.gate) from = 0;
+      const out: number[] = [];
+      if (shops && town.balconies)
+        for (let k = (b.look + i) % 4; k < bays; k += 4) {
+          const d = (k + 0.5) / bays;
+          // Only behind the barrier, or well above the karts.
+          const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
+          const free = [-1.1, 1.1].every((u) => {
+            const e = d + u / len;
+            const x = q[0] + (p[0] - q[0]) * e + ox;
+            const z = q[1] + (p[1] - q[1]) * e + oz;
+            const pr = t.project(x, y0, z);
+            if (taken([x, z], b)) return false;
+            return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
+          });
+          if (free) out.push(k);
+        }
       const vy = (k: number) => k / tv;
       if (b.gate) quad(base + clear, top, layer, [0, bn / tu, vy(clear / s.floor), vy(b.floors)]);
       else if (layer === 'blockPlain' && !from && Math.abs(len / bn - 3.6) > 0.4) {
@@ -302,29 +318,19 @@ function building(
           0.5 - half,
           0.5 + half,
         ]);
-      } else if (b.floors > from)
+      } else if (b.floors > from) {
+        m.ways = out;
         quad(base + from * s.floor, base + b.floors * s.floor, layer, [
           w0 / tu,
           w0 / tu + bn / tu,
           vy(from + (from ? 1 : 0)),
           vy(b.floors + (from ? 1 : 0)),
         ]);
-      if (shops && town.balconies)
-        for (let k = (b.look + i) % 4; k < bays; k += 4) {
-          const d = (k + 0.5) / bays;
-          // Only behind the barrier, or well above the karts.
-          const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
-          const free = [-1.1, 1.1].every((u) => {
-            const e = d + u / len;
-            const x = q[0] + (p[0] - q[0]) * e + ox;
-            const z = q[1] + (p[1] - q[1]) * e + oz;
-            const pr = t.project(x, y0, z);
-            if (taken([x, z], b)) return false;
-            return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
-          });
-          if (free)
-            for (let f = 1; f < b.floors; f++) balcony(m, q, p, d * len, base + f * s.floor);
-        }
+      }
+      m.ways = [];
+      for (const k of out)
+        for (let f = 1; f < b.floors; f++)
+          balcony(m, q, p, ((k + 0.5) / bays) * len, base + f * s.floor);
       if (top > base + b.floors * s.floor + 0.05)
         quad(base + b.floors * s.floor, top, 'plaster', [0, len / 6, 0, 0.1]);
     }

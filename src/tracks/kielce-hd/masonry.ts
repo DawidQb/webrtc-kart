@@ -244,6 +244,7 @@ export class HdMasonry extends Masonry {
             Math.max(1, Math.round((uv[2][1] - uv[1][1]) * tv)),
             [Math.round(uv[0][0] * tu), Math.round(uv[0][1] * tv)],
             house,
+            this.ways,
           );
       } else far(this.chunk);
       return;

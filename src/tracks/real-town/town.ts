@@ -248,6 +248,11 @@ function building(
       if (cellar) quad(foot, base, s.layer, [0, n / s.tile[0], 0, 1 / s.tile[1]]);
       quad(low - 1.2, foot, 'concrete', [0, len / 4, 0, 0.6], pl ? 0xa59d90 : 0xb5b2aa);
     }
+    if (b.type === 'block' && m.flats) {
+      const { angle, floors } = b;
+      m.flats({ ring, angle, hex: wall, from: q, to: p, base, top, floor: s.floor, floors });
+      continue;
+    }
     const plain = len < s.bay * 0.62 || b.type === 'shed' || b.type === 'church';
     const bays = Math.max(1, Math.round(len / s.bay));
     let layer: LayerName = log ? 'wood' : s.layer;
@@ -383,7 +388,7 @@ function building(
         0x8d8f90,
       );
     }
-    if (near && (b.type === 'block' || b.type === 'public')) {
+    if (near && (b.type === 'block' || b.type === 'public') && !(b.type === 'block' && m.flats)) {
       // Lift housings and vents, on the roof even if it is not a plain rectangle.
       const [ux, uz] = [Math.cos(b.angle), Math.sin(b.angle)];
       const along = ring.map(([x, z]) => Math.abs((x - cx) * ux + (z - cz) * uz));

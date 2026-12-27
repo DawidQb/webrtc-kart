@@ -512,14 +512,16 @@ function korona(m: Masonry, terrain: RealTerrain): void {
   const [x, z] = [234, -468];
   const g = terrain.heightAt(x, z);
   m.goto(x, z);
+  const [K, N] = m.fine ? [28, 48] : [8, 14];
   const egg = (k: number, i: number) => {
-    const [q, a] = [(k / 8 - 0.5) * Math.PI, (i / 14) * Math.PI * 2];
+    const [q, a] = [(k / K - 0.5) * Math.PI, (i / N) * Math.PI * 2];
     const [r, h] = [Math.cos(q) * 1.9, Math.sin(q) * 3];
     // Leaning over to one side.
     return [x + Math.cos(a) * r + h * 0.45, g + 2.7 + h, z + Math.sin(a) * r];
   };
-  for (let k = 0; k < 8; k++)
-    for (let i = 0; i < 14; i++)
+  m.lacquer = true;
+  for (let k = 0; k < K; k++)
+    for (let i = 0; i < N; i++)
       m.face(
         [egg(k, i + 1), egg(k, i), egg(k + 1, i), egg(k + 1, i + 1)],
         [
@@ -531,6 +533,7 @@ function korona(m: Masonry, terrain: RealTerrain): void {
         'plaster',
         0xd8c294,
       );
+  m.lacquer = false;
 }
 
 /** Galeria Echo: long fronts of milky glass in black steel, a red corner, a glass rotunda. */

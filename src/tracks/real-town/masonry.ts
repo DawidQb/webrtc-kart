@@ -12,6 +12,21 @@ export interface ParkedCar {
   van?: boolean;
 }
 
+/** A wall of a block of flats, seen from outside from left to right, and the block it belongs to. */
+export interface FlatsWall {
+  /** The block's outline; walls of one block share it. */
+  ring: [x: number, z: number][];
+  angle: number;
+  hex: number;
+  from: [x: number, z: number];
+  to: [x: number, z: number];
+  base: number;
+  /** Top of the wall, a little above the last floor. */
+  top: number;
+  floor: number;
+  floors: number;
+}
+
 /**
  * Collects textured, coloured faces for everything built of brick, plaster, tiles and
  * concrete. One material draws them all (a texture array picks the surface); the faces are
@@ -25,6 +40,8 @@ export class Masonry {
   readonly fine: boolean = false;
   /** Cars are kept here to be drawn by someone else, instead of being built of faces. */
   readonly cars?: ParkedCar[];
+  /** Builds a wall of a block of flats in its own way, with balconies and what is on the roof. */
+  flats?(w: FlatsWall): void;
   /** What follows is lacquered sheet, not plaster. */
   lacquer = false;
   /** Where something stands in the street (x, z, radius): nobody else does. */

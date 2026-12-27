@@ -17,6 +17,11 @@ import {
  */
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /** Smooth new render over insulation. */
+  render: 55,
+  /** Blocks of flats from afar: storeys and rooms, on the side of the loggias and the other. */
+  flatsSun: 56,
+  flatsBack: 57,
   /** Walls of shops and malls, drawn by the shader in the painted ones' measures. */
   retail: 58,
   glazing: 59,
@@ -30,6 +35,9 @@ export const CODE = {
   /** The same picture, where it shows glass. */
   frontGlass: (i: number) => 192 + i,
 } as const;
+
+/** How much of the lit rooms comes through the panes on a sunny day. */
+const BY_DAY = { mall: '0.05', shop: '0.2' };
 
 /** How deep a room behind a shop window looks (m), and how wide its picture is. */
 const ROOM = { deep: 1.6, wide: 3.4 };
@@ -48,6 +56,16 @@ export function arrayTexture(l: Layers | null, srgb: boolean): THREE.DataArrayTe
   t.needsUpdate = true;
   return t;
 }
+
+/**
+ * The wide shadow map's pixels are as large as a hand is long: on walls that the sun only grazes
+ * they would throw stripes, unless looked up a little way in front of the wall.
+ */
+const FAR_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'sunLightShadow = sunLightShadows[ i ];',
+  `$&
+sunLightShadow.shadowNormalBias += 0.24 * smoothstep(24.0, 34.0, vSunShadowWorldPosition.w);`,
+);
 
 const floats = (v: number[]) => `float[${v.length}](${v.map((x) => x.toFixed(4)).join(', ')})`;
 
@@ -111,6 +129,12 @@ float bars(float x, float half_) {
   float d = 0.5 - abs(fract(x) - 0.5);
   return min(1.0, half_ / w) * (1.0 - smoothstep(half_ - w * 0.5, half_ + w, d));
 }
+/** 1 inside the rectangle (left, bottom, right, top), soft from afar. */
+float within(vec2 p, vec4 r) {
+  vec2 w = fwidth(p) * 0.6 + 1e-4;
+  vec2 a = smoothstep(r.xy - w, r.xy + w, p) * (1.0 - smoothstep(r.zw - w, r.zw + w, p));
+  return a.x * a.y;
+}
 /** What is behind shop glass: a picture \`wide\` panes across, seen at an angle. */
 vec3 inside(vec2 pane, float wide, float floor_, vec2 slide) {
   vec2 at = vec2(pane.x / wide, 1.0 - pane.y * 1.1);
@@ -134,6 +158,9 @@ float rough = 0.88;
 float glass = 0.0;
 float metal = 0.0;
 vec3 room = vec3(0.0);
+// Coated panes mirror more than a plain one, and each hangs a little askew.
+float coat = 0.0;
+vec2 askew = vec2(0.0);
 // (Filmic tones make colours louder than they are.)
 vec3 tone = mix(vec3(dot(vColor.rgb, vec3(0.25, 0.65, 0.1))), vColor.rgb, 0.82);
 if (code < 32) {
@@ -180,11 +207,45 @@ if (code < 32) {
       tone = mix(tone * (1.0 - 0.3 * seam), vec3(0.62), ledge);
       rough = 0.6;
     } else {
-      room = seen * (1.0 - frame);
+      // In daylight the street outside is far brighter than any shop: little of it comes through.
+      room = seen * ${BY_DAY.mall} * (1.0 - frame);
       tone = vec3(0.03) * frame;
-      glass = 1.0 - frame;
+      glass = coat = 1.0 - frame;
       rough = 0.4;
+      vec2 id = vec2(floor(pane.x), floor(q.y) * 2.0 + step(0.73, pane.y));
+      askew = vec2(luck(id), luck(id + 17.3)) - 0.5;
     }
+  }
+} else if (code == 55) {
+  tone *= mix(1.0, texture(matColour, vec3(flatAt / 1.8, 0.0)).g / MEANS[0], 0.4);
+  bump = (texture(matNormal, vec3(flatAt / 1.8, 0.0)).xy * 2.0 - 1.0) * 0.6;
+} else if (code == 56 || code == 57) {
+  // Rooms 3 m wide and storeys 2.8 m high: loggias in pairs beside pairs of windows, or stairs.
+  vec2 at = fract(vSurface);
+  vec2 id = floor(vSurface);
+  float k = mod(id.x + 0.01, 4.0);
+  float some = luck(id + floor(vWorld.xz / 40.0));
+  float grain = texture(matColour, vec3(flatAt / 1.8, 0.0)).g / MEANS[0];
+  tone *= mix(1.0, grain, 0.45);
+  if (code == 56 && k < 1.9) {
+    float open = within(at, vec4(0.03, 0.0, 0.97, 0.93));
+    float glazed = step(0.84, some);
+    float pane = max(within(at, vec4(0.1, 0.05, 0.36, 0.79)), within(at, vec4(0.42, 0.31, 0.92, 0.79)));
+    vec3 back = mix(tone * 0.42, vec3(0.05, 0.055, 0.06), pane);
+    vec3 shut = mix(vec3(0.72), vec3(0.06, 0.07, 0.08), 1.0 - bars(at.x * 3.0, 0.05));
+    tone = mix(tone, mix(back, shut, glazed), open);
+    float rail = within(at, vec4(0.01, -0.03, 0.99, 0.37));
+    tone = mix(tone, vec3(0.8, 0.79, 0.76) * mix(1.0, 0.55, within(at, vec4(0.0, 0.36, 1.0, 0.385))), rail);
+    glass = 0.5 * open * (1.0 - rail) * mix(pane, 1.0, glazed);
+  } else {
+    vec4 hole = code == 57 && k > 1.9 && k < 2.9 ? vec4(0.29, 0.48, 0.71, 0.82) : vec4(0.254, 0.307, 0.746, 0.8);
+    float pane = within(at, hole);
+    float frame = pane * (1.0 - within(at, hole + vec4(0.022, 0.024, -0.022, -0.024)));
+    frame = max(frame, pane * within(at, vec4(0.49, 0.0, 0.51, 1.0)));
+    vec3 behind = mix(vec3(0.05, 0.055, 0.06), vec3(0.34, 0.34, 0.33), step(0.45, some) * 0.6);
+    tone = mix(tone, mix(behind, vec3(0.8), frame), pane);
+    glass = 0.8 * pane * (1.0 - frame);
+    coat = 0.35 * pane * (1.0 - frame);
   }
 } else if (code < 63) {
   int m = code - 32;
@@ -205,15 +266,17 @@ if (code < 32) {
   glass = smoothstep(0.95, 0.55, p.a);
   tone = p.rgb * mix(tone, vec3(0.62), glass);
   rough = 0.5;
+  coat = 0.35 * glass;
 } else if (code < 128) {
   // A room: its far wall slides behind the pane as you pass.
   vec3 eye = normalize(vWorld - cameraPosition);
   vec2 slide = vec2(dot(eye, faceT), -dot(eye, faceB)) / max(0.18, -dot(eye, faceN));
   vec2 at = vSurface + slide * ${(ROOM.deep / ROOM.wide).toFixed(3)};
   at = abs(mod(at + 1.0, 2.0) - 1.0);
-  room = texture(pictures, vec3(at, float(code - 96 + ${WINDOWS.length}))).rgb * tone * 0.62;
+  room = texture(pictures, vec3(at, float(code - 96 + ${WINDOWS.length}))).rgb * tone * ${BY_DAY.shop};
   tone = vec3(0.0);
   glass = 1.0;
+  coat = 0.6;
 } else {
   bool pane = code >= 192;
   tone = texture(fronts, vec3(vSurface, float(code - (pane ? 192 : 128)))).rgb * tone;
@@ -221,7 +284,9 @@ if (code < 32) {
   bump = (texture(matNormal, vec3(flatAt / 1.8, 0.0)).xy * 2.0 - 1.0) * (1.0 - glass) * 0.7;
 }
 rough = mix(rough, 0.06, glass);
-diffuseColor.rgb = tone;`,
+metal = max(metal, coat);
+diffuseColor.rgb = mix(tone, vec3(0.23, 0.28, 0.29), coat);
+vec3 paneN = faceN;`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metal;')
@@ -232,7 +297,9 @@ diffuseColor.rgb = tone;`,
   bump *= 1.0 - smoothstep(18.0, 70.0, length(vViewPosition));
   vec3 n = faceT * bump.x + faceB * bump.y + faceN * sqrt(max(0.05, 1.0 - dot(bump, bump)));
   // Panes are never quite flat: the houses opposite wobble in them.
-  n += glass * 0.012 * vec3(sin(vWorld.y * 5.0 + vWorld.x), 0.0, sin(vWorld.y * 4.1 + vWorld.z));
+  n += glass * mix(0.012, 0.003, coat) * vec3(sin(vWorld.y * 5.0 + vWorld.x), 0.0, sin(vWorld.y * 4.1 + vWorld.z));
+  n += coat * 0.03 * (faceT * askew.x + faceB * askew.y);
+  paneN = normalize(n);
   normal = normalize((viewMatrix * vec4(n, 0.0)).xyz);
 }`,
       )
@@ -240,12 +307,32 @@ diffuseColor.rgb = tone;`,
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += room;',
       )
+      .replace('#include <lights_fragment_begin>', FAR_SHADE)
       .replace(
         '#include <aomap_fragment>',
         `#include <aomap_fragment>
 // How much of the sky the place sees.
 reflectedLight.indirectDiffuse *= vColor.a;
-reflectedLight.indirectSpecular *= mix(vColor.a * vColor.a, 0.9, glass);`,
+reflectedLight.indirectSpecular *= mix(vColor.a * vColor.a, 0.9, glass);
+if (glass > 0.01) {
+  // The other side of the street in the panes: trees and houses before the sky, paving below.
+  vec3 r = reflect(normalize(vWorld - cameraPosition), paneN);
+  vec3 hit = vWorld + r * (26.0 / max(0.08, dot(r, faceN)));
+  float along = dot(hit, faceT) / 9.0;
+  float up = hit.y - cameraPosition.y + 1.5;
+  float line = 5.5 + 5.0 * mix(luck(vec2(floor(along), 3.0)), luck(vec2(floor(along) + 1.0, 3.0)), smoothstep(0.42, 0.58, fract(along)));
+  float soft = 0.9 + fwidth(up);
+  float there = smoothstep(line + soft, line - soft, up);
+  vec3 seen = mix(vec3(0.3, 0.36, 0.25), vec3(0.56, 0.52, 0.47), luck(vec2(floor(along + 0.5), 8.0)));
+  seen *= 0.8 + 0.4 * luck(vec2(floor(along * 4.0), floor(up / 2.8)));
+  // (Under trees and eaves it is darker than out in the open.)
+  seen *= mix(0.55, 1.0, smoothstep(0.0, 5.0, up));
+  seen = mix(seen, vec3(0.5), smoothstep(0.4, -0.4, up));
+  // (As bright as things are in the sun, and as much of it as such a pane mirrors.)
+  vec3 mirror = mix(vec3(0.04), diffuseColor.rgb, metal);
+  mirror += (1.0 - mirror) * pow(1.0 - clamp(dot(r, paneN), 0.0, 1.0), 5.0);
+  reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, seen * mirror * 0.95, there * glass);
+}`,
       );
   };
   return { material, textures: [atlas, colours, normals, pictures, fronts] };

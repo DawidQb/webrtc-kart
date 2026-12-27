@@ -2,6 +2,7 @@ import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
 import type { Town } from '../real-town/spec';
+import { estateGround, estateTrees } from './estate';
 import type { HdMasonry } from './masonry';
 import { hdTownHall } from './town-hall';
 
@@ -51,7 +52,13 @@ const buildings = () =>
 /** Kielce, corrected where photographs show better. */
 export const KIELCE_HD: Town = {
   ...KIELCE,
-  map: Object.create(KIELCE.map, { buildings: { value: buildings } }) as Town['map'],
+  map: Object.create(KIELCE.map, {
+    buildings: { value: buildings },
+    ground: { value: estateGround },
+  }) as Town['map'],
+  get trees() {
+    return [...KIELCE.trees, ...estateTrees()];
+  },
   landmarks: (m, t, terrain) => buildLandmarks(m, t, terrain, (y) => hdTownHall(m as HdMasonry, y)),
   facades: HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false }) })),
 };

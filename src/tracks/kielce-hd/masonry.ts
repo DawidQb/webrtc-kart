@@ -1,7 +1,16 @@
 import * as THREE from 'three';
-import { Chunk, Masonry, type LayerName, type Numbers, type ParkedCar } from '../real-town/masonry';
+import {
+  Chunk,
+  Masonry,
+  type FlatsWall,
+  type LayerName,
+  type Numbers,
+  type ParkedCar,
+} from '../real-town/masonry';
 import { LAYER } from '../real-town/textures';
 import type { Track } from '../track';
+import { contains } from '../real-town/roof';
+import { flatsWall, plan, roofHouses, type Block, type Yard } from './flats';
 import { Fronts } from './fronts';
 import { CODE } from './materials';
 import type { MaterialName } from './names';
@@ -81,6 +90,8 @@ const CELL = 56;
 export const RELIEF_TO = 150;
 /** Walls further from the lap than this never get any relief. */
 const NEAR = 62;
+/** (Blocks of flats stand back from the road, and tower over what is before them.) */
+const NEAR_FLATS = 120;
 
 /** Which places lie near the lap, and which way it is from there. */
 export function lapFinder(t: Track, reach: number) {
@@ -117,9 +128,13 @@ export class HdMasonry extends Masonry {
   /** Near walls twice: in relief, and flat for further away. */
   private readonly cells = new Map<string, { relief: BigChunk; flat: BigChunk }>();
   private readonly find: ReturnType<typeof lapFinder>;
+  private readonly findFlats: ReturnType<typeof lapFinder>;
+  private readonly blocks = new WeakMap<FlatsWall['ring'], Block>();
   override readonly fine = true;
   override readonly cars: ParkedCar[] = [];
   readonly fronts: Fronts;
+  /** Along the feet of the blocks of flats near the lap. */
+  readonly yards: Yard[] = [];
 
   constructor(
     t: Track,
@@ -127,6 +142,7 @@ export class HdMasonry extends Masonry {
   ) {
     super();
     this.find = lapFinder(t, NEAR);
+    this.findFlats = lapFinder(t, NEAR_FLATS);
     this.fronts = new Fronts();
   }
 
@@ -182,6 +198,27 @@ export class HdMasonry extends Masonry {
       }
     }
     this.put(this.chunk, p, uv, this.code(p, layer, hex), hex, shade, this.open);
+  }
+
+  override flats(w: FlatsWall): void {
+    let block = this.blocks.get(w.ring);
+    if (!block) {
+      this.blocks.set(w.ring, (block = plan(w)));
+      roofHouses(
+        w,
+        block,
+        (x, z) => contains(w.ring, [x, z]),
+        (x, y, z, size, a, hex) => this.box(x, y, z, size, a, 'plaster', hex),
+      );
+    }
+    const puts = (x: number, z: number, nx: number, nz: number) => {
+      const lap = this.findFlats(x, z);
+      if (!lap || (lap.d > 18 && lap.dx * nx + lap.dz * nz < -0.15 * lap.d))
+        return { near: null, far: this.into(this.chunk) };
+      const cell = this.cell(x, z);
+      return { near: this.into(cell.relief), far: this.into(cell.flat) };
+    };
+    flatsWall(w, block, puts, (y) => this.yards.push(y));
   }
 
   /** What a plain face is made of. */

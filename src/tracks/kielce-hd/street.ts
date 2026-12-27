@@ -228,6 +228,8 @@ vec2 groundBump;`,
 // Which photograph: grass where it is green, slabs where it is light, else tarmac and gravel.
 float light = dot(ground, vec3(0.3, 0.6, 0.1));
 float slabs = (1.0 - green) * smoothstep(0.3, 0.42, light) * smoothstep(0.01, 0.05, ground.r - ground.b);
+// (Sand is yellower than any slab.)
+slabs *= 1.0 - smoothstep(0.14, 0.22, ground.r - ground.b);
 float near = 1.0 - smoothstep(30.0, 130.0, dist);
 vec3 lawn = texture(matColour, vec3(g / 2.0, ${layer})).rgb / 0.19;
 lawn *= mix(1.0, texture(matColour, vec3(g / 13.7, ${layer})).g / 0.19, 0.6);

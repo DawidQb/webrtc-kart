@@ -2,11 +2,14 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
+import { estateTrees } from '../src/tracks/kielce-hd/estate';
+import { KNOWN, plan } from '../src/tracks/kielce-hd/flats';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
 import { MAP } from '../src/tracks/kielce-real/data';
 import { buildTrackView } from '../src/tracks/track-mesh';
+import { contains, type P2 } from '../src/tracks/real-town/roof';
 import { readPack } from '../src/util/pack';
 import { checkTown } from './real-town';
 
@@ -25,7 +28,14 @@ describe('Kielce High-Res', () => {
   });
 
   it('names whose photographs it shows', () => {
-    for (const who of ['OpenStreetMap', 'Zala', 'Justynaw14', 'Niedźwiedzki', 'Drożdżewski'])
+    for (const who of [
+      'OpenStreetMap',
+      'Zala',
+      'Justynaw14',
+      'Niedźwiedzki',
+      'Drożdżewski',
+      'ceresina',
+    ])
       expect(t.def.credits).toContain(who);
     expect(t.def.credits).toContain('CC BY-SA');
   });
@@ -61,6 +71,42 @@ describe('Kielce High-Res', () => {
           expect(l).toBeLessThan(r);
           expect(o).toBeLessThan(u);
         }
+    }
+  });
+
+  const blocks = MAP.buildings()
+    .filter((b) => b.type === 'block')
+    .map(({ ring, angle, floors }) => ({
+      ring: Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
+      angle,
+      floors,
+    }));
+
+  it('paints the blocks of Słoneczne Wzgórze as they were photographed', () => {
+    for (const [x, z, scheme] of KNOWN) {
+      const mine = blocks.filter(({ ring }) => {
+        const [a, b] = [0, 1].map((k) => ring.reduce((s, p) => s + p[k], 0) / ring.length);
+        return Math.hypot(a - x, b - z) < 9;
+      });
+      expect(mine, `block at ${x}, ${z}`).toHaveLength(1);
+      const [{ ring, angle, floors }] = mine;
+      const at: [number, number] = [0, 0];
+      const wall = { from: at, to: at, base: 0, top: 30, floor: 2.8, floors, hex: 0xffffff };
+      const p = plan({ ring, angle, ...wall });
+      expect(p.scheme).toBe(scheme);
+      // The loggias look towards the sun.
+      expect(p.sun[1] > 0 || p.sun[0] < 0).toBe(true);
+    }
+  });
+
+  it('plants trees between the blocks, clear of them and of the lap', () => {
+    const trees = estateTrees();
+    expect(trees.length).toBeGreaterThan(150);
+    for (const [x, z] of trees) {
+      expect(blocks.some(({ ring }) => contains(ring, [x, z]))).toBe(false);
+      const pr = t.project(x, 70, z);
+      const c = t.pointAt(pr.s, 0);
+      expect(Math.hypot(c.x - x, c.z - z)).toBeGreaterThan(t.wallOffset + 1);
     }
   });
 

@@ -129,25 +129,33 @@ export interface Opening {
 }
 
 const ARCH = 10;
+const HAIR = 0.003;
 
 /** The wall between y0 and y1 with holes in it, and what is in them. */
-export function pierced(w: Wall, y0: number, y1: number, holes: Opening[]): void {
+export function pierced(
+  w: Wall,
+  y0: number,
+  y1: number,
+  holes: Opening[],
+  code = CODE.material('plaster'),
+): void {
+  // (The pieces lap over each other by a hair, or the dark would show between them.)
+  const wall = ([a, b, c, d]: Rect) => w.panel([a - HAIR, b - HAIR, c + HAIR, d + HAIR], 0, code);
   const hs = [...holes].sort((a, b) => a.u - b.u);
-  if (!hs.length) return w.panel([0, y0, w.length, y1], 0);
+  if (!hs.length) return wall([0, y0, w.length, y1]);
   const lo = Math.min(...hs.map((h) => h.y0));
   const hi = Math.max(...hs.map((h) => h.y1));
-  w.panel([0, y0, w.length, lo], 0);
-  w.panel([0, hi, w.length, y1], 0);
+  wall([0, y0, w.length, lo]);
+  wall([0, hi, w.length, y1]);
   let at = 0;
   for (const h of hs) {
     const [a, b] = [h.u - h.w / 2, h.u + h.w / 2];
-    w.panel([at, lo, a, hi], 0);
-    w.panel([a, lo, b, h.y0], 0);
-    w.panel([a, h.y1, b, hi], 0);
+    wall([at, lo, a, hi]);
+    wall([a, lo, b, h.y0]);
+    wall([a, h.y1, b, hi]);
     at = b;
     const deep = h.deep ?? 0.16;
-    const code = picture(h.window);
-    w.panel([a, h.y0, b, h.y1], -deep, code, 0xffffff, 0.8);
+    w.panel([a, h.y0, b, h.y1], -deep, picture(h.window), 0xffffff, 0.8);
     if (!h.arch) {
       w.reveal([a, h.y0, b, h.y1], deep);
       continue;
@@ -177,7 +185,7 @@ export function pierced(w: Wall, y0: number, y1: number, holes: Opening[]): void
       );
     }
   }
-  w.panel([at, lo, w.length, hi], 0);
+  wall([at, lo, w.length, hi]);
 }
 
 /** Bands round an opening, a sill under it. */

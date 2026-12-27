@@ -54,6 +54,18 @@ The photographs of Kielce are from Wikimedia Commons:
 | [Kielce Kamienica Sołtyków 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_So%C5%82tyk%C3%B3w_01.jpg)               | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
 | [Kielce Hotel Bristol 02](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Bristol_02.jpg)                                   | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
 
-All of them were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
+The blocks of flats on **Słoneczne Wzgórze** (`src/tracks/kielce-hd/flats.ts`) are built, not
+photographed. Their colours, the pairs of loggias, the bands under the roofs and the lift houses
+follow three photographs of the estate's skyline, whose cameras were matched to the map; no part of
+these pictures is in the game:
+[Na horyzoncie osiedle Słoneczne Wzgórze](https://commons.wikimedia.org/wiki/File:Na_horyzoncie_osiedle_S%C5%82oneczne_Wzg%C3%B3rze_-_panoramio.jpg),
+[Widok na Osiedle Słoneczne Wzgórze](https://commons.wikimedia.org/wiki/File:Widok_na_Osiedle_S%C5%82oneczne_Wzg%C3%B3rze_-_panoramio.jpg) and
+[Widok na osiedle Słoneczne Wzgórze z ulicy Napękowskiej](https://commons.wikimedia.org/wiki/File:Widok_na_osiedle_S%C5%82oneczne_Wzg%C3%B3rze_z_ulicy_Nap%C4%99kowskiej_-_panoramio.jpg),
+all by ceresina (2010 and 2011),
+[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Blocks that they don't show get
+colours of the same kind. The city's own oblique pictures and 3D model are not used: their terms
+reserve all rights.
+
+All of the pictures in the table were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
 photograph stays under the same licence: these are `bristol.jpg`, `rynek*.jpg`,
 `sienkiewicza44.jpg` and `pictures.webp` in `packs/kielce-hd/`.

@@ -13,6 +13,7 @@ import { buildGrass, buildTrees } from '../real-town/trees';
 import { parkCars } from '../real-town/vehicles';
 import type { Track } from '../track';
 import { kielceAssets } from './assets';
+import { buildEstate, buildShrubs } from './estate';
 import { HdMasonry, RELIEF_TO } from './masonry';
 import { townMaterial } from './materials';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
@@ -68,6 +69,7 @@ export function buildKielceHd(
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
   standPeople(masonry, t, town, terrain, free, streets);
+  const shrubs = buildEstate(masonry, t, town, terrain);
   const built = masonry.build(walls.material);
   add(...built, ...props.meshes);
   // (Added again within a LOD, which takes them out of the group itself.)
@@ -82,6 +84,9 @@ export function buildKielceHd(
   // (Not the pictures: their cards would throw streaks of shade on each other.)
   for (const m of trees.meshes) m.receiveShadow = m.material !== foliage.far;
   const cars = buildCars(masonry.cars);
+  const beds = buildShrubs(shrubs, foliage.leaves);
+  add(...beds.meshes);
+  group.add(...beds.lods);
   const grass = buildGrass(t, town, terrain);
   for (const v of [trees, grass, cars]) {
     add(...v.meshes);

@@ -66,50 +66,67 @@ function limb(p: Parts, line: THREE.Vector3[], r0: number, r1: number, n: number
     }
 }
 
+const parts = (): Parts => ({
+  pos: [],
+  nor: [],
+  uv: [],
+  col: [],
+  heart: [],
+  corner: [],
+  bark: [],
+  idx: [],
+});
+
+type Tail = [
+  c: THREE.Vector3,
+  right: THREE.Vector3,
+  up: THREE.Vector3,
+  n: THREE.Vector3,
+  shade: number,
+  /** How it is turned towards the camera; null: it stays as it is. */
+  turn: number | null,
+];
+
+/** A photographed spray of leaves round c. */
+function spray(p: Parts, kind: TreeKind, ...[c, right, up, n, shade, turn]: Tail): void {
+  const [tx, ty] = spot(kind);
+  const b = p.pos.length / 3;
+  const r = right.length();
+  for (const [i, j] of [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ]) {
+    const q = c.clone().addScaledVector(right, i).addScaledVector(up, j);
+    p.pos.push(q.x, q.y, q.z);
+    p.nor.push(n.x, n.y, n.z);
+    p.uv.push((tx + 0.5 + i * 0.49) / COLS, (ty + 0.5 - j * 0.49) / ROWS);
+    p.col.push(shade, shade, shade);
+    p.bark.push(0);
+    if (turn === null) {
+      p.heart.push(q.x, q.y, q.z);
+      p.corner.push(0, 0);
+    } else {
+      p.heart.push(c.x, c.y, c.z);
+      const [x, y] = [i * r, j * r];
+      p.corner.push(
+        x * Math.cos(turn) - y * Math.sin(turn),
+        x * Math.sin(turn) + y * Math.cos(turn),
+      );
+    }
+  }
+  p.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+}
+
 /** A whole tree of unit height and width: trunk, limbs, and hundreds of photographed sprays. */
 function hdTree(kind: TreeKind): THREE.BufferGeometry {
   const s = SPECIES[kind];
   const rnd = mulberry32(177 + TREE_KINDS.indexOf(kind));
-  const p: Parts = { pos: [], nor: [], uv: [], col: [], heart: [], corner: [], bark: [], idx: [] };
+  const p = parts();
   const [H, W] = [s.height, s.width];
   const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-  const [tx, ty] = spot(kind);
-  const card = (
-    c: THREE.Vector3,
-    right: THREE.Vector3,
-    up: THREE.Vector3,
-    n: THREE.Vector3,
-    shade: number,
-    turn: number | null,
-  ) => {
-    const b = p.pos.length / 3;
-    const r = right.length();
-    for (const [i, j] of [
-      [-1, -1],
-      [1, -1],
-      [1, 1],
-      [-1, 1],
-    ]) {
-      const q = c.clone().addScaledVector(right, i).addScaledVector(up, j);
-      p.pos.push(q.x, q.y, q.z);
-      p.nor.push(n.x, n.y, n.z);
-      p.uv.push((tx + 0.5 + i * 0.49) / COLS, (ty + 0.5 - j * 0.49) / ROWS);
-      p.col.push(shade, shade, shade);
-      p.bark.push(0);
-      if (turn === null) {
-        p.heart.push(q.x, q.y, q.z);
-        p.corner.push(0, 0);
-      } else {
-        p.heart.push(c.x, c.y, c.z);
-        const [x, y] = [i * r, j * r];
-        p.corner.push(
-          x * Math.cos(turn) - y * Math.sin(turn),
-          x * Math.sin(turn) + y * Math.cos(turn),
-        );
-      }
-    }
-    p.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  };
+  const card = (...a: Tail) => spray(p, kind, ...a);
 
   if (s.conifer) {
     limb(p, [v(0, 0, 0), v(0.05, H * 0.5, 0), v(0, H * 0.97, 0)], 0.24, 0.03, 9);
@@ -189,7 +206,31 @@ function hdTree(kind: TreeKind): THREE.BufferGeometry {
       card(c, v(r, 0, 0), v(0, r, 0), n, shade, rnd() * 6.283);
     }
   }
-  // To unit size: the town scales each tree to its own.
+  return unitSize(p, W, H);
+}
+
+/** A shrub of unit height and width, leaves down to the ground. */
+export function shrub(): THREE.BufferGeometry {
+  const p = parts();
+  const rnd = mulberry32(719);
+  const N = 46;
+  for (let k = 0; k < N; k++) {
+    const h = (k + 0.5) / N;
+    const a = k * 2.399963;
+    const f = 0.62 + rnd() * 0.38;
+    const r = Math.sqrt(1 - (h * 0.95) ** 2) * 0.42 * f;
+    const c = new THREE.Vector3(Math.cos(a) * r, 0.08 + h * 0.8 * (0.8 + f * 0.2), Math.sin(a) * r);
+    const n = new THREE.Vector3(c.x, c.y * 0.7, c.z).normalize();
+    const size = 0.17 + rnd() * 0.08;
+    const right = new THREE.Vector3(size, 0, 0);
+    const up = new THREE.Vector3(0, size, 0);
+    spray(p, 'lime', c, right, up, n, 0.55 + h * 0.55, rnd() * 6.283);
+  }
+  return unitSize(p, 1, 1);
+}
+
+/** To unit size: the town scales each tree to its own. */
+function unitSize(p: Parts, W: number, H: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   const unit = (a: number[]) => a.map((x, i) => (i % 3 === 1 ? x / H : x / W));
   g.setAttribute('position', new THREE.Float32BufferAttribute(unit(p.pos), 3));

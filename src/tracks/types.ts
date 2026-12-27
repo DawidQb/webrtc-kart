@@ -12,6 +12,7 @@ export const TRACK_IDS = [
   'malta',
   'paintings',
   'reef',
+  'kielce-hd',
 ] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
@@ -73,6 +74,8 @@ export interface TrackTheme {
   view?: { near: number; far: number };
   /** Sunlight other than the default midday sun. */
   light?: TrackLight;
+  /** Bright light rolls off softly, as on film, at this exposure (default: colours as they are). */
+  film?: number;
   /** The two colours of paved setts (default: two shades of the road colour). */
   setts?: [number, number];
 }
@@ -83,8 +86,12 @@ export interface TrackLight {
   /** Hemisphere fill: colour from the sky and from the ground. */
   sky: number;
   ground: number;
+  /** How strong that is (default 1.3). */
+  fill?: number;
   /** Direction towards the sun (any length). */
   dir: [number, number, number];
+  /** Shadows as far as this (m), sharp close by (default: only round the kart). */
+  shadows?: number;
 }
 
 export interface TrackDef {
@@ -116,6 +123,8 @@ export interface TrackDef {
    * a whale swims under the road; on the last lap the corals spawn.
    */
   world?: 'sea' | 'malta' | 'museum' | 'reef';
+  /** Pictures too big to come with the game (see pack-loader.ts): loaded before the race. */
+  pack?: string;
   /** Seed for scenery placement. */
   seed: number;
 }

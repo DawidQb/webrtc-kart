@@ -17,6 +17,8 @@ export interface Bundle {
   entry: string;
   /** File name -> file text. */
   files: Record<string, string>;
+  /** Encrypted packs that the game loads later: name -> file on the site. */
+  packs?: Record<string, string>;
 }
 
 export async function deriveKey(password: string, iterations = ITERATIONS): Promise<CryptoKey> {
@@ -45,9 +47,21 @@ export async function importKey(b64: string): Promise<CryptoKey> {
 }
 
 export async function encryptBundle(key: CryptoKey, bundle: Bundle): Promise<Uint8Array> {
-  const plain = await gzip(new TextEncoder().encode(JSON.stringify(bundle)));
+  return encryptBytes(key, await gzip(new TextEncoder().encode(JSON.stringify(bundle))));
+}
+
+/** Throws if the key is wrong or the payload is damaged. */
+export async function decryptBundle(key: CryptoKey, payload: Uint8Array): Promise<Bundle> {
+  const json = new TextDecoder().decode(await gunzip(await decryptBytes(key, payload)));
+  return JSON.parse(json) as Bundle;
+}
+
+/** MAGIC | IV | AES-GCM(data) */
+export async function encryptBytes(key: CryptoKey, data: Uint8Array): Promise<Uint8Array> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data as BufferSource),
+  );
   const out = new Uint8Array(MAGIC.length + IV_LEN + ct.length);
   out.set(MAGIC, 0);
   out.set(iv, MAGIC.length);
@@ -55,16 +69,17 @@ export async function encryptBundle(key: CryptoKey, bundle: Bundle): Promise<Uin
   return out;
 }
 
-/** Throws if the key is wrong or the payload is damaged. */
-export async function decryptBundle(key: CryptoKey, payload: Uint8Array): Promise<Bundle> {
+/** Throws if the key is wrong or the data are damaged. */
+export async function decryptBytes(
+  key: CryptoKey,
+  payload: Uint8Array,
+): Promise<Uint8Array<ArrayBuffer>> {
   if (payload.length < MAGIC.length + IV_LEN || !MAGIC.every((b, i) => payload[i] === b)) {
     throw new Error('Invalid payload');
   }
   const iv = payload.slice(MAGIC.length, MAGIC.length + IV_LEN);
-  const ct = payload.slice(MAGIC.length + IV_LEN);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
-  const json = new TextDecoder().decode(await gunzip(new Uint8Array(plain)));
-  return JSON.parse(json) as Bundle;
+  const ct = payload.subarray(MAGIC.length + IV_LEN) as Uint8Array<ArrayBuffer>;
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
 }
 
 async function gzip(data: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {

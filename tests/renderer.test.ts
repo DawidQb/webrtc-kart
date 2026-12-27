@@ -40,7 +40,19 @@ describe('ResolutionGovernor', () => {
     expect(feed(g, 0.2, 8)).toEqual([1.75]); // after ~1.5 s, not after 90 frames
   });
 
-  it('does nothing on a 1x screen', () => {
+  it('keeps the resolution of a 1x screen', () => {
     expect(feed(new ResolutionGovernor(1, 1), 1 / 20, 1000)).toEqual([]);
+  });
+
+  it('reports strain only once the resolution is at its lowest, up to 3', () => {
+    const g = new ResolutionGovernor(1.25);
+    feed(g, 1 / 30, 50); // 1.5 s
+    expect([g.ratio, g.strain]).toEqual([1, 0]);
+    feed(g, 1 / 30, 50);
+    expect(g.strain).toBe(1);
+    feed(g, 1 / 60, 1000);
+    expect(g.strain).toBe(1);
+    feed(g, 1 / 30, 1000);
+    expect(g.strain).toBe(3);
   });
 });

@@ -11,12 +11,13 @@ import { KART_COLORS } from './game/kart-view';
 import { MenuBackdrop } from './game/menu-backdrop';
 import { RaceSession, type RacerSetup } from './game/session';
 import { getTrack } from './tracks';
+import { prepareTrack, trackReady } from './tracks/assets';
 import { buildTrackView } from './tracks/track-mesh';
 import { isTrackId, type TrackId } from './tracks/types';
 import { getLang, t, type MessageKey } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { setPortraitRenderer } from './ui/driver-portrait';
-import { afterPaint, loadingScreen } from './ui/loading';
+import { afterPaint, loadingScreen, showFailure, showProgress } from './ui/loading';
 import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
 import { readConfig } from './config';
@@ -102,8 +103,10 @@ export function bootstrap(root: HTMLElement): void {
   // Dev aid: ?cam=x,y,z,yaw,pitch opens a free-fly track viewer.
   const camParam = params.get('cam');
   if (camParam) {
-    freeViewer(rc, camParam, trackParam);
-    root.dataset.ready = 'true';
+    void prepareTrack(trackParam ?? 'coastal').then(() => {
+      freeViewer(rc, camParam, trackParam);
+      root.dataset.ready = 'true';
+    });
     return;
   }
 
@@ -143,24 +146,27 @@ export function bootstrap(root: HTMLElement): void {
       setTimeout(() => {
         // Both devices draw the same bots, then the same grid and items, from the shared seed.
         const random = mulberry32(start.seed);
-        buildRace(
-          {
-            mode: 'race',
-            track: start.settings.track,
-            difficulty: start.settings.difficulty,
-            powerUps: start.settings.powerUps,
-          },
-          {
-            racers: onlineLineup(lobby.role, lobby.me, lobby.friend!, random),
-            net: new LinkRaceNet(lobby.link, lobby.role),
-            random,
-            laps: start.settings.laps,
-            // Back to the lobby over the same connection; the host may change the settings.
-            onRematch: () => {
-              lobby.rematch();
-              showMenu('multiplayer');
+        // (Nobody can be ready in the lobby before the track is, so this rarely waits.)
+        whenReady(start.settings.track, () =>
+          buildRace(
+            {
+              mode: 'race',
+              track: start.settings.track,
+              difficulty: start.settings.difficulty,
+              powerUps: start.settings.powerUps,
             },
-          },
+            {
+              racers: onlineLineup(lobby.role, lobby.me, lobby.friend!, random),
+              net: new LinkRaceNet(lobby.link, lobby.role),
+              random,
+              laps: start.settings.laps,
+              // Back to the lobby over the same connection; the host may change the settings.
+              onRematch: () => {
+                lobby.rematch();
+                showMenu('multiplayer');
+              },
+            },
+          ),
         );
       }, wait);
     },
@@ -194,10 +200,33 @@ export function bootstrap(root: HTMLElement): void {
     music.play(trackSong(track));
   };
 
+  /** Run `next` once the track's pictures are here (at once for tracks without any). */
+  const whenReady = (track: TrackId, next: () => void) => {
+    if (trackReady(track)) return next();
+    const screen = loading;
+    if (!screen) return;
+    prepareTrack(track, (loaded, total) => showProgress(screen, loaded, total)).then(
+      // (Unless the screen has gone in the meantime.)
+      () => loading === screen && next(),
+      () => {
+        if (loading !== screen) return;
+        const retry = () => {
+          showLoading(track);
+          whenReady(track, next);
+        };
+        showFailure(screen, retry, () => {
+          loading?.remove();
+          loading = null;
+          showMenu();
+        });
+      },
+    );
+  };
+
   const startRace = (choice: RaceChoice) => {
     showLoading(choice.track);
     // Building a big track blocks the page for a moment: let the loading screen show first.
-    afterPaint(() => buildRace(choice));
+    whenReady(choice.track, () => afterPaint(() => buildRace(choice)));
   };
 
   const buildRace = (
@@ -282,7 +311,7 @@ function freeViewer(
 ): void {
   const track = getTrack(trackId ?? 'coastal');
   const view = buildTrackView(track, rc.scene);
-  applyView(rc.camera, track.def.theme);
+  applyView(rc, track.def.theme);
   const lights = new Lighting(rc.scene, track.def.theme);
   const cam = new FreeCam(rc.camera, rc.renderer.domElement);
   const [x, y, z, yaw, pitch] = camParam.split(',').map(Number);

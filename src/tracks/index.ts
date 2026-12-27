@@ -1,6 +1,7 @@
 import { baltic } from './baltic';
 import { coastal } from './coastal';
 import { kielce } from './kielce';
+import { kielceHd } from './kielce-hd';
 import { kielceReal } from './kielce-real';
 import { malta } from './malta';
 import { neon } from './neon';
@@ -26,6 +27,7 @@ export const TRACK_DEFS: Partial<Record<TrackId, TrackDef>> = {
   malta,
   paintings,
   reef,
+  'kielce-hd': kielceHd,
 };
 
 const cache = new Map<TrackId, Track>();

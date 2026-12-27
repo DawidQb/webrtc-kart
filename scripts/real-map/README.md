@@ -36,7 +36,8 @@ python scripts/real-map/baltic.py sopot sources src/tracks/baltic/data.json
 | Ground colours                         | [Copernicus Sentinel-2](https://registry.opendata.aws/sentinel-2-l2a-cogs/), Żywiec 9, Neukölln 13, Kielce 14 August 2026       | free, with attribution       |
 
 The landmarks (`monuments.ts` and `landmarks.ts` of each town) are not from the map: they are
-modelled by hand after photographs on Wikimedia Commons. No photograph is used in the game.
+modelled by hand after photographs on Wikimedia Commons. No photograph is used in
+the game, except on the track _Kielce High-Res_, which has [sources of its own](../kielce-hd/README.md).
 
 - [Żywiec](https://commons.wikimedia.org/wiki/Category:%C5%BBywiec): those linked in #41, and more
   of the amphitheatre, ul. Grojec and Most Sporyski.

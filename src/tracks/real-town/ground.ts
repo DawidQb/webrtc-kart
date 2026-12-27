@@ -9,7 +9,9 @@ import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 import { blotches, canvas, grain, grey, paint } from './textures';
 
-function trace(
+type Ctx = CanvasRenderingContext2D;
+
+export function trace(
   c: CanvasRenderingContext2D,
   MAP: Town['paint'],
   p: Float32Array,
@@ -38,7 +40,11 @@ const AREAS: Record<string, string> = {
 };
 
 /** Streets, pavements, car parks, lawns and rails, as seen from above. */
-function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
+function paintMap(
+  t: Track,
+  town: Town,
+  dress?: (c: Ctx, k: number) => void,
+): HTMLCanvasElement | null {
   const { map, paint: MAP } = town;
   const MAP_PX = MAP.px;
   const cv = canvas(MAP_PX, Math.round((MAP_PX * MAP.h) / MAP.w));
@@ -135,17 +141,13 @@ function paintMap(t: Track, town: Town): HTMLCanvasElement | null {
     c.lineCap = 'round';
   }
   c.setLineDash([]);
+  dress?.(c, k);
   return el;
 }
 
-/** The land: satellite colour far away, the painted map near by, grass blades up close. */
-export function groundMaterial(
-  t: Track,
-  town: Town,
-): { material: THREE.Material; textures: THREE.Texture[] } {
-  const MAP = town.paint;
-  const SATELLITE = town.map.satellite;
-  const map = paintMap(t, town);
+/** The pictures the ground is coloured from: the satellite's, the painted map, blades of grass. */
+export function groundPictures(t: Track, town: Town, dress?: (c: Ctx, k: number) => void) {
+  const map = paintMap(t, town, dress);
   const sat = new THREE.Texture();
   sat.colorSpace = THREE.SRGBColorSpace;
   sat.flipY = false;
@@ -155,7 +157,7 @@ export function groundMaterial(
       sat.image = img;
       sat.needsUpdate = true;
     };
-    img.src = `data:image/jpeg;base64,${SATELLITE.jpeg}`;
+    img.src = `data:image/jpeg;base64,${town.map.satellite.jpeg}`;
   }
   const detail = map
     ? new THREE.CanvasTexture(map)
@@ -187,25 +189,18 @@ export function groundMaterial(
     { fallback: 0x808080 },
   );
   grass.colorSpace = THREE.NoColorSpace;
-  const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  material.onBeforeCompile = (s) => {
-    s.uniforms.satMap = { value: sat };
-    s.uniforms.cityMap = { value: detail };
-    s.uniforms.grassMap = { value: grass };
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
-      .replace(
-        '#include <project_vertex>',
-        '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nuniform sampler2D satMap;\nuniform sampler2D cityMap;\nuniform sampler2D grassMap;\nvarying vec3 vGround;',
-      )
-      .replace(
-        '#include <color_fragment>',
-        `vec2 g = vGround.xz;
+  const textures = [sat, detail, grass];
+  const uniforms = {
+    satMap: { value: sat },
+    cityMap: { value: detail },
+    grassMap: { value: grass },
+  };
+  return { textures, uniforms };
+}
+
+/** Shader: `ground`, the colour of the land at vGround; `green` is 1 on grass, `fine` and `broad` are blades. */
+export function groundColour({ map: { satellite: SATELLITE }, paint: MAP }: Town): string {
+  return `vec2 g = vGround.xz;
 vec2 su = (g - vec2(${SATELLITE.x.toFixed(1)}, ${SATELLITE.z.toFixed(1)})) / ${SATELLITE.size.toFixed(1)};
 // The satellite's picture is dark (raw reflectance): lift it to daylight, a touch greener.
 vec3 land = pow(texture2D(satMap, su).rgb, vec3(0.8)) * vec3(1.5, 1.62, 1.35);
@@ -238,13 +233,44 @@ if (cu.x > 0.0 && cu.x < 1.0 && cu.y > 0.0 && cu.y < 1.0) {
 }
 vec3 painted = city.a > 0.01 ? city.rgb : land;
 vec3 ground = mix(land, painted, city.a);
-float green = smoothstep(0.0, 0.05, ground.g - max(ground.r, ground.b) * 1.02);
+float green = smoothstep(0.0, 0.05, ground.g - max(ground.r, ground.b) * 1.02);`;
+}
+
+export const GROUND_PARS = `uniform sampler2D satMap;
+uniform sampler2D cityMap;
+uniform sampler2D grassMap;
+varying vec3 vGround;`;
+
+/** The land: satellite colour far away, the painted map near by, grass blades up close. */
+export function groundMaterial(
+  t: Track,
+  town: Town,
+): { material: THREE.Material; textures: THREE.Texture[] } {
+  const { textures, uniforms } = groundPictures(t, town);
+  const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = groundVertex(s.vertexShader);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${GROUND_PARS}`)
+      .replace(
+        '#include <color_fragment>',
+        `${groundColour(town)}
 float rough = mix(0.45, 1.5, green);
 diffuseColor.rgb = ground * (1.0 + (bladed - 0.5) * rough) * (0.75 + broad * 0.5);`,
       );
   };
-  return { material, textures: [sat, detail, grass] };
+  return { material, textures };
 }
+
+/** The vertex shader that tells the fragments where on the ground they are. */
+export const groundVertex = (shader: string) =>
+  shader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vGround;')
+    .replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvGround = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    );
 
 export function groundMesh(terrain: RealTerrain, material: THREE.Material): THREE.Mesh {
   const mesh = terrainMesh(terrain, (_x, _y, _z, c) => c.setRGB(1, 1, 1));

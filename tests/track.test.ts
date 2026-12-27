@@ -19,6 +19,7 @@ for (const id of Object.keys(TRACK_DEFS) as TrackId[]) {
         reef: [1800, 1920],
         'zywiec-real': [5000, 5600],
         'kielce-real': [7800, 8200],
+        'kielce-hd': [7800, 8200],
         'neukoelln-real': [8800, 9300],
       };
       const [min, max] = lengths[id] ?? [800, 1250];

@@ -6,6 +6,13 @@ import { reloadLang, setLang } from '../src/i18n';
 import { reloadSettings } from '../src/settings';
 import { Menu } from '../src/ui/menu';
 import { createFakePeer, FakePeer, memoryBus } from './helpers/fake-net';
+import { writePack } from '../src/util/pack';
+
+// (Pictures can't be decoded here.)
+vi.mock(import('../src/tracks/kielce-hd/assets'), async (original) => ({
+  ...(await original()),
+  unpackKielce: async () => {},
+}));
 
 const button = (root: HTMLElement, text: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
@@ -155,6 +162,38 @@ describe('Multiplayer page', () => {
     const [gs] = starts.get(guest)!.mock.calls[0];
     expect(gs).toEqual(hs);
     expect(hs.settings).toEqual({ track: 'neon', powerUps: true, difficulty: 'normal', laps: 3 });
+  });
+
+  it('lobby: a track with pictures of its own must be downloaded first, and may be tried again', async () => {
+    const { host, guest } = await lobbyPair();
+    let end!: { good: (pack: Uint8Array<ArrayBuffer>) => void; bad: (e: Error) => void };
+    let tell!: (loaded: number, total: number) => void;
+    const fetched = vi.fn((_name: string, progress: typeof tell) => {
+      tell = progress;
+      return new Promise<Uint8Array<ArrayBuffer>>((good, bad) => (end = { good, bad }));
+    });
+    globalThis.__wkPack = fetched;
+    const hint = (m: Menu) => m.el.querySelector('.mp-hint')!.textContent;
+    button(host.el, 'Kielce High-Res').click();
+    await vi.advanceTimersByTimeAsync(5);
+    tell(3e6, 30e6);
+    expect(hint(host)).toBe('Pobieram tor: 10%');
+    expect(hint(guest)).toBe('Pobieram tor: 10%');
+    expect(button(guest.el, 'Jestem gotowy!').disabled).toBe(true);
+
+    end.bad(new Error('offline'));
+    await vi.advanceTimersByTimeAsync(5);
+    expect(hint(guest)).toMatch(/^Nie udało się pobrać toru/);
+    expect(button(guest.el, 'Jestem gotowy!').disabled).toBe(true);
+    button(guest.el, 'Spróbuj ponownie').click();
+    expect(hint(guest)).toBe('Pobieram tor: 0%');
+    end.good(writePack({}));
+    await vi.advanceTimersByTimeAsync(5);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    button(guest.el, 'Jestem gotowy!').click();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(button(host.el, 'Start').disabled).toBe(false);
+    globalThis.__wkPack = undefined;
   });
 
   it('lobby: the ping updates in place, so a click is never lost to a re-render', async () => {

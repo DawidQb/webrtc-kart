@@ -173,6 +173,7 @@ export function standPeople(
   terrain: RealTerrain,
   free: FreeGround,
   road: (p: P2, more: number) => boolean,
+  figure: (...a: Parameters<typeof person>) => void = person,
 ): void {
   const rnd = mulberry32(1812);
   const keep = [...town.signs.map((s) => [s.at, s.side]), ...town.busStops];
@@ -202,7 +203,7 @@ export function standPeople(
         const c = t.pointAt(at - 7 + rnd() * 6, 0);
         const yaw = Math.atan2(c.x - p.x, c.z - p.z) + (chance[3] < 0.15 ? 1.4 : 0);
         m.goto(p.x, p.z, true);
-        person(m, [p.x, footing(t, terrain, p.x, p.z, p.y, d), p.z], yaw, chance);
+        figure(m, [p.x, footing(t, terrain, p.x, p.z, p.y, d), p.z], yaw, chance);
       }
     }
 }

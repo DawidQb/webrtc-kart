@@ -132,7 +132,13 @@ function balcony(m: Masonry, a: P2, b: P2, d: number, y: number): void {
   box(0, -0.06, 0.45, [2.1, 0.16, 0.95], false);
   for (const h of [0.12, 0.92]) box(0, h, 0.88, [2.05, 0.06, 0.05]);
   for (let k = -4; k <= 4; k++) box(k * 0.25, 0.1, 0.88, [0.035, 0.85, 0.035]);
-  for (const u of [-1.02, 1.02]) box(u, 0.1, 0.45, [0.04, 0.88, 0.9]);
+  for (const u of [-1.02, 1.02]) {
+    if (!m.fine) box(u, 0.1, 0.45, [0.04, 0.88, 0.9]);
+    else {
+      for (const h of [0.12, 0.92]) box(u, h, 0.45, [0.05, 0.06, 0.9]);
+      for (let k = 0; k < 4; k++) box(u, 0.1, 0.12 + k * 0.22, [0.035, 0.85, 0.035]);
+    }
+  }
   m.goto(a[0] + dx * d, a[1] + dz * d);
 }
 
@@ -242,6 +248,11 @@ function building(
       if (cellar) quad(foot, base, s.layer, [0, n / s.tile[0], 0, 1 / s.tile[1]]);
       quad(low - 1.2, foot, 'concrete', [0, len / 4, 0, 0.6], pl ? 0xa59d90 : 0xb5b2aa);
     }
+    if (b.type === 'block' && m.flats) {
+      const { angle, floors } = b;
+      m.flats({ ring, angle, hex: wall, from: q, to: p, base, top, floor: s.floor, floors });
+      continue;
+    }
     const plain = len < s.bay * 0.62 || b.type === 'shed' || b.type === 'church';
     const bays = Math.max(1, Math.round(len / s.bay));
     let layer: LayerName = log ? 'wood' : s.layer;
@@ -252,7 +263,9 @@ function building(
     const [tu, tv] = layer === 'blockPlain' ? [3, 2] : s.tile;
     const bn = layer === 'blockPlain' ? Math.max(1, Math.round(len / 3.6)) : bays;
     const w0 = (off + i) % 3;
-    if (plain) quad(base + clear, top, 'plaster', [0, len / 6, 0, (top - base) / 6]);
+    // (Not where windows are cut into the wall itself: it would cover them.)
+    if (plain && (!m.fine || b.type === 'church'))
+      quad(base + clear, top, 'plaster', [0, len / 6, 0, (top - base) / 6]);
     if (b.type === 'church' && near && len > 2) churchWindows(m, p, q, base, top - base);
     else {
       let from = 0;
@@ -273,6 +286,22 @@ function building(
         }
       }
       if (b.gate) from = 0;
+      const out: number[] = [];
+      if (shops && town.balconies)
+        for (let k = (b.look + i) % 4; k < bays; k += 4) {
+          const d = (k + 0.5) / bays;
+          // Only behind the barrier, or well above the karts.
+          const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
+          const free = [-1.1, 1.1].every((u) => {
+            const e = d + u / len;
+            const x = q[0] + (p[0] - q[0]) * e + ox;
+            const z = q[1] + (p[1] - q[1]) * e + oz;
+            const pr = t.project(x, y0, z);
+            if (taken([x, z], b)) return false;
+            return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
+          });
+          if (free) out.push(k);
+        }
       const vy = (k: number) => k / tv;
       if (b.gate) quad(base + clear, top, layer, [0, bn / tu, vy(clear / s.floor), vy(b.floors)]);
       else if (layer === 'blockPlain' && !from && Math.abs(len / bn - 3.6) > 0.4) {
@@ -289,29 +318,19 @@ function building(
           0.5 - half,
           0.5 + half,
         ]);
-      } else if (b.floors > from)
+      } else if (b.floors > from) {
+        m.ways = out;
         quad(base + from * s.floor, base + b.floors * s.floor, layer, [
           w0 / tu,
           w0 / tu + bn / tu,
           vy(from + (from ? 1 : 0)),
           vy(b.floors + (from ? 1 : 0)),
         ]);
-      if (shops && town.balconies)
-        for (let k = (b.look + i) % 4; k < bays; k += 4) {
-          const d = (k + 0.5) / bays;
-          // Only behind the barrier, or well above the karts.
-          const [ox, oz] = [(q[1] - p[1]) / len, (p[0] - q[0]) / len];
-          const free = [-1.1, 1.1].every((u) => {
-            const e = d + u / len;
-            const x = q[0] + (p[0] - q[0]) * e + ox;
-            const z = q[1] + (p[1] - q[1]) * e + oz;
-            const pr = t.project(x, y0, z);
-            if (taken([x, z], b)) return false;
-            return Math.abs(pr.d) > t.wallOffset + 0.1 || base + s.floor > t.groundHeight(pr) + 3.4;
-          });
-          if (free)
-            for (let f = 1; f < b.floors; f++) balcony(m, q, p, d * len, base + f * s.floor);
-        }
+      }
+      m.ways = [];
+      for (const k of out)
+        for (let f = 1; f < b.floors; f++)
+          balcony(m, q, p, ((k + 0.5) / bays) * len, base + f * s.floor);
       if (top > base + b.floors * s.floor + 0.05)
         quad(base + b.floors * s.floor, top, 'plaster', [0, len / 6, 0, 0.1]);
     }
@@ -377,7 +396,7 @@ function building(
         0x8d8f90,
       );
     }
-    if (near && (b.type === 'block' || b.type === 'public')) {
+    if (near && (b.type === 'block' || b.type === 'public') && !(b.type === 'block' && m.flats)) {
       // Lift housings and vents, on the roof even if it is not a plain rectangle.
       const [ux, uz] = [Math.cos(b.angle), Math.sin(b.angle)];
       const along = ring.map(([x, z]) => Math.abs((x - cx) * ux + (z - cz) * uz));

@@ -61,7 +61,9 @@ export function buildProps(
     const e = t.pointAt(s, sd * (o - 2.6));
     m.busy.push([p.x, p.z, 0.15]);
     m.goto(p.x, p.z, true);
-    m.box(p.x, p.y - 0.6, p.z, [0.17, 9.2, 0.17], -p.yaw, 'sheet', steel);
+    // (Beside a bridge it stands down on the bank.)
+    const foot = m.fine ? Math.max(0.6, p.y - terrain.heightAt(p.x, p.z) + 0.3) : 0.6;
+    m.box(p.x, p.y - foot, p.z, [0.17, 8.6 + foot, 0.17], -p.yaw, 'sheet', steel);
     beam(m, [p.x, p.y + 8.5, p.z], [e.x, e.y + 8.9, e.z], [0.09, 0.09], 'sheet', steel);
     m.box(e.x, e.y + 8.84, e.z, [0.95, 0.12, 0.34], -p.yaw, 'plaster', 0xe9ecec);
   };
@@ -330,7 +332,7 @@ function busStop(m: Masonry, t: Track, where: number, sd: number, free: FreeGrou
   // Panes between the posts, off the ground.
   const pane = (u: number, out: number, w: number, turn: number) => {
     const q = at(u, out);
-    m.box(q.x, p.y + 0.3, q.z, [w, 1.9, 0.03], turn, 'plaster', 0xa9c3cb);
+    m.pane([q.x, p.y + 0.3, q.z], [w, 1.9, 0.03], turn, 0xa9c3cb);
   };
   for (const u of [-1.335, 0, 1.335]) pane(u, 0.75, 1.24, a);
   pane(-2, 0.1, 1.2, a + Math.PI / 2);
@@ -374,6 +376,69 @@ export function signPlace(t: Track, s: Sign, free: FreeGround) {
   throw new Error('unreachable');
 }
 
+/** Width and height of the boards over the shops (m). */
+const SHOP: [number, number] = [5, 0.78];
+
+/**
+ * Where the shops on a stretch are, and which of the names each gets. `at` is a point of its front:
+ * metres to the right of its middle, out from the wall, and above the floor.
+ */
+export function shopPlaces(
+  t: Track,
+  { on, names }: NonNullable<Town['shops']>[number],
+  fronts: ShopFront[],
+  free: FreeGround,
+  signs: { x: number; z: number }[],
+  seed: number,
+  taken = new Set<ShopFront>(),
+) {
+  const rnd = mulberry32(seed);
+  const used: { x: number; z: number; name: number }[] = [];
+  return fronts.flatMap((f) => {
+    if (taken.has(f) || f.s < on[0] * t.length || f.s > on[1] * t.length) return [];
+    taken.add(f);
+    const len = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+    const [dx, dz] = [(f.b[0] - f.a[0]) / len, (f.b[1] - f.a[1]) / len];
+    const n = Math.floor(len / 6.2);
+    return Array.from({ length: n }, (_, k) => k).flatMap((k) => {
+      const pick = Math.floor(rnd() * names.length);
+      const awning = rnd();
+      if (rnd() < 0.12) return [];
+      const mid = (len * (k + 0.5)) / n;
+      const at = (u: number, out: number, h: number) => [
+        f.a[0] + dx * (mid + u) - dz * out,
+        f.y + h,
+        f.a[1] + dz * (mid + u) + dx * out,
+      ];
+      const hw = SHOP[0] / 2;
+      // (Not right behind a sign: one could read neither.)
+      const [mx, , mz] = at(0, 1.6, 0);
+      if (signs.some((q) => Math.hypot(q.x - mx, q.z - mz) < 4.6)) return [];
+      // (Nor where the house next door cuts it off.)
+      const clear = [-hw, 0, hw].every((u) => {
+        const [x, , z] = at(u, 0.14, 0);
+        return free(x, z, 0);
+      });
+      if (!clear) return [];
+      // (The same trade never twice within sight, if there are enough of them.)
+      const room = (name: number) =>
+        Math.min(
+          ...used.map((q) =>
+            names[q.name][2] === names[name][2] ? Math.hypot(q.x - mx, q.z - mz) : 999,
+          ),
+          999,
+        );
+      const order = names.map((_, i) => (pick + i) % names.length);
+      const far = Math.max(...order.map(room));
+      const name = order.find((i) => room(i) >= Math.min(60, far))!;
+      used.push({ x: mx, z: mz, name });
+      const [x, , z] = at(0, 1.35, 0);
+      /** `d`: how far from the middle of the lap an awning ends. */
+      return [{ name, at, awning, d: Math.abs(t.project(x, f.y, z).d) }];
+    });
+  });
+}
+
 function buildSigns(
   m: Masonry,
   t: Track,
@@ -385,7 +450,6 @@ function buildSigns(
   const SIGNS = town.signs;
   const letters = town.letters ?? [];
   // Shop boards: one picture for each name, whatever the number of shops that carry it.
-  const SHOP: [number, number] = [5, 0.78];
   const names = (town.shops ?? []).flatMap((s) => s.names);
   const boards = names.map(([bg, fg, text]) => ({ bg, fg, text: [text], w: SHOP[0], h: SHOP[1] }));
   // One picture under the other, in as many columns as keep the texture under 4096 px.
@@ -452,18 +516,51 @@ function buildSigns(
     // Facing the drivers: its right is their right.
     const rx = -Math.cos(p.yaw);
     const rz = Math.sin(p.yaw);
-    const v = pos.length / 3;
-    for (const [a, b] of [
+    const corners = [
       [-1, 0],
       [1, 0],
       [1, 1],
       [-1, 1],
-    ]) {
-      pos.push(p.x + (rx * a * s.w) / 2, p.y + s.y + b * s.h, p.z + (rz * a * s.w) / 2);
-      uv.push(...cell(i, (a + 1) / 2, b));
-    }
-    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    ];
+    /** Its corners `back` behind it, in the order of somebody who looks at it from there. */
+    const behind = (back: number) =>
+      corners.map(([a, b]) => [
+        p.x - (rx * a * s.w) / 2 + Math.sin(p.yaw) * back,
+        p.y + s.y + b * s.h,
+        p.z - (rz * a * s.w) / 2 + Math.cos(p.yaw) * back,
+      ]);
+    const face = (at: number[][]) => {
+      const v = pos.length / 3;
+      corners.forEach(([a, b], k) => {
+        pos.push(...at[k]);
+        uv.push(...cell(i, (a + 1) / 2, b));
+      });
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    };
+    face(
+      corners.map(([a, b]) => [
+        p.x + (rx * a * s.w) / 2,
+        p.y + s.y + b * s.h,
+        p.z + (rz * a * s.w) / 2,
+      ]),
+    );
     m.goto(p.x, p.z, true);
+    if (m.fine) {
+      // Streets have their names on both sides of a plate; the back of a road sign is bare.
+      const bare = (at: number[][]) =>
+        m.face(
+          at,
+          corners.map(([a, b]) => [((a + 1) * s.w) / 12, (b * s.h) / 6]),
+          'sheet',
+          0xc3c8ca,
+        );
+      bare(behind(0.015));
+      if (s.w <= 2.5) {
+        face(behind(0.125));
+        const [a, b, c, d] = behind(0.11);
+        bare([b, a, d, c]);
+      }
+    }
     for (const k of s.w > 2.5 ? [-0.38, 0.38] : [0]) {
       const back = 0.07;
       m.box(
@@ -492,77 +589,50 @@ function buildSigns(
       const z = s.z - nx * side - nz * back;
       const v = pos.length / 3;
       pos.push(x, y, z, x, y + s.h, z);
-      uv.push(...cell(row, k / n, 0), ...cell(row, k / n, 1));
+      // (Up to its edge, a picture has a line of its neighbour's colour in it.)
+      const [du, dv] = m.fine ? [0.02, 0.05] : [0, 0];
+      const f = du + (k / n) * (1 - 2 * du);
+      uv.push(...cell(row, f, dv), ...cell(row, f, 1 - dv));
       if (k < n) idx.push(v, v + 2, v + 3, v, v + 3, v + 1);
     }
   });
   let first = SIGNS.length + letters.length;
   const taken = new Set<ShopFront>();
-  for (const { on, names } of town.shops ?? []) {
-    const rnd = mulberry32(first);
-    const used: { x: number; z: number; name: number }[] = [];
-    for (const f of fronts) {
-      if (taken.has(f) || f.s < on[0] * t.length || f.s > on[1] * t.length) continue;
-      taken.add(f);
-      const len = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
-      const [dx, dz] = [(f.b[0] - f.a[0]) / len, (f.b[1] - f.a[1]) / len];
-      const n = Math.floor(len / 6.2);
-      for (let k = 0; k < n; k++) {
-        const pick = Math.floor(rnd() * names.length);
-        const awning = rnd();
-        if (rnd() < 0.12) continue;
-        const d = (len * (k + 0.5)) / n;
-        const at = (u: number, out: number, h: number) => [
-          f.a[0] + dx * (d + u) - dz * out,
-          f.y + h,
-          f.a[1] + dz * (d + u) + dx * out,
-        ];
-        const hw = SHOP[0] / 2;
-        // (Not right behind a sign: one could read neither.)
-        const [mx, , mz] = at(0, 1.6, 0);
-        if (places.some((q) => Math.hypot(q.x - mx, q.z - mz) < 4.6)) continue;
-        // (Nor where the house next door cuts it off.)
-        const clear = [-hw, 0, hw].every((u) => {
-          const [x, , z] = at(u, 0.14, 0);
-          return free(x, z, 0);
-        });
-        if (!clear) continue;
-        // (The same trade never twice within sight, if there are enough of them.)
-        const room = (name: number) =>
-          Math.min(
-            ...used.map((q) => (q.name === name ? Math.hypot(q.x - mx, q.z - mz) : 999)),
-            999,
-          );
-        const order = names.map((_, i) => (pick + i) % names.length);
-        const far = Math.max(...order.map(room));
-        const name = order.find((i) => room(i) >= Math.min(60, far))!;
-        used.push({ x: mx, z: mz, name });
-        const row = first + name;
-        const v = pos.length / 3;
-        // Seen from the street, a is on the left.
-        pos.push(...at(-hw, 0.1, 2.72), ...at(hw, 0.1, 2.72));
-        pos.push(...at(hw, 0.1, 2.72 + SHOP[1]), ...at(-hw, 0.1, 2.72 + SHOP[1]));
-        uv.push(...cell(row, 0, 0), ...cell(row, 1, 0), ...cell(row, 1, 1), ...cell(row, 0, 1));
-        idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  for (const stretch of town.shops ?? []) {
+    for (const { name, at, d, awning } of shopPlaces(
+      t,
+      stretch,
+      fronts,
+      free,
+      places,
+      first,
+      taken,
+    )) {
+      const hw = SHOP[0] / 2;
+      const row = first + name;
+      const v = pos.length / 3;
+      // Seen from the street, a is on the left.
+      pos.push(...at(-hw, 0.1, 2.72), ...at(hw, 0.1, 2.72));
+      pos.push(...at(hw, 0.1, 2.72 + SHOP[1]), ...at(-hw, 0.1, 2.72 + SHOP[1]));
+      uv.push(...cell(row, 0, 0), ...cell(row, 1, 0), ...cell(row, 1, 1), ...cell(row, 0, 1));
+      idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+      if (awning < 0.55 && d > t.wallOffset + 0.4) {
         const [x, , z] = at(0, 1.35, 0);
-        const pr = t.project(x, f.y, z);
-        if (awning < 0.55 && Math.abs(pr.d) > t.wallOffset + 0.4) {
-          m.goto(x, z, true);
-          m.face(
-            [at(-hw, 1.3, 2.3), at(hw, 1.3, 2.3), at(hw, 0.05, 2.74), at(-hw, 0.05, 2.74)],
-            [
-              [0, 0],
-              [0.8, 0],
-              [0.8, 0.2],
-              [0, 0.2],
-            ],
-            'plaster',
-            [0x8c2f2f, 0x2f5d4a, 0xe4dccb, 0x2f3f5c, 0xc2752f][Math.floor(awning * 90) % 5],
-          );
-        }
+        m.goto(x, z, true);
+        m.face(
+          [at(-hw, 1.3, 2.3), at(hw, 1.3, 2.3), at(hw, 0.05, 2.74), at(-hw, 0.05, 2.74)],
+          [
+            [0, 0],
+            [0.8, 0],
+            [0.8, 0.2],
+            [0, 0.2],
+          ],
+          'plaster',
+          [0x8c2f2f, 0x2f5d4a, 0xe4dccb, 0x2f3f5c, 0xc2752f][Math.floor(awning * 90) % 5],
+        );
       }
     }
-    first += names.length;
+    first += stretch.names.length;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

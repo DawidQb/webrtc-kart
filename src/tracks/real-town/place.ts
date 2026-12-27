@@ -238,11 +238,12 @@ export function revolve(
   [x, z]: P2,
   y: number,
   profile: [r: number, h: number][],
-  n: number,
+  sides: number,
   layer: LayerName,
   hex: number,
   tile: number | [number, number] = 4,
 ): void {
+  const n = m.fine ? sides * 2 : sides;
   const [tu, tv] = Array.isArray(tile) ? tile : [tile, tile];
   const at = (r: number, h: number, i: number) => {
     const a = (i / n) * Math.PI * 2;

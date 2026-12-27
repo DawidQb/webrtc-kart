@@ -106,6 +106,10 @@ export function car(
   hex: number,
   far = false,
 ): void {
+  if (m.cars) {
+    m.cars.push({ at, a, hex });
+    return;
+  }
   const body = (side: P2[], w: number, colour: number) => slice(m, at, a, side, w, colour);
   body(
     [
@@ -176,6 +180,10 @@ export function car(
 }
 
 export function van(m: Masonry, at: [number, number, number], a: number, hex: number): void {
+  if (m.cars) {
+    m.cars.push({ at, a, hex, van: true });
+    return;
+  }
   slice(
     m,
     at,
@@ -240,6 +248,7 @@ export function coach(
     [-5.8, 3.2],
     [-5.98, 3],
   ];
+  m.lacquer = true;
   slice(m, at, a, body, 2.5, hex);
   // The band, the row of windows with their pillars, and the slanting windscreen.
   slice(
@@ -304,6 +313,7 @@ export function coach(
   }
   m.box(x - 1.4 * c, y + 3.18, z - 1.4 * s, [2.6, 0.22, 1.7], a, 'plaster', 0xdfe2e2);
   wheels(m, at, a, [-3.5, 3.55], 2.52, 0.5);
+  m.lacquer = false;
 }
 
 /** One of Berlin's yellow buses: a double-decker, or (with `decks` 1) an articulated one. */

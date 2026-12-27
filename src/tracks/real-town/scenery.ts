@@ -17,7 +17,7 @@ import { parkCars } from './vehicles';
 const SMALL_FROM = 560;
 
 /** A mesh of small things (people, cars, balconies, …) that is left out far away. */
-function nearOnly(o: THREE.Mesh): THREE.LOD {
+export function nearOnly(o: THREE.Mesh): THREE.LOD {
   o.geometry.computeBoundingSphere();
   const { center } = o.geometry.boundingSphere!;
   const lod = new THREE.LOD();

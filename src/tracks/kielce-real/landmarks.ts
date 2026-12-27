@@ -95,7 +95,22 @@ function surfaceOf(hex: number): LayerName {
   return 'plaster';
 }
 
-export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void {
+export function buildLandmarks(
+  m: Masonry,
+  t: Track,
+  terrain: RealTerrain,
+  /**
+   * Builds these in place of the ones below: the town hall (at height y), Korona's plaza, and
+   * the pump, the fountain, the bronze coach and the flags beside it, and all of Plac Artystów.
+   * (On a lap of its own, a track also says where its places are.)
+   */
+  own: {
+    hall?: (y: number) => void;
+    plaza?: () => void;
+    statues?: () => void;
+    places?: typeof PLACES;
+  } = {},
+): void {
   const stand = (
     build: (k: Kit) => void,
     at: P2,
@@ -105,16 +120,17 @@ export function buildLandmarks(m: Masonry, t: Track, terrain: RealTerrain): void
   ) => standKit(m, terrain, build, surfaceOf, at, facing(...face), scale, sink);
   const site = (name: string) => LANDMARK_SITES[name];
 
-  rynek(m, terrain, stand);
-  promenade(m, t);
-  artists(m, terrain, stand);
+  own.statues?.();
+  rynek(m, terrain, stand, !own.statues, own.hall);
+  promenade(m, t, own.places ?? PLACES);
+  if (!own.statues) artists(m, terrain, stand);
   railwayStation(m, terrain);
-  busStation(m, terrain, stand);
+  busStation(m, terrain, stand, !own.statues);
   {
     const [x, z] = site('Kościół pw. Świętego Krzyża');
     stand(holyCross, [x, z], [0.91, -0.41]);
   }
-  korona(m, terrain);
+  korona(m, terrain, own.plaza);
   echo(m, terrain);
   synagogue(m, terrain);
   // On the hill south of Sienkiewicza: the palace looks east at the cathedral.
@@ -156,15 +172,24 @@ function wing(
 }
 
 /** The Rynek: the town hall with its court, the pump, cafés, benches and the flower tubs. */
-function rynek(m: Masonry, terrain: RealTerrain, stand: Stand): void {
+function rynek(
+  m: Masonry,
+  terrain: RealTerrain,
+  stand: Stand,
+  statues: boolean,
+  hall?: (y: number) => void,
+): void {
   const y = terrain.heightAt(-22, -20);
   m.goto(-59, -41);
-  const stone = 0xdddacf;
-  wing(m, y, [-14.9, -42.4], [-83.9, -85.6], 13, 11.6, stone, C.roofRed);
-  wing(m, y, [-109, -32.6], [-34.8, 1.8], 13, 11.6, stone, C.roofRed);
-  wing(m, y, [-84, -85.6], [-108.7, -32.6], 12, 11.4, stone, C.roofRed);
-  stand(townHall, [-31.6, -23.2], [0.91, 0.41], [1.12, 1, 1], 0.1);
-  stand(pump, [31, -9], [0, -1]);
+  if (hall) hall(y);
+  else {
+    const stone = 0xdddacf;
+    wing(m, y, [-14.9, -42.4], [-83.9, -85.6], 13, 11.6, stone, C.roofRed);
+    wing(m, y, [-109, -32.6], [-34.8, 1.8], 13, 11.6, stone, C.roofRed);
+    wing(m, y, [-84, -85.6], [-108.7, -32.6], 12, 11.4, stone, C.roofRed);
+    stand(townHall, [-31.6, -23.2], [0.91, 0.41], [1.12, 1, 1], 0.1);
+  }
+  if (statues) stand(pump, [31, -9], [0, -1]);
 
   const h = (x: number, z: number) => terrain.heightAt(x, z);
   m.goto(40, 0, true);
@@ -188,7 +213,7 @@ function rynek(m: Masonry, terrain: RealTerrain, stand: Stand): void {
     bench(m, x, h(x, z), z, a);
   for (let i = 0; i < 8; i++) tub(m, 30 + i * 4.2, h(30 + i * 4.2, -19), -19 + i * 0.4, 0.1);
   // The dry fountain: jets straight out of the paving.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < (statues ? 10 : 0); i++) {
     const [x, z] = [22 + (i % 5) * 1.8, 4 + Math.floor(i / 5) * 2.4];
     const top = 0.9 + ((i * 7) % 5) * 0.3;
     m.box(x, h(x, z), z, [0.07, top, 0.07], 0, 'plaster', 0xf4fafc);
@@ -205,15 +230,15 @@ function tub(m: Masonry, x: number, y: number, z: number, a: number): void {
 }
 
 /** Sienkiewicza: tubs, benches and café parasols wherever the street is wide enough. */
-function promenade(m: Masonry, t: Track): void {
+function promenade(m: Masonry, t: Track, places: typeof PLACES): void {
   const at = (f: number) => f * t.length;
   let i = 0;
-  for (let s = at(PLACES.sienkiewicza) + 6; s < at(PLACES.stationSquare); s += 9.5, i++) {
+  for (let s = at(places.sienkiewicza) + 6; s < at(places.stationSquare); s += 9.5, i++) {
     const f = s / t.length;
-    if (f > PLACES.bridgeFrom - 0.002 && f < PLACES.bridgeTo + 0.002) continue;
+    if (f > places.bridgeFrom - 0.002 && f < places.bridgeTo + 0.002) continue;
     for (const sd of [-1, 1]) {
       const p = t.pointAt(s + sd * 2, sd * (t.wallOffset + 1.3));
-      if (!clear(p.x, p.z, 1)) continue;
+      if (!clear(p.x, p.z, 1) || (m.fine && m.blocked(p.x, p.z, 1))) continue;
       m.goto(p.x, p.z, true);
       const a = -p.yaw + Math.PI / 2;
       const y = p.y + 0.03;
@@ -222,7 +247,8 @@ function promenade(m: Masonry, t: Track): void {
       else if (kind === 1) bench(m, p.x, y, p.z, sd > 0 ? a + Math.PI : a);
       else {
         const q = t.pointAt(s, sd * (t.wallOffset + 2.6));
-        if (clear(q.x, q.z, 1.8) && Math.hypot(q.x - BOAR[0], q.z - BOAR[1]) > 9)
+        const taken = m.fine && m.blocked(q.x, q.z, 1.5);
+        if (!taken && clear(q.x, q.z, 1.8) && Math.hypot(q.x - BOAR[0], q.z - BOAR[1]) > 9)
           parasol(m, q.x, y, q.z, i % 2 ? 0xf6f1e4 : 0x9c2f35);
       }
     }
@@ -284,7 +310,7 @@ function railwayStation(m: Masonry, terrain: RealTerrain): void {
  * on columns, a bronze-brown cone, a band of windows, and a dome covered in round skylights.
  * In front of it, terraces of rust-coloured steel, and a monument to old coaches.
  */
-function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
+function busStation(m: Masonry, terrain: RealTerrain, stand: Stand, statues: boolean): void {
   const [cx, cz] = STATION;
   const y = terrain.heightAt(cx, cz);
   m.goto(cx, cz);
@@ -458,14 +484,14 @@ function busStation(m: Masonry, terrain: RealTerrain, stand: Stand): void {
     }
   }
   // Flags, and the bronze coach with its passengers.
-  [0xc8202f, 0xf4f4f1, 0x24489c].forEach((hex, i) => {
+  (statues ? [0xc8202f, 0xf4f4f1, 0x24489c] : []).forEach((hex, i) => {
     const [x, z] = [-724 + i * 3.4, -404 + i * 2.6];
     const g = terrain.heightAt(x, z);
     m.goto(x, z, true);
     m.box(x, g - 0.3, z, [0.13, 10.5, 0.13], 0, 'sheet', 0xe6e8e9);
     m.box(x + 0.75, g + 6, z, [1.35, 4, 0.05], 0.15, 'plaster', hex);
   });
-  stand(oldBus, [-739, -424], [-0.92, -0.38]);
+  if (statues) stand(oldBus, [-739, -424], [-0.92, -0.38]);
   // Coaches at the stands on the far side.
   for (let i = 0; i < 7; i++) {
     const a = -2.75 + i * 0.34;
@@ -488,7 +514,7 @@ function level(terrain: RealTerrain, ring: P2[]): [mean: number, low: number] {
 }
 
 /** Galeria Korona: great round drums of pierced golden metal over a glass ground floor. */
-function korona(m: Masonry, terrain: RealTerrain): void {
+function korona(m: Masonry, terrain: RealTerrain, plaza?: () => void): void {
   const ring = MAP.outline('Galeria Korona');
   const [y, low] = level(terrain, ring);
   m.goto(336, -468);
@@ -499,18 +525,21 @@ function korona(m: Masonry, terrain: RealTerrain): void {
   deck(m, ring, y + 20.4, 'bitumen', 0x9a978d);
   // The entrance between the drums.
   m.box(263.2, y - 1, -472.8, [4.4, 21, 15.6], -0.06, 'glazing', 0x23272a, 6);
+  if (plaza) return plaza();
   // The golden egg on the plaza in front.
   const [x, z] = [234, -468];
   const g = terrain.heightAt(x, z);
   m.goto(x, z);
+  const [K, N] = [8, 14];
   const egg = (k: number, i: number) => {
-    const [q, a] = [(k / 8 - 0.5) * Math.PI, (i / 14) * Math.PI * 2];
+    const [q, a] = [(k / K - 0.5) * Math.PI, (i / N) * Math.PI * 2];
     const [r, h] = [Math.cos(q) * 1.9, Math.sin(q) * 3];
     // Leaning over to one side.
     return [x + Math.cos(a) * r + h * 0.45, g + 2.7 + h, z + Math.sin(a) * r];
   };
-  for (let k = 0; k < 8; k++)
-    for (let i = 0; i < 14; i++)
+  m.lacquer = true;
+  for (let k = 0; k < K; k++)
+    for (let i = 0; i < N; i++)
       m.face(
         [egg(k, i + 1), egg(k, i), egg(k + 1, i), egg(k + 1, i + 1)],
         [
@@ -522,6 +551,7 @@ function korona(m: Masonry, terrain: RealTerrain): void {
         'plaster',
         0xd8c294,
       );
+  m.lacquer = false;
 }
 
 /** Galeria Echo: long fronts of milky glass in black steel, a red corner, a glass rotunda. */

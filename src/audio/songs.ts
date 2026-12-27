@@ -17,7 +17,7 @@ export type SongId =
 /** The race song for a track: a song id per track id (the true-scale towns share their town's song). */
 export function trackSong(id: TrackId): SongId {
   if (id === 'zywiec-real') return 'zywiec';
-  if (id === 'kielce-real') return 'kielce';
+  if (id === 'kielce-real' || id === 'kielce-hd') return 'kielce';
   return id === 'neukoelln-real' ? 'neukoelln' : id;
 }
 

@@ -50,3 +50,27 @@ export const PICTURES = [
   ...WINDOWS,
   ...Array.from({ length: ROOMS }, (_, i) => `room${i}` as const),
 ];
+
+/** The fonts of the shop signs (each in two files: Polish letters are in the second). */
+export const FONTS = [
+  'abril-fatface',
+  'bree-serif',
+  'cinzel',
+  'kaushan-script',
+  'lobster',
+  'oswald',
+  'pacifico',
+  'playfair-display',
+  'poppins',
+  'righteous',
+] as const;
+export type FontName = (typeof FONTS)[number];
+/** What CSS calls a font once the pack is open; without it, something similar. */
+export const fontFamily = (f: FontName): string => {
+  const like = ['cinzel', 'playfair-display', 'bree-serif', 'abril-fatface'].includes(f)
+    ? 'Georgia, serif'
+    : ['lobster', 'pacifico', 'kaushan-script'].includes(f)
+      ? 'cursive'
+      : 'system-ui, sans-serif';
+  return `"kielce-${f}", ${like}`;
+};

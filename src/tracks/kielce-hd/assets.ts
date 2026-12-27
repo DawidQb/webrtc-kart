@@ -1,5 +1,5 @@
 import { FRONT_PICTURES } from './front-list';
-import { MATERIALS, PICTURES, ROADS, type RoadSurface } from './names';
+import { FONTS, MATERIALS, PICTURES, ROADS, type FontName, type RoadSurface } from './names';
 
 /** Pictures of one size, one after the other, as a texture array wants them. */
 export interface Layers {
@@ -63,6 +63,27 @@ async function layers(files: Files, names: string[], size: number, per = 1): Pro
   return { data, width: size, height: size, depth: per * names.length };
 }
 
+/** Which letters are in a font's first file, and which in its second. */
+const LETTERS = {
+  '': 'U+0000-00FF, U+0152-0153, U+2013-2014, U+2018-201E, U+2022, U+2026, U+20AC',
+  '-ext': 'U+0100-0151, U+0154-024F, U+1E00-1EFF',
+};
+
+/** Makes a font of the shop signs known to the page. */
+async function font(files: Files, name: FontName): Promise<void> {
+  await Promise.all(
+    Object.entries(LETTERS).map(async ([end, unicodeRange]) => {
+      const data = file(files, `font-${name}${end}.woff2`);
+      const face = new FontFace(`kielce-${name}`, data, { unicodeRange });
+      // (A browser that can't read it paints the signs in a font of its own.)
+      await face.load().then(
+        (f) => document.fonts.add(f),
+        () => {},
+      );
+    }),
+  );
+}
+
 /** Decode everything, so that building the track needs no waiting. */
 export async function unpackKielce(files: Files): Promise<void> {
   // Phones and small laptops get by with a quarter of the pixels.
@@ -85,6 +106,7 @@ export async function unpackKielce(files: Files): Promise<void> {
     Promise.all(ROADS.map(road)),
     bitmap(files, 'leaves.webp'),
     bitmap(files, 'sky.jpg'),
+    ...FONTS.map((f) => font(files, f)),
   ]);
   assets = {
     colours,

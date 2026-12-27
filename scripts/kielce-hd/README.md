@@ -97,6 +97,14 @@ More things are built after photographs, none of which is in the game:
 The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
 served to look at, and must not be copied into the pack.
 
+The **shop signs** (`src/tracks/kielce-hd/boards.ts`) are drawn by the game; the shops are made up.
+Their ten fonts are the unchanged `latin` and `latin-ext` files of the
+[Fontsource](https://fontsource.org) packages on npm, version 6: `@fontsource/abril-fatface`,
+`bree-serif`, `kaushan-script`, `lobster`, `pacifico` and `righteous` in weight 400, `oswald` and
+`poppins` in 600, `cinzel` and `playfair-display` in 700. All are under the
+[SIL Open Font License 1.1](https://openfontlicense.org); the notices are in
+`packs/kielce-hd/fonts.txt`.
+
 ## Not used yet
 
 - **Mapillary** has photographs taken from the street, which would show the blocks of Słoneczne

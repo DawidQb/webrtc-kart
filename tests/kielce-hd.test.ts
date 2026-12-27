@@ -4,13 +4,14 @@ import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
+import { buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
 import { isCampus } from '../src/tracks/kielce-hd/campus';
 import { isNave } from '../src/tracks/kielce-hd/church';
 import { isGate, politechnikaGate, SQUARE } from '../src/tracks/kielce-hd/gate';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
-import { MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
+import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { isCollege } from '../src/tracks/kielce-hd/school';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
@@ -18,7 +19,10 @@ import { MAP } from '../src/tracks/kielce-real/data';
 import { KIELCE } from '../src/tracks/kielce-real/town';
 import { buildTrackView } from '../src/tracks/track-mesh';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
-import type { RealTerrain } from '../src/tracks/real-town/terrain';
+import { freeGround } from '../src/tracks/real-town/place';
+import { shopPlaces, signPlace } from '../src/tracks/real-town/props';
+import { buildTerrain, type RealTerrain } from '../src/tracks/real-town/terrain';
+import { buildTown } from '../src/tracks/real-town/town';
 import { readPack } from '../src/util/pack';
 import { mulberry32 } from '../src/util/rng';
 import { checkTown } from './real-town';
@@ -51,6 +55,7 @@ describe('Kielce High-Res', () => {
       'Kruk',
       'Awoobis',
       'inwestycje.kielce.pl',
+      'Lobster',
     ])
       expect(t.def.credits).toContain(who);
     expect(t.def.credits).toContain('CC BY-SA');
@@ -61,6 +66,7 @@ describe('Kielce High-Res', () => {
     const wanted = [...MATERIALS, ...ROADS].flatMap((m) => [`${m}.jpg`, `${m}_n.jpg`]);
     wanted.push(...FRONT_PICTURES.map((f) => `${f}.jpg`));
     wanted.push('leaves.webp', 'pictures.webp', 'sky.jpg', 'sky_env.bin');
+    wanted.push('fonts.txt', ...FONTS.flatMap((f) => [`font-${f}.woff2`, `font-${f}-ext.woff2`]));
     expect(files.sort()).toEqual(wanted.sort());
   });
 
@@ -216,6 +222,38 @@ describe('Kielce High-Res', () => {
       if (i) expect(s.from).toBe(KIELCE_HD.sections[i - 1].to);
     });
   });
+
+  it('hangs a different sign over every trade, clear of the race', () => {
+    expect(new Set(DESIGNS.map((d) => d.font))).toEqual(new Set(FONTS));
+    expect(new Set(DESIGNS.map((d) => d.kind)).size).toBe(4);
+    const looks = DESIGNS.map((d) => [d.font, d.kind, d.bg, d.fg].join());
+    expect(new Set(looks).size).toBe(DESIGNS.length);
+
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
+    const free = freeGround(KIELCE_HD.map);
+    const fronts = buildTown(m, t, KIELCE_HD, terrain);
+    const names = DESIGNS.map((d): [string, string, string] => ['', '', d.trade]);
+    const signs = KIELCE_HD.signs.map((s) => signPlace(t, s, free));
+    const shops = shopPlaces(t, { on: [0, 1], names }, fronts, free, signs, 97);
+    expect(shops.length).toBeGreaterThan(150);
+    expect(new Set(shops.map((s) => s.name)).size).toBe(DESIGNS.length);
+    // Two of a trade are never in sight of each other.
+    shops.forEach((a, i) =>
+      shops.slice(0, i).forEach((b) => {
+        if (DESIGNS[a.name].trade !== DESIGNS[b.name].trade) return;
+        const [p, q] = [a.at(0, 1.6, 0), b.at(0, 1.6, 0)];
+        expect(Math.hypot(p[0] - q[0], p[2] - q[2])).toBeGreaterThan(59);
+      }),
+    );
+    // Nothing of it hangs over the road.
+    const { mesh } = buildBoards(m, t, KIELCE_HD, fronts, free);
+    const p = mesh.geometry.getAttribute('position');
+    const spots = new Set<string>();
+    for (let i = 0; i < p.count; i++) spots.add(`${p.getX(i).toFixed(1)},${p.getZ(i).toFixed(1)}`);
+    const nearest = Math.min(...[...spots].map((v) => offLap(v.split(',').map(Number) as P2)));
+    expect(nearest).toBeGreaterThan(t.wallOffset - 0.2);
+  }, 60_000);
 
   it('has more spectators than the true-scale Kielce, each a whole body', () => {
     KIELCE.people!.forEach(([, , every], i) =>

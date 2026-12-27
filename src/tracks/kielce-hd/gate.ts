@@ -36,7 +36,7 @@ const HALVES: { split: [P2, P2]; corner: P2; tip?: number }[] = [
 const HIGH = 5.9;
 
 const STONE = 0x8a857b;
-const GRANITE = 0x3a332e;
+const GRANITE = 0x7d7268;
 
 /** The paved square round it. */
 export const SQUARE: P2[] = [

@@ -62,7 +62,7 @@ const pane = (w: Wall, r: Rect, out: number, hex = 0x2b3338) =>
 
 /** Coloured glass, which mirrors less. */
 const tinted = (w: Wall, r: Rect, out: number, hex: number) =>
-  w.panel(r, out, CODE.granite, hex, 0.95, [0.3, 0.7, 0.6, 0.3]);
+  w.panel(r, out, CODE.tinted, hex, 0.95, [0.3, 0.7, 0.6, 0.3]);
 
 /** Rows of white windows set into a wall: `cols` panes wide, with a transom. */
 function storeys(

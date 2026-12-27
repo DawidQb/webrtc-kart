@@ -17,6 +17,8 @@ import {
  */
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /** Coloured glass, in slabs like the granite below. */
+  tinted: 53,
   /** Clothes and skin: how glossy, and where between two white stripes. */
   cloth: 54,
   /** Smooth new render over insulation. */
@@ -281,16 +283,21 @@ if (code < 32) {
     glass = 0.8 * pane * (1.0 - frame);
     coat = 0.35 * pane * (1.0 - frame);
   }
-} else if (code == 62) {
+} else if (code == 62 || code == 53) {
   vec2 q = vSurface;
   q.x += 0.5 * mod(floor(q.y), 2.0);
   float joint = max(bars(q.x, 0.008), bars(q.y, 0.014));
   tone *= (0.75 + 0.5 * luck(floor(q))) * (1.0 - 0.6 * joint);
-  // (Its crystals show from close by only.)
-  float close = 1.0 - smoothstep(0.2, 0.8, fwidth(flatAt.x * 60.0) + fwidth(flatAt.y * 60.0));
-  tone *= 1.0 + 0.4 * (luck(floor(flatAt * 60.0)) - 0.5) * close;
   glass = 1.0 - joint;
   coat = 0.3 * glass;
+  if (code == 62) {
+    // Stone, however well it is polished: a dull mirror over crystals, light and dark.
+    float close = 1.0 - smoothstep(0.2, 0.8, fwidth(flatAt.x * 60.0) + fwidth(flatAt.y * 60.0));
+    float crystal = luck(floor(flatAt * 60.0)) + luck(floor(flatAt * 27.0 + 3.7)) - 1.0;
+    tone *= 1.0 + 0.55 * crystal * close;
+    glass *= 0.42;
+    coat = 0.0;
+  }
   askew = (vec2(luck(floor(q)), luck(floor(q) + 9.1)) - 0.5) * 0.6;
 } else if (code == 54) {
   float s = vSurface.y;

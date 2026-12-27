@@ -14,6 +14,7 @@ import { buildGrass, buildTrees } from '../real-town/trees';
 import { parkCars } from '../real-town/vehicles';
 import type { Track } from '../track';
 import { kielceAssets } from './assets';
+import { buildBoards } from './boards';
 import { buildEstate, buildShrubs } from './estate';
 import { HOLE, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
@@ -44,9 +45,12 @@ export function buildKielceHd(
     }
   };
   const town = KIELCE_HD;
-  // (This track has its own lamps with a crook.)
+  // (This track has its own lamps with a crook, and its own boards over the shops.)
   const lamps = town.lamps.filter((l) => l.kind !== 'crook');
-  const plain = Object.create(town, { lamps: { value: lamps } }) as Town;
+  const plain = Object.create(town, {
+    lamps: { value: lamps },
+    shops: { value: undefined },
+  }) as Town;
   const assets = kielceAssets();
   const { light, fog } = t.def.theme;
   const terrain = buildTerrain(t, town);
@@ -73,6 +77,9 @@ export function buildKielceHd(
   town.landmarks(masonry, t, terrain);
   walls.kiteTop.value = masonry.kiteTop;
   const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
+  const boards = buildBoards(masonry, t, town, fronts, free);
+  add(boards.mesh);
+  disposables.push(...boards.textures);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);

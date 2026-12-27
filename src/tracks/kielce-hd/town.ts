@@ -2,16 +2,19 @@ import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
 import type { Lettering, Section, Town } from '../real-town/spec';
+import { artistsSquare, civitas } from './artists';
+import { ARTISTS_BLOCK, OFF_WHITE, STOREYS } from './artists-block';
 import { buildCampus, campus, campusFacades, campusLetters, isCampus } from './campus';
 import { hedwigChurch, isNave } from './church';
 import { hostel, middle, storeysOf } from './flats';
 import { estateGround, estateTrees } from './estate';
+import { groundUnder } from './footing';
 import { gateGround, isGate, politechnikaGate, SQUARE } from './gate';
 import { alongLap, LAP, nearer, PLACES } from './lap';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
 import { BEND, buildSchools, isCollege, schoolFacades, schoolParts } from './school';
-import { inSquare, squareSigns, throughSquare } from './square';
+import { squareSigns, throughSquare } from './square';
 import { buildStatues } from './statues';
 import { hdTownHall } from './town-hall';
 
@@ -39,6 +42,7 @@ const HOUSES: {
   { at: [-160, 98], floors: 3.8, hex: 0xe8d3bd, photo: true }, // Sienkiewicza 21, Hotel Bristol
   { at: [-355, -33], floors: 3.7, hex: 0xd8c0a4, photo: true }, // Sienkiewicza 44
   { at: [-131, 110], floors: 4, hex: 0xecdcbb }, // Sienkiewicza 19
+  { at: ARTISTS_BLOCK, floors: STOREYS, hex: OFF_WHITE }, // the west side of Plac Artystów
   { at: [-250, 124], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // Kapitulna 2, the gallery
   { at: [-240, 111], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // and its wing
 ];
@@ -136,13 +140,9 @@ export const KIELCE_HD: Town = {
       statues: () => {
         buildStatues(m as HdMasonry, terrain);
         throughSquare(m as HdMasonry, t);
+        artistsSquare(m as HdMasonry, t, groundUnder(t, KIELCE_HD, terrain));
       },
       places: PLACES,
-      // (Out of the way of the race.)
-      square: {
-        pillars: inSquare(14.6, 21.1),
-        tubs: [inSquare(-6.5, 23.6), inSquare(-6.5, 28.8), inSquare(-6.5, 34)],
-      },
     });
     hedwigChurch(m as HdMasonry, terrain);
     politechnikaGate(m as HdMasonry, terrain);
@@ -150,7 +150,12 @@ export const KIELCE_HD: Town = {
     buildSchools(m as HdMasonry, t, terrain);
   },
   signs: squareSigns(PLAIN.signs),
-  letters: [...koronaLetters(KIELCE.letters ?? []).map(hung), ...campusLetters(), ...GANTRY],
+  letters: [
+    ...koronaLetters(KIELCE.letters ?? []).map(hung),
+    ...campusLetters(),
+    ...GANTRY,
+    civitas(0.86),
+  ],
   facades: [
     ...HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false as const }) })),
     ...campusFacades(),

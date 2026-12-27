@@ -14,20 +14,33 @@ import { MATERIAL_MEANS, MATERIALS } from './names';
 /** The corner by the fountain where the squares of granite begin, and the way to the west. */
 const FROM: P2 = [-260.02, 47.64];
 const WEST: P2 = [-0.9593, -0.2823];
+const AWAY: P2 = [WEST[1], -WEST[0]];
 /** How far it reaches (m): to the west, and away from Sienkiewicza. */
 const REACH = { west: [-25.5, 30], away: [-2.35, 60] };
-/** The rusty gutter. (In reality five metres further east, where the race comes by.) */
-const GUTTER = 18.4;
+/** Sienkiewicza: a point in the middle of it, the way along it, and half its width with setts. */
+const STREET: P2 = [-256.33, 34.97];
+const ALONG: P2 = [-0.893, -0.45];
+const HALF = 5.5;
+
+/**
+ * The rusty gutter runs before the pillars, along the block: metres from the middle of Sienkiewicza
+ * the way it goes. (In reality it is five metres further east, where the race comes by.)
+ */
+const GUTTER = 11.9;
 /** The slabs end here: first come setts, then granite as far as the floor reaches. */
 const EDGE = [-0.75, -1.15];
 /** From here on the blocks the colour of sand, in rows round a place in the park. */
 const SAND = 43;
 const ROUND: P2 = [-4, 90];
 
-/** Metres to the west and away from the street, from the corner of a square of granite. */
+/** Metres to the west and away from the street, from the corner of a square of granite; and back. */
 export const onFloor = ([x, z]: P2): P2 => [
   (x - FROM[0]) * WEST[0] + (z - FROM[1]) * WEST[1],
-  -(x - FROM[0]) * WEST[1] + (z - FROM[1]) * WEST[0] * -1,
+  (x - FROM[0]) * AWAY[0] + (z - FROM[1]) * AWAY[1],
+];
+export const floorAt = (west: number, away: number): P2 => [
+  FROM[0] + west * WEST[0] + away * AWAY[0],
+  FROM[1] + west * WEST[1] + away * AWAY[1],
 ];
 export const isFloor = (at: P2): boolean => {
   const [a, b] = onFloor(at);
@@ -37,12 +50,15 @@ export const isFloor = (at: P2): boolean => {
 const f = (v: number) => v.toFixed(4);
 const v2 = ([a, b]: readonly number[]) => `vec2(${f(a)}, ${f(b)})`;
 const LAYER = MATERIALS.indexOf('concrete');
+const dot = ([a, b]: P2, [c, d]: P2) => a * c + b * d;
+/** Shader: how far along Sienkiewicza a place `p` on the floor is. */
+const alongStreet = `(${f(dot([FROM[0] - STREET[0], FROM[1] - STREET[1]], ALONG))} + dot(p, ${v2([dot(WEST, ALONG), dot(AWAY, ALONG)])}))`;
 
 /** Shader: `slabsAt` a place on the map, whether there are any, and `squareFloor` with their colour. */
 export const SLABS = `
 vec2 slabsAt(vec2 xz) {
   vec2 d = xz - ${v2(FROM)};
-  return vec2(dot(d, ${v2(WEST)}), dot(d, ${v2([-WEST[1], -WEST[0]])}));
+  return vec2(dot(d, ${v2(WEST)}), dot(d, ${v2(AWAY)}));
 }
 bool slabsHere(vec2 p) {
   return p.x > ${f(REACH.west[0])} && p.x < ${f(REACH.west[1])} && p.y > ${f(REACH.away[0])} && p.y < ${f(REACH.away[1])};
@@ -91,7 +107,8 @@ void squareFloor(vec2 p, mediump sampler2DArray stone, out vec3 colour, out vec2
   colour = mix(mix(colour, vec3(0.07, 0.068, 0.065), frame), vec3(0.08, 0.15, 0.15), glass);
   rough = mix(rough, 0.12, glass);
   // Small setts beside the gutter and along the street.
-  float setts = max(slabEdge(p.x - ${f(GUTTER + 0.2)}, w.x), slabEdge(${f(EDGE[0])} - p.y, w.y));
+  float beyond = ${alongStreet} - ${f(GUTTER)};
+  float setts = max(slabEdge(beyond - 0.2, w.x), slabEdge(${f(EDGE[0])} - p.y, w.y));
   if (setts > 0.0) {
     vec2 s = p * 10.0;
     s.x += 0.5 * mod(floor(s.y), 2.0) + 0.3 * slabChance(vec2(floor(s.y), 3.0));
@@ -103,7 +120,7 @@ void squareFloor(vec2 p, mediump sampler2DArray stone, out vec3 colour, out vec2
     lean = mix(lean, (fract(s) - 0.5) * 0.5 * seen, setts);
     rough = mix(rough, 0.85, setts);
   }
-  float gutter = slabEdge(0.1 - abs(p.x - ${f(GUTTER + 0.1)}), w.x) * step(${f(EDGE[0])}, p.y);
+  float gutter = slabEdge(0.1 - abs(beyond - 0.1), w.x) * step(${f(EDGE[0])}, p.y);
   colour = mix(colour, vec3(0.11, 0.06, 0.043) * (0.8 + 0.4 * grit) * vein, gutter);
   // A band of light granite is the first thing of the square one comes to.
   float band = slabEdge(${f(EDGE[1])} - p.y, w.y);
@@ -128,11 +145,6 @@ void squareFloor(vec2 p, mediump sampler2DArray stone, out vec3 colour, out vec2
 
 /** Shader: the land there is the square's, but for Kiełek's round place. */
 const onLand = `dot(vGround.xz - ${v2(KIELEK)}, vGround.xz - ${v2(KIELEK)}) > 112.0`;
-
-/** Sienkiewicza: a point in the middle of it, the way along it, and half its width with setts. */
-const STREET: P2 = [-256.33, 34.97];
-const ALONG: P2 = [-0.893, -0.45];
-const HALF = 5.5;
 
 /**
  * Shader, once the land has its colour, its bumps and how rough it is: the floor of the square,

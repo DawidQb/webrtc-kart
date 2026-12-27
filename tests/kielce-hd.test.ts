@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { artistsSquare, pillars } from '../src/tracks/kielce-hd/artists';
+import { artistsWall, isArtistsBlock } from '../src/tracks/kielce-hd/artists-block';
 import { KIELEK, kielek } from '../src/tracks/kielce-hd/boar';
 import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
@@ -20,8 +22,8 @@ import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { Wall, windows } from '../src/tracks/kielce-hd/relief';
 import { isCollege } from '../src/tracks/kielce-hd/school';
-import { isFloor } from '../src/tracks/kielce-hd/slabs';
-import { throughSquare } from '../src/tracks/kielce-hd/square';
+import { floorAt, isFloor, onFloor } from '../src/tracks/kielce-hd/slabs';
+import { inSquare, throughSquare } from '../src/tracks/kielce-hd/square';
 import { buildStatues } from '../src/tracks/kielce-hd/statues';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
 import { MAP, type PlaceName } from '../src/tracks/kielce-real/data';
@@ -107,10 +109,99 @@ describe('Kielce High-Res', () => {
         return isFloor([p.x, p.z]);
       });
       expect(on.at(-1)! - on[0]).toBe(on.length - 1);
-      expect(on[0]).toBeGreaterThan(460);
-      expect(on[0]).toBeLessThan(475);
+      expect(on[0]).toBeGreaterThan(470);
+      expect(on[0]).toBeLessThan(490);
       expect(on.at(-1)).toBeGreaterThan(560);
       expect(on.at(-1)).toBeLessThan(580);
+    }
+  });
+
+  it('lays the slabs in squares: its floor turns the map, but does not skew it', () => {
+    const places: P2[] = [KIELEK, [-260, 47], [-280, 60], [-250, 80]];
+    for (const p of places) {
+      const [x, z] = floorAt(...onFloor(p));
+      expect(Math.hypot(x - p[0], z - p[1])).toBeLessThan(0.01);
+      for (const q of places) {
+        const [[a, b], [c, d]] = [onFloor(p), onFloor(q)];
+        const far = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        expect(Math.abs(Math.hypot(a - c, b - d) - far)).toBeLessThan(0.01);
+      }
+    }
+  });
+
+  it('builds the steps, the cascade and the pillars of Plac Artystów clear of the race', () => {
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const ground = groundUnder(t, KIELCE_HD, terrain);
+    const m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
+    const faces: number[][][] = [];
+    vi.spyOn(m, 'standing').mockImplementation(() => ({
+      near: (p) => void faces.push(p),
+      far: (p) => void faces.push(p),
+    }));
+    artistsSquare(m, t, ground);
+    expect(faces.length).toBeGreaterThan(1000);
+    for (const f of faces) {
+      for (const [x, y, z] of f) {
+        expect(offLap([x, z])).toBeGreaterThan(t.wallOffset + 0.4);
+        expect(y).toBeLessThan(ground(x, z) + 3.6);
+      }
+      // What lies flat is seen from above: none of it is inside out. (Posters have an underside.)
+      const [p, q, r] = f;
+      const [ux, uy, uz] = q.map((v, i) => v - p[i]);
+      const [vx, vy, vz] = r.map((v, i) => v - p[i]);
+      const up = uz * vx - ux * vz;
+      const size = Math.hypot(uy * vz - uz * vy, up, ux * vy - uy * vx);
+      if (size > 0.03 && Math.abs(up) / size > 0.3) expect(up).toBeGreaterThan(0);
+    }
+    // The pillars stand in a row before the block, not in it.
+    const block = MAP.buildings()
+      .map(({ ring }) =>
+        Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
+      )
+      .filter(isArtistsBlock);
+    expect(block.length).toBe(1);
+    expect(pillars().length).toBe(7);
+    for (const [x, z] of pillars()) {
+      for (const [dx, dz] of [
+        [0, 0],
+        [0.8, 0],
+        [-0.8, 0],
+        [0, 0.8],
+        [0, -0.8],
+      ])
+        expect(contains(block[0], [x + dx, z + dz])).toBe(false);
+      const foot = faces.flat().filter((p) => Math.hypot(p[0] - x, p[2] - z) < 0.9);
+      expect(Math.min(...foot.map((p) => p[1]))).toBeLessThan(ground(x, z) - 0.1);
+      expect(m.blocked(x, z, 0)).toBe(true);
+    }
+  });
+
+  it('gives the block on Plac Artystów balconies towards the square, and shops under them', () => {
+    const wall = (from: P2, to: P2) => {
+      const seen: { y: number[]; out: number; hex: number }[] = [];
+      const [ex, ez] = [to[0] - from[0], to[1] - from[1]];
+      const l = Math.hypot(ex, ez);
+      const put = (p: number[][], _uv: unknown, _code: number, hex: number) =>
+        void seen.push({
+          y: p.map((v) => v[1]),
+          out: Math.max(...p.map(([x, , z]) => (-(x - from[0]) * ez + (z - from[1]) * ex) / l)),
+          hex,
+        });
+      artistsWall(
+        { ring: [], angle: 0, hex: 0, from, to, base: 0, top: 13.2, floor: 2.8, floors: 4.7 },
+        () => ({ near: put, far: () => {} }),
+      );
+      return seen;
+    };
+    // (Seen from outside a wall runs from the left to the right.)
+    const front = wall(inSquare(16.4, 48), inSquare(16.4, 19.5));
+    const back = wall(inSquare(28, 19.5), inSquare(28, 48));
+    expect(Math.max(...front.map((f) => f.out))).toBeGreaterThan(0.8);
+    expect(Math.max(...front.map((f) => f.out))).toBeLessThan(1.3);
+    expect(Math.max(...back.map((f) => f.out))).toBeLessThan(0.5);
+    for (const f of [...front, ...back]) {
+      expect(Math.min(...f.y)).toBeGreaterThan(-0.5);
+      expect(Math.max(...f.y)).toBeLessThan(13.7);
     }
   });
 

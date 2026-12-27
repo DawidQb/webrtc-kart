@@ -98,6 +98,16 @@ More things are built after photographs, none of which is in the game:
   gutter are drawn by the game, measured in two photographs of 2014 and, for the blocks the colour of
   sand, one of 2006, on [the square's page](https://inwestycje.kielce.pl/um-kielce-plac-artystow/).
   The gutter lies five metres further west than in reality, where the race leaves room for it.
+- what **stands on Plac Artystów** (`artists.ts`): the sandstone pillars with their posters, the
+  steps, the beds between sloping walls and the cascade are built after the same page, the beds,
+  steps and basin where [OpenStreetMap](https://www.openstreetmap.org/copyright) has them. Moved or
+  guessed: the pillars stand some metres further west, before the block; the steps are three metres
+  further west and five high, as much as one way of the race lies above the other; the posters are
+  drawn, not copied; the wall at the inner bend is made up, to hold the pavement;
+- the **block on its west side** (`artists-block.ts`): off-white with cream bands since its last
+  painting, after a photograph on
+  [the PTTK's page](https://swietokrzyskie.szlaki.pttk.pl/en/121-swietokrzyskie-the-artists-square-in-kielce)
+  and those above. Its back, and which balcony has flowers, are guessed.
 
 The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
 served to look at, and must not be copied into the pack.

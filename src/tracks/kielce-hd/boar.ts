@@ -18,19 +18,6 @@ import { frame, shapes, smooth, turned, type At, type Tint } from './sculpt';
 
 /** In the middle of the round place before the gallery (50.87070 N, 20.62753 E). */
 export const KIELEK: P2 = [-257.7, 100.2];
-/** The fountain nearer to the street, between the two ways of the race: its water and its rim. */
-const WATER: P2[] = [
-  [-258.4, 48.3],
-  [-255, 49.3],
-  [-256.8, 55.3],
-  [-260.1, 54.2],
-];
-const PLATFORM = WATER.map(([x, z]): P2 => {
-  const [dx, dz] = [x + 257.57, z - 51.77];
-  const k = 1 + 0.75 / Math.hypot(dx, dz);
-  return [-257.57 + dx * k, 51.77 + dz * k];
-});
-
 /** He looks a little east of north. */
 const AZIMUTH = (12 * Math.PI) / 180;
 const YAW = Math.atan2(Math.sin(AZIMUTH), -Math.cos(AZIMUTH));
@@ -834,38 +821,6 @@ function garden(m: HdMasonry, ground: (x: number, z: number) => number): void {
       }
 }
 
-/** A low rim of granite with water in it. */
-function basin(m: HdMasonry, ground: (x: number, z: number) => number): void {
-  const [cx, cz] = [0, 1].map((k) => PLATFORM.reduce((s, p) => s + p[k], 0) / 4);
-  const top = Math.max(...PLATFORM.map(([x, z]) => ground(x, z))) + 0.2;
-  const { near, far } = m.standing(cx, cz);
-  const none = [0, 1, 2, 3].map(() => [0, 0]);
-  const up = ([x, z]: P2, y: number) => [x, y, z];
-  for (const put of [near, far]) {
-    PLATFORM.forEach((p, i) => {
-      const j = (i + 1) % 4;
-      const [q, a, b] = [PLATFORM[j], WATER[i], WATER[j]];
-      put([up(q, top - 1), up(p, top - 1), up(p, top), up(q, top)], none, CODE.carved, 0xa9a69f);
-      put([up(q, top), up(p, top), up(a, top), up(b, top)], none, CODE.carved, GRANITE);
-      put(
-        [up(a, top - 0.5), up(b, top - 0.5), up(b, top), up(a, top)],
-        none,
-        CODE.carved,
-        0x8b8982,
-      );
-    });
-    // Dark and smooth: it mirrors the sky.
-    const surface = [...WATER].reverse().map((p) => up(p, top - 0.14));
-    put(
-      surface,
-      [0, 1, 2, 3].map(() => [0.5, 0.5]),
-      CODE.tinted,
-      0x4e6a70,
-    );
-  }
-  m.busy.push([cx, cz, 4]);
-}
-
 export function kielek(m: HdMasonry, terrain: RealTerrain): void {
   const ground = (x: number, z: number) => terrain.heightAt(x, z);
   const [x, z] = KIELEK;
@@ -890,5 +845,4 @@ export function kielek(m: HdMasonry, terrain: RealTerrain): void {
   square(m, ground, y);
   m.busy.push([x, z, STONES_TO]);
   garden(m, ground);
-  basin(m, ground);
 }

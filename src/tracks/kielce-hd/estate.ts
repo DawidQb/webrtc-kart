@@ -284,6 +284,8 @@ export interface Shrub {
   wide: number;
   tall: number;
   look: number;
+  /** The colour of its leaves, if not by its look: times that of the picture. */
+  tone?: [r: number, g: number, b: number];
 }
 
 /** Shrubs from this far on are too small to miss. */
@@ -311,7 +313,7 @@ export function buildShrubs(
     const lod = new THREE.LOD();
     lod.position.set(...l[0].at);
     im.position.copy(lod.position).negate();
-    l.forEach(({ at, wide, tall, look }, i) => {
+    l.forEach(({ at, wide, tall, look, tone }, i) => {
       o.position.set(...at);
       o.rotation.y = look * 40;
       o.scale.set(wide, tall, wide);
@@ -319,7 +321,8 @@ export function buildShrubs(
       im.setMatrixAt(i, o.matrix);
       // Some have dark red leaves, some yellowish ones.
       const q = (look * 13) % 1;
-      if (q < 0.12) c.setRGB(1.25, 0.6, 0.75);
+      if (tone) c.setRGB(...tone);
+      else if (q < 0.12) c.setRGB(1.25, 0.6, 0.75);
       else if (q < 0.3) c.setRGB(1.25, 1.15, 0.6);
       else c.setRGB(0.75 + q * 0.3, 0.8 + q * 0.25, 0.75);
       im.setColorAt(i, c);

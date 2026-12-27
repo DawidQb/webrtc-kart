@@ -121,11 +121,15 @@ export function nearer(b: Building): Building {
   return dist < b.dist ? { ...b, dist } : b;
 }
 
-/** How far a place in the square is from the middle of the race's way round it. */
-export function offLap([x, z]: P2): number {
+/** The way down the square, on the side of Kapitulna, and the one back, by the pillars. */
+export const EAST = SQUARE.slice(0, 15);
+export const WEST = SQUARE.slice(14);
+
+/** How far a place in the square is from the middle of the race's way round it (or a part of it). */
+export function offLap([x, z]: P2, way = SQUARE): number {
   return Math.min(
-    ...SQUARE.slice(1).map(([bx, , bz], i) => {
-      const [ax, , az] = SQUARE[i];
+    ...way.slice(1).map(([bx, , bz], i) => {
+      const [ax, , az] = way[i];
       const [ex, ez] = [bx - ax, bz - az];
       const f = ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez);
       const k = Math.max(0, Math.min(1, f));

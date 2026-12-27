@@ -10,6 +10,7 @@ import {
 import { LAYER } from '../real-town/textures';
 import type { Track } from '../track';
 import { contains } from '../real-town/roof';
+import { artistsRoof, artistsWall, isArtistsBlock } from './artists-block';
 import type { Shrub } from './estate';
 import { flatsWall, plan, roofHouses, type Block, type Yard } from './flats';
 import { Fronts } from './fronts';
@@ -259,17 +260,6 @@ export class HdMasonry extends Masonry {
   }
 
   override flats(w: FlatsWall): void {
-    let block = this.blocks.get(w.ring);
-    if (!block) {
-      this.blocks.set(w.ring, (block = plan(w)));
-      if (block.scheme.kites) this.kiteTop = w.top;
-      roofHouses(
-        w,
-        block,
-        (x, z) => contains(w.ring, [x, z]),
-        (x, y, z, size, a, hex) => this.box(x, y, z, size, a, 'plaster', hex),
-      );
-    }
     const puts = (x: number, z: number, nx: number, nz: number) => {
       const lap = this.findFlats(x, z);
       if (!lap || (lap.d > 18 && lap.dx * nx + lap.dz * nz < -0.15 * lap.d))
@@ -277,6 +267,19 @@ export class HdMasonry extends Masonry {
       const cell = this.cell(x, z);
       return { near: this.into(cell.relief), far: this.into(cell.flat) };
     };
+    const box = (...[x, y, z, size, a, hex]: Parameters<Parameters<typeof roofHouses>[3]>) =>
+      this.box(x, y, z, size, a, 'plaster', hex);
+    if (isArtistsBlock(w.ring)) {
+      // (All its walls come one after another; the roof is wanted once.)
+      if (w.from === w.ring[1]) artistsRoof(w, box);
+      return artistsWall(w, puts);
+    }
+    let block = this.blocks.get(w.ring);
+    if (!block) {
+      this.blocks.set(w.ring, (block = plan(w)));
+      if (block.scheme.kites) this.kiteTop = w.top;
+      roofHouses(w, block, (x, z) => contains(w.ring, [x, z]), box);
+    }
     flatsWall(w, block, puts, (y) => this.yards.push(y));
   }
 

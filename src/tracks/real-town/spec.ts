@@ -15,7 +15,9 @@ export type Barrier =
   | 'bridge'
   | 'foot'
   | 'hedge'
-  | 'wall';
+  | 'wall'
+  /** The track brings its own. */
+  | 'own';
 
 export type Side = 'pavement' | 'verge' | 'deck';
 

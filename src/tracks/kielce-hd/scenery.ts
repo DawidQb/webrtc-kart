@@ -70,6 +70,7 @@ export function buildKielceHd(
   const free = freeGround(town.map);
   const fronts = buildTown(masonry, t, town, terrain);
   town.landmarks(masonry, t, terrain);
+  walls.kiteTop.value = masonry.kiteTop;
   const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);

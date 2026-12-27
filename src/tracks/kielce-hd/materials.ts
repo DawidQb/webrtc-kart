@@ -71,11 +71,24 @@ sunLightShadow.shadowNormalBias += 0.24 * smoothstep(24.0, 34.0, vSunShadowWorld
 
 const floats = (v: number[]) => `float[${v.length}](${v.map((x) => x.toFixed(4)).join(', ')})`;
 
+/** The paint of Orzeszkowej 32, from the top down. */
+export const BANDS = { flame: 0xe07a4c, butter: 0xeedb84, sand: 0xdabd86, jade: 0x4fae7e };
+/** Not a colour: where the shader paints that block's kite (see ./flats). */
+export const KITES = 0xff00ff;
+const glsl = (hex: number) =>
+  `vec3(${new THREE.Color(hex)
+    .toArray()
+    .map((v) => v.toFixed(4))
+    .join(', ')})`;
+
 /** The one material of everything built: photographed surfaces, windows, fronts. */
 export function townMaterial(assets: KielceAssets | null): {
   material: THREE.MeshStandardMaterial;
   textures: THREE.Texture[];
+  /** How high up the wall with the kite ends. */
+  kiteTop: { value: number };
 } {
+  const kiteTop = { value: 0 };
   const atlas = buildingAtlas();
   const colours = arrayTexture(assets?.colours ?? null, true);
   const normals = arrayTexture(assets?.normals ?? null, false);
@@ -90,6 +103,7 @@ export function townMaterial(assets: KielceAssets | null): {
       matNormal: { value: normals },
       pictures: { value: pictures },
       fronts: { value: fronts },
+      kiteTop,
     });
     s.vertexShader = s.vertexShader
       .replace(
@@ -118,6 +132,7 @@ uniform mediump sampler2DArray matColour;
 uniform mediump sampler2DArray matNormal;
 uniform mediump sampler2DArray pictures;
 uniform mediump sampler2DArray fronts;
+uniform float kiteTop;
 varying vec2 vSurface;
 flat varying float vCode;
 varying vec3 vWorld;
@@ -136,6 +151,19 @@ float within(vec2 p, vec4 r) {
   vec2 w = fwidth(p) * 0.6 + 1e-4;
   vec2 a = smoothstep(r.xy - w, r.xy + w, p) * (1.0 - smoothstep(r.zw - w, r.zw + w, p));
   return a.x * a.y;
+}
+/** Orzeszkowej 32, side of the stairs: a green kite, and each band coming down to a point. */
+vec3 kites(vec3 at) {
+  float u = dot(at.xz - vec2(1573.0, -1671.0), vec2(0.784, 0.621)) / 30.6;
+  float edge = min(u, 1.0 - u);
+  float down = (kiteTop - at.y) / 2.8;
+  float soft = fwidth(down) + 0.004;
+  vec3 c = mix(${glsl(BANDS.flame)}, ${glsl(BANDS.butter)}, smoothstep(3.2 - soft, 3.2 + soft, down));
+  c = mix(c, ${glsl(BANDS.sand)}, smoothstep(-soft, soft, down - 6.4 - 5.4 * edge));
+  vec3 jade = ${glsl(BANDS.jade)};
+  c = mix(c, jade, smoothstep(-soft, soft, down - 9.5 - 7.0 * edge));
+  float kite = abs(u - 0.5) / 0.47 + abs(down - 3.3) / 1.95 - 1.0;
+  return mix(jade, c, smoothstep(-soft, soft, kite));
 }
 /** What is behind shop glass: a picture \`wide\` panes across, seen at an angle. */
 vec3 inside(vec2 pane, float wide, float floor_, vec2 slide) {
@@ -164,7 +192,9 @@ vec3 room = vec3(0.0);
 float coat = 0.0;
 vec2 askew = vec2(0.0);
 // (Filmic tones make colours louder than they are.)
-vec3 tone = mix(vec3(dot(vColor.rgb, vec3(0.25, 0.65, 0.1))), vColor.rgb, 0.82);
+vec3 paint = vColor.rgb;
+if (paint.r > 0.9 && paint.g < 0.05 && paint.b > 0.9) paint = kites(vWorld);
+vec3 tone = mix(vec3(dot(paint, vec3(0.25, 0.65, 0.1))), paint, 0.82);
 if (code < 32) {
   vec4 surf = texture(atlas, vec3(vSurface, vCode));
   glass = 1.0 - smoothstep(0.08, 0.4, surf.a);
@@ -254,7 +284,9 @@ if (code < 32) {
   q.x += 0.5 * mod(floor(q.y), 2.0);
   float joint = max(bars(q.x, 0.008), bars(q.y, 0.014));
   tone *= (0.75 + 0.5 * luck(floor(q))) * (1.0 - 0.6 * joint);
-  tone *= 0.8 + 0.4 * luck(floor(flatAt * 60.0));
+  // (Its crystals show from close by only.)
+  float close = 1.0 - smoothstep(0.2, 0.8, fwidth(flatAt.x * 60.0) + fwidth(flatAt.y * 60.0));
+  tone *= 1.0 + 0.4 * (luck(floor(flatAt * 60.0)) - 0.5) * close;
   glass = 1.0 - joint;
   coat = 0.3 * glass;
   askew = (vec2(luck(floor(q)), luck(floor(q) + 9.1)) - 0.5) * 0.6;
@@ -346,5 +378,5 @@ if (glass > 0.01) {
 }`,
       );
   };
-  return { material, textures: [atlas, colours, normals, pictures, fronts] };
+  return { material, textures: [atlas, colours, normals, pictures, fronts], kiteTop };
 }

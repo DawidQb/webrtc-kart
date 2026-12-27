@@ -139,6 +139,8 @@ export class HdMasonry extends Masonry {
   readonly fronts: Fronts;
   /** Hedges and the like, that landmarks have. */
   readonly shrubs: Shrub[] = [];
+  /** How high the block with the painted kite is. */
+  kiteTop = 0;
   /** Along the feet of the blocks of flats near the lap. */
   readonly yards: Yard[] = [];
 
@@ -210,6 +212,7 @@ export class HdMasonry extends Masonry {
     let block = this.blocks.get(w.ring);
     if (!block) {
       this.blocks.set(w.ring, (block = plan(w)));
+      if (block.scheme.kites) this.kiteTop = w.top;
       roofHouses(
         w,
         block,

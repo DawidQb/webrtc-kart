@@ -1,14 +1,15 @@
 import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
-import type { Town } from '../real-town/spec';
+import type { Section, Town } from '../real-town/spec';
 import { buildCampus, campus, campusFacades, campusLetters, isCampus } from './campus';
 import { hedwigChurch, isNave } from './church';
-import { hostel, middle } from './flats';
+import { hostel, middle, storeysOf } from './flats';
 import { estateGround, estateTrees } from './estate';
 import { gateGround, isGate, politechnikaGate, SQUARE } from './gate';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
+import { BEND, buildSchools, isCollege, schoolFacades, schoolParts } from './school';
 import { hdTownHall } from './town-hall';
 
 /**
@@ -51,20 +52,33 @@ const inside = ({ ring }: Building, [x, z]: [number, number]) => {
 const buildings = () => [
   ...KIELCE.map
     .buildings()
-    .filter((b) => ![isNave, isGate, isCampus].some((own) => own(b)))
-    .map((b) => {
+    .filter((b) => ![isNave, isGate, isCampus, isCollege].some((own) => own(b)))
+    .flatMap((b): Building | Building[] => {
       const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
       if (known) return { ...b, floors: known.floors, roof: known.roof ?? b.roof };
-      return b.type === 'public' && hostel(middle(b.ring))
-        ? ({ ...b, type: 'block', roof: 'flat' } as const)
-        : b;
+      if (b.type === 'block') return storeysOf(b);
+      if (b.type === 'public' && hostel(middle(b.ring)))
+        return { ...b, type: 'block', roof: 'flat' };
+      return schoolParts(b) ?? b;
     }),
   ...campus(),
 ];
 
+/** The lap's sections, with an own railing round the bend by the school. */
+const sections = KIELCE.sections.flatMap((s): Section[] => {
+  const [a, b] = BEND;
+  if (a < s.from || a >= s.to) return [s];
+  return [
+    { ...s, to: a },
+    { ...s, from: a, to: b, left: 'own', right: 'own' },
+    { ...s, from: b },
+  ];
+});
+
 /** Kielce, corrected where photographs show better. */
 export const KIELCE_HD: Town = {
   ...KIELCE,
+  sections,
   map: Object.create(KIELCE.map, {
     buildings: { value: buildings },
     ground: { value: () => [...koronaGround(), ...gateGround(), ...estateGround()] },
@@ -83,10 +97,12 @@ export const KIELCE_HD: Town = {
     hedwigChurch(m as HdMasonry, terrain);
     politechnikaGate(m as HdMasonry, terrain);
     buildCampus(m as HdMasonry, terrain);
+    buildSchools(m as HdMasonry, t, terrain);
   },
   letters: [...koronaLetters(KIELCE.letters ?? []), ...campusLetters()],
   facades: [
     ...HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false as const }) })),
     ...campusFacades(),
+    ...schoolFacades,
   ],
 };

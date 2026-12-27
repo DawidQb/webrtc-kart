@@ -1,5 +1,6 @@
+import type { Building } from '../real-town/map';
 import type { FlatsWall } from '../real-town/masonry';
-import { CODE } from './materials';
+import { BANDS, CODE, KITES } from './materials';
 import { WINDOWS, type WindowName } from './names';
 import { hash, pierced, Wall, type Opening, type Put, type Rect } from './relief';
 
@@ -11,6 +12,8 @@ import { hash, pierced, Wall, type Opening, type Put, type Rect } from './relief
  *
  * The colours of the blocks by the lap are those in three photographs of the estate's skyline
  * (Wikimedia Commons, by "ceresina", 2010 and 2011), matched to the map from where they were taken.
+ * Those round the bend by the school are after photographs of the street itself, taken in 2009
+ * (inwestycje.kielce.pl); the places they were taken from could be worked out to a few metres.
  * So are the students' hostels of the Politechnika, after a panorama by "Awoobis" (2023).
  */
 
@@ -26,6 +29,9 @@ const WHITE = 0xf4f2ed;
 const LIME = 0xdfe8ae;
 const STRAW = 0xefe5c2;
 const ROSE = 0xe9b9b0;
+const { flame: FLAME, butter: BUTTER, sand: SAND, jade: JADE } = BANDS;
+const LEAF = 0xd8eaa0;
+const HONEY = 0xf2d2a4;
 const PEACH: Scheme = { sections: [0xeed3bb], gable: 0xeed3bb };
 
 interface Scheme {
@@ -41,6 +47,16 @@ interface Scheme {
   strips?: number;
   /** This colour comes down over the others like a stair, from one end. */
   over?: number;
+  /** From the top down, how many storeys down each colour goes. */
+  bands?: [hex: number, down: number][];
+  /** On the side of the stairs, a kite and points between these bands, which the shader draws. */
+  kites?: boolean;
+  /** The strips of the stairs on the other side, that end in an arch. */
+  stairs?: number;
+  /** End walls in one colour, without a strip. */
+  blank?: boolean;
+  /** Loggias at the sunny corner of the end walls as well. */
+  corner?: boolean;
   /** A students' hostel: rows of windows on both sides, and a glazed staircase that stands out. */
   hostel?: boolean;
 }
@@ -51,7 +67,7 @@ const GARDEN: Scheme = {
   hat: APRICOT,
   gable: CREAM,
 };
-const CORALS: Scheme = { sections: [YELLOW, CREAM], over: CORAL, gable: YELLOW };
+const CORALS: Scheme = { sections: [YELLOW, CREAM], over: 0xe79a78, gable: YELLOW };
 const PALE: Scheme = { sections: [WHITE], strips: APRICOT, gable: WHITE };
 const SKIES: Scheme = { sections: [WHITE, SKY], foot: [SKY, 2], hat: SKY, gable: WHITE };
 const LIMES: Scheme = { sections: [YELLOW, CREAM], hat: LIME, gable: LIME };
@@ -63,13 +79,30 @@ export const KNOWN: [x: number, z: number, s: Scheme][] = [
   [1709, -1621, { ...GARDEN, sections: [MINT, YELLOW, YELLOW, APRICOT] }],
   [1727, -1606, { sections: [MINT], foot: [GREEN, 5], gable: MINT }],
   [1750, -1593, { sections: [CREAM, MINT], foot: [YELLOW, 3], gable: CREAM }],
-  [1585, -1661, { ...CORALS, gable: CORAL }],
-  [1606, -1631, { sections: [CREAM, YELLOW], hat: CREAM, gable: CREAM }],
+  [
+    1585,
+    -1661,
+    {
+      sections: [BUTTER],
+      bands: [
+        [FLAME, 3.2],
+        [BUTTER, 6.4],
+        [SAND, 9.5],
+        [JADE, 99],
+      ],
+      kites: true,
+    },
+  ],
+  [1606, -1631, { sections: [BUTTER], hat: FLAME, foot: [JADE, 1], stairs: SAND, gable: BUTTER }],
   [1556, -1660, CORALS],
   [1533, -1668, { ...CORALS, gable: CORAL }],
   [1409, -1759, PALE],
   [1434, -1774, SUNNY],
-  [1490, -1826, SUNNY],
+  [1490, -1826, { sections: [0xe0d6cd], stairs: 0xb8613f, gable: 0xf8f7f1 }],
+  [1465, -1811, { sections: [0xf3d3ab], gable: 0xf3d3ab }],
+  [1369, -1838, { sections: [0xdcc9b6, 0xb79a86], gable: 0xb89c8a, blank: true }],
+  [1711, -1831, { sections: [LEAF], gable: LEAF, corner: true }],
+  [1751.5, -1818, { sections: [HONEY, YELLOW], hat: 0xf0ecb0, gable: HONEY, corner: true }],
   [1308, -1745, PALE],
   [1333, -1788, PALE],
   [1355, -1817, PALE],
@@ -83,6 +116,32 @@ export const KNOWN: [x: number, z: number, s: Scheme][] = [
   [1313, -2345, SKIES],
   [1380, -2414, SKIES],
 ];
+/** Heights of blocks that the map lacks, from photographs and the numbers of their flats. */
+const STOREYS: [x: number, z: number, floors: number][] = [
+  [1659, -1598, 8],
+  [1462, -1896, 8],
+  [1516, -1916, 10],
+  [1723, -1744, 8],
+  [1584, -1537, 4],
+  [1561, -1565, 3],
+];
+/** Krzyżanowskiej 2 is one outline on the map, but its end is lower than the rest. */
+const STEPPED: [x: number, z: number] = [1742, -1823];
+
+/** The block as high as it is, or its parts. */
+export function storeysOf(b: Building): Building[] {
+  const [x, z] = middle(b.ring);
+  const near = (p: readonly number[]) => Math.hypot(p[0] - x, p[1] - z) < 4;
+  if (near(STEPPED) && b.ring.length === 24) {
+    const part = (floors: number, at: number[]): Building => ({
+      ...b,
+      floors,
+      ring: Float32Array.from(at.flatMap((i) => [b.ring[i * 2], b.ring[i * 2 + 1]])),
+    });
+    return [part(9, [0, 9, 10, 11]), part(11, [1, 2, 3, 4, 5, 6, 7, 8])];
+  }
+  return [{ ...b, floors: STOREYS.find(near)?.[2] ?? b.floors }];
+}
 const USUAL = [GARDEN, LIMES, SUNNY, CORALS, SKIES, { ...GARDEN, foot: undefined }, PALE];
 
 /** The hostels of the Politechnika: a point inside each, and its colour. */
@@ -209,13 +268,25 @@ export function flatsWall(
   const start = ((Math.round(along(0) / ROOM) % 4) + 4) % 4;
   const kind = (c: number): string => {
     if (L < 2.3) return 'b';
+    if (gable && scheme.corner) {
+      // (The wall runs from left to right: towards the sun, or away from it?)
+      const last = ex * p.sun[0] + ez * p.sun[1] > 0 ? cols - 1 : 0;
+      return c === last ? 'l' : 'b';
+    }
     if (gable) return floors > 6 && cols > 2 && c === cols >> 1 ? 'w' : 'b';
     return scheme.hostel ? 'r' : pattern[(start + c) % 4];
   };
   const hue = (c: number, f: number): number => {
+    if (scheme.bands) {
+      if (scheme.kites && !gable && !sunny) return KITES;
+      return scheme.bands.find(([, down]) => floors - f - 0.5 < down)![0];
+    }
+    if (scheme.stairs !== undefined && !gable && !sunny && kind(c) === 's' && f < floors - 1)
+      return scheme.stairs;
+    if (gable && scheme.corner) return scheme.gable!;
     if (gable && scheme.over === undefined) {
       // (End walls often have a strip of another colour down their middle.)
-      const strip = cols > 2 && c === cols >> 1 && p.look < 0.6;
+      const strip = !scheme.blank && cols > 2 && c === cols >> 1 && p.look < 0.6;
       return strip ? (scheme.hat ?? scheme.sections[0]) : (scheme.gable ?? scheme.sections[0]);
     }
     const s = along(c);
@@ -258,12 +329,33 @@ export function flatsWall(
       const h = (f1 - f0) * floor;
       const drawn = new Wall(far, foot, p1, h + attic, hex);
       distant(drawn, kinds, sunny, start + c0, h);
+      if (scheme.stairs !== undefined && !gable && !sunny && f1 === floors)
+        kinds.forEach((k, i) => {
+          if (k !== 's') return;
+          for (const put of near ? [near, far] : [far])
+            arched(new Wall(put, foot, p1, h, scheme.stairs!), [i * cw, (i + 1) * cw], h - floor);
+        });
       if (!near) continue;
       const wall = new Wall(near, foot, p1, h + attic, hex);
       rooms(wall, kinds, [f0, f1], floor, hash(p.look * 50, l, nx), scheme);
       if (attic) roofline(wall, h, hex);
     }
   }
+}
+
+/** The round end of a painted strip, over the storeys below `y`. */
+function arched(w: Wall, [a, b]: [number, number], y: number): void {
+  const N = 12;
+  const p = Array.from({ length: N + 1 }, (_, k) => {
+    const t = (k / N) * Math.PI;
+    return w.at((a + b) / 2 + (Math.cos(t) * (b - a)) / 2, y - 0.01 + Math.sin(t) * 1.25, 0.012);
+  });
+  w.put(
+    p,
+    p.map(() => [0, 0]),
+    RENDER,
+    w.hex,
+  );
 }
 
 /** Far off, the shader draws the windows. */
@@ -282,6 +374,7 @@ function distant(w: Wall, kinds: string[], sunny: boolean, first: number, h: num
   kinds.forEach((k, i) => {
     const r: [number, number, number, number] = [i * cw, 0, (i + 1) * cw, h];
     if (k === 'b') w.panel(r, 0, RENDER);
+    else if (k === 'l') w.panel(r, 0, CODE.flatsSun, w.hex, 1, [0, floors, 1, 0]);
     else w.panel(r, 0, CODE.flatsSun, w.hex, 1, [2, floors, 3, 0]);
   });
   if (kinds[0] === 'r') for (let y = 0; y < h - 0.1; y += FLOOR) sill(w, [0.2, w.length - 0.2], y);

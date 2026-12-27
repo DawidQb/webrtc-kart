@@ -20,6 +20,7 @@ import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { Wall, windows } from '../src/tracks/kielce-hd/relief';
 import { isCollege } from '../src/tracks/kielce-hd/school';
+import { isFloor } from '../src/tracks/kielce-hd/slabs';
 import { throughSquare } from '../src/tracks/kielce-hd/square';
 import { buildStatues } from '../src/tracks/kielce-hd/statues';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
@@ -95,6 +96,21 @@ describe('Kielce High-Res', () => {
     for (const [ax, az] of arrows) {
       const d = Math.min(...near.map((i) => Math.hypot(t.px[i] - ax, t.pz[i] - az)));
       expect(d).toBeGreaterThan(t.wallOffset + 0.3);
+    }
+  });
+
+  it('has the slabs of Plac Artystów all the way through it, and not on Sienkiewicza', () => {
+    // From bend to bend, over the whole width of the road; nowhere else on the lap.
+    for (const d of [-t.halfWidth, 0, t.halfWidth]) {
+      const on = Array.from({ length: Math.floor(t.length) }, (_, s) => s).filter((s) => {
+        const p = t.pointAt(s, d);
+        return isFloor([p.x, p.z]);
+      });
+      expect(on.at(-1)! - on[0]).toBe(on.length - 1);
+      expect(on[0]).toBeGreaterThan(460);
+      expect(on[0]).toBeLessThan(475);
+      expect(on.at(-1)).toBeGreaterThan(560);
+      expect(on.at(-1)).toBeLessThan(580);
     }
   });
 

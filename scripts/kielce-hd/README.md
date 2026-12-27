@@ -93,7 +93,11 @@ More things are built after photographs, none of which is in the game:
   photographs of [2009](https://inwestycje.kielce.pl/mzd-kielce-2009-orzeszkowej/) whose cameras were
   matched to the map, and the **college** (Wszechnica Świętokrzyska) with its fence, after those of
   [2006](https://inwestycje.kielce.pl/wszechnica-swietokrzyska-rozbudowa/). Some of it may have been
-  painted anew since. Heights of a few more blocks follow from the numbers of their flats.
+  painted anew since. Heights of a few more blocks follow from the numbers of their flats;
+- the **floor of Plac Artystów** (`slabs.ts`): slabs, squares of granite with their lamps, setts and
+  gutter are drawn by the game, measured in two photographs of 2014 and, for the blocks the colour of
+  sand, one of 2006, on [the square's page](https://inwestycje.kielce.pl/um-kielce-plac-artystow/).
+  The gutter lies five metres further west than in reality, where the race leaves room for it.
 
 The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
 served to look at, and must not be copied into the pack.

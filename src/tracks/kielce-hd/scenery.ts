@@ -88,7 +88,7 @@ export function buildKielceHd(
   const water = buildWater(t, town, terrain);
   add(water.mesh);
 
-  const { materials, textures } = hdRoadMaterials(land.material, town, t, street.pairs);
+  const { materials, textures } = hdRoadMaterials(land.material, town, t, street.pairs, colours);
   const streets = sideRoads(town, t);
   const road = buildRoad(t, town, materials, streets);
   add(...road.meshes);

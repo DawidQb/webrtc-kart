@@ -13,6 +13,7 @@ import type { Town } from '../real-town/spec';
 import type { Track } from '../track';
 import type { KielceAssets } from './assets';
 import { MATERIALS, type RoadSurface } from './names';
+import { SLABS, SQUARE_ON_LAND } from './slabs';
 
 type Pair = { colour: THREE.Texture; normal: THREE.Texture };
 
@@ -57,14 +58,15 @@ uniform sampler2D bumpMap2;
 varying vec2 vStreet;
 varying vec3 vPlace;
 float streetRough;
-vec2 streetBump;`;
+vec2 streetBump;
+vec2 bumpAt;`;
 
 /** Lights a level surface with a bump map laid along the street. */
 const BUMPS = `{
   vec2 b = streetBump * (1.0 - smoothstep(12.0, 60.0, length(vViewPosition)) * 0.85);
   // The way the picture runs across the ground, from how it changes on the screen.
   vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-  vec2 st0 = dFdx(vStreet), st1 = dFdy(vStreet);
+  vec2 st0 = dFdx(bumpAt), st1 = dFdy(bumpAt);
   vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
   vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y;
   float d = max(dot(T, T), dot(B, B));
@@ -83,22 +85,25 @@ function streetMaterial(
     calm?: number;
     other?: Pair;
     where?: string;
+    /** The pictures of all materials, where the floor of Plac Artystów takes its place. */
+    stone?: THREE.Texture;
   },
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
     color: o.tint ?? 0xffffff,
     side: THREE.DoubleSide,
   });
-  const { other } = o;
+  const { other, stone } = o;
   material.defines = { ...material.defines, USE_UV: '' };
   // (Three.js tells programs apart by the source of the function below, the same for all.)
   material.customProgramCacheKey = () =>
-    ['street', o.repeat, o.bump, o.shine, o.calm, o.where].join();
+    ['street', o.repeat, o.bump, o.shine, o.calm, o.where, !!stone].join();
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       colourMap: { value: colour },
       bumpMap2: { value: normal },
       ...(other && { otherMap: { value: other.colour }, otherBump: { value: other.normal } }),
+      ...(stone && { matColour: { value: stone } }),
     });
     s.vertexShader = s.vertexShader
       .replace(
@@ -121,16 +126,25 @@ function streetMaterial(
   streetBump = (n.xy * 2.0 - 1.0) * ${(o.bump ?? 1).toFixed(2)};
   streetRough = clamp(n.z * ${(o.shine ?? 1).toFixed(2)}, 0.12, 1.0);
 }`;
+    // (It lies as the square does, whichever way the road bends.)
+    const floor = `
+vec2 square = slabsAt(vPlace.xz);
+if (slabsHere(square)) {
+  vec2 lean;
+  squareFloor(square, matColour, diffuseColor.rgb, lean, streetRough);
+  streetBump = vec2(lean.x, -lean.y);
+  bumpAt = square;
+}`;
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${PARS}${other ? '\nuniform sampler2D otherMap;\nuniform sampler2D otherBump;' : ''}`,
+        `#include <common>\n${PARS}${other ? '\nuniform sampler2D otherMap;\nuniform sampler2D otherBump;' : ''}${stone ? `\nuniform mediump sampler2DArray matColour;${SLABS}` : ''}`,
       )
       .replace(
         '#include <color_fragment>',
-        other
+        (other
           ? `if (${o.where}) ${read('otherMap', 'otherBump', 1.6)} else ${read('colourMap', 'bumpMap2', o.repeat)}`
-          : read('colourMap', 'bumpMap2', o.repeat),
+          : read('colourMap', 'bumpMap2', o.repeat)) + `\nbumpAt = vStreet;${stone ? floor : ''}`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = streetRough;')
       .replace('#include <normal_fragment_maps>', BUMPS);
@@ -161,6 +175,7 @@ export function hdRoadMaterials(
   town: Town,
   t: Track,
   { setts, fans, paving, asphalt, old }: Record<RoadSurface, Pair>,
+  stone: THREE.Texture,
 ): { materials: Record<RoadMaterial, THREE.Material>; textures: THREE.Texture[] } {
   const painted = roadMaterials(ground, town.banners);
   legibleBehind(painted.materials.banner, town.banners.length);
@@ -175,11 +190,12 @@ export function hdRoadMaterials(
       shine: 0.86,
       other: fans,
       where: `vStreet.y < ${at(sienkiewicza.from)} || vStreet.y > ${at(bodzentynska.from)}`,
+      stone,
     }),
-    paving: streetMaterial(paving, { repeat: 0.56, shine: 0.92, bump: 0.8 }),
+    paving: streetMaterial(paving, { repeat: 0.56, shine: 0.92, bump: 0.8, stone }),
     asphalt: streetMaterial(asphalt, { repeat: 4, bump: 0.7, calm: 0.55, tint: 0xf2f6ff }),
     asphaltOld: streetMaterial(old, { repeat: 2, bump: 0.8, calm: 0.3, tint: 0xf4f7ff }),
-    kerb: streetMaterial(old, { repeat: 0.5, bump: 0.5, tint: 0xfff8ee }),
+    kerb: streetMaterial(old, { repeat: 0.5, bump: 0.5, tint: 0xfff8ee, stone }),
     concrete: streetMaterial(old, { repeat: 1, bump: 0.6, tint: 0xfffaf2 }),
     ballast: streetMaterial(asphalt, { repeat: 1, tint: 0xfff0dd }),
   } satisfies Partial<Record<RoadMaterial, THREE.Material>>;
@@ -213,7 +229,7 @@ function cutOut(ring: P2[]): string {
 export function hdGround(
   t: Track,
   town: Town,
-  { paving, old }: Record<RoadSurface, Pair>,
+  { setts, paving, old }: Record<RoadSurface, Pair>,
   { colours, normals }: { colours: THREE.Texture; normals: THREE.Texture },
   hole: P2[],
 ): { material: THREE.Material; floor: THREE.Material; textures: THREE.Texture[] } {
@@ -240,6 +256,7 @@ export function hdGround(
       matNormal: { value: normals },
       slabMap: { value: paving.colour },
       slabBump: { value: paving.normal },
+      settsMap: { value: setts.colour },
       tarMap: { value: old.colour },
       tarBump: { value: old.normal },
     });
@@ -253,10 +270,12 @@ uniform mediump sampler2DArray matColour;
 uniform mediump sampler2DArray matNormal;
 uniform sampler2D slabMap;
 uniform sampler2D slabBump;
+uniform sampler2D settsMap;
 uniform sampler2D tarMap;
 uniform sampler2D tarBump;
 float groundRough;
-vec2 groundBump;`,
+vec2 groundBump;
+${SLABS}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -284,6 +303,7 @@ vec3 nHard = mix(texture2D(tarBump, g / 3.0).rgb, texture2D(slabBump, g / 3.2).r
 vec3 nAll = mix(nHard, nGrass, green);
 groundBump = (nAll.xy * 2.0 - 1.0) * near;
 groundRough = mix(1.0, nAll.z, near);
+${SQUARE_ON_LAND}
 ${floor ? 'diffuseColor.rgb *= vColor.rgb;' : ''}`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = groundRough;')

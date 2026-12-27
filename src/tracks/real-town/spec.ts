@@ -124,6 +124,8 @@ export interface Town {
   letters?: Lettering[];
   /** Race banners: background, lettering, words. */
   banners: [string, string, string][];
+  /** None of them is cut off in the middle of a word. */
+  wholeBanners?: boolean;
   /** Boards and awnings over the shops on a stretch (the first that fits): background, lettering, words. */
   shops?: { on: Stretch; names: [bg: string, fg: string, text: string][] }[];
   /** Cars parked at the kerb: on one side (+1 = left) or on both (0). */

@@ -7,6 +7,7 @@ import { contains, type P2 } from './roof';
 import type { Town } from './spec';
 import type { RealTerrain } from './terrain';
 import { bounds, squares, type FreeGround } from './place';
+import { Square } from './square';
 import { canvas, paint } from './textures';
 
 /**
@@ -391,6 +392,9 @@ function drawSpray(
 /** The size of one picture of a tree. */
 export const TILE = 512;
 
+/** So many cells of near trees, each way, are drawn as one from afar. */
+const SIDE = 4;
+
 /** How trees look: whole ones for close by, and pictures of them for further off. */
 export interface Foliage {
   /** The geometry of a near tree (unit height and width) and its material. */
@@ -404,6 +408,46 @@ export interface Foliage {
   cell: number;
   /** Whole trees become pictures this far from the camera (default: they never do). */
   until?: number;
+  /** Of two near trees that stand in each other's crown, only the taller one stays. */
+  apart?: boolean;
+  /** What needs room beside the road, besides the town's own signs, stops and poles. */
+  clear?: { x: number; z: number }[];
+}
+
+/** A tree where it stands: its trunk, half the width of its crown, and its height (m). */
+export interface Standing {
+  x: number;
+  z: number;
+  r: number;
+  high: number;
+  conifer: boolean;
+}
+
+/** Those of the trees that are in the way of a taller one: the map can have both. */
+export function crowded(trees: Standing[]): Set<Standing> {
+  const out = new Set<Standing>();
+  const tallest = [...trees].sort((a, b) => b.high - a.high);
+  // (Those that stay, by squares as wide as the widest crown.)
+  const SIDE = 16;
+  const kept = new Map<string, Standing[]>();
+  const key = (x: number, z: number) => `${Math.floor(x / SIDE)},${Math.floor(z / SIDE)}`;
+  for (const a of tallest) {
+    const near = [-1, 0, 1].flatMap((i) =>
+      [-1, 0, 1].flatMap((k) => kept.get(key(a.x + i * SIDE, a.z + k * SIDE)) ?? []),
+    );
+    const clash = near.some((b) => {
+      const d = Math.hypot(a.x - b.x, a.z - b.z);
+      // A spruce's twigs would come out through leaves; crowns of leaves run into one another.
+      return a.conifer === b.conifer ? d < 1.6 : d < (a.conifer ? b.r : a.r) * 0.85 + 0.6;
+    });
+    if (clash) out.add(a);
+    else {
+      const k = key(a.x, a.z);
+      if (!kept.has(k)) kept.set(k, []);
+      kept.get(k)!.push(a);
+    }
+  }
+  return out;
 }
 
 /** Whole trees on crossed cards: `atlas` has one picture for each of TREE_KINDS, side by side. */
@@ -509,7 +553,7 @@ export function buildTrees(
   terrain: RealTerrain,
   free: FreeGround,
   look: Foliage = paintedFoliage(),
-): { meshes: THREE.InstancedMesh[]; lods: THREE.LOD[]; textures: THREE.Texture[] } {
+): { meshes: THREE.InstancedMesh[]; lods: Square[]; textures: THREE.Texture[] } {
   const names = [...TREE_KINDS];
   const map = town.map.trees();
   const extra = town.trees;
@@ -553,8 +597,9 @@ export function buildTrees(
   for (const [a, b] of town.poles)
     for (const p of polePlaces(t, [a * t.length, b * t.length], free))
       clear.push({ x: p.x, z: p.z, r: 0.75 });
+  for (const p of look.clear ?? []) clear.push({ ...p, r: 0.75 });
   // Map squares, so that only the trees in view are drawn.
-  type Placed = { m: THREE.Matrix4; c: THREE.Color; kind: number };
+  type Placed = { m: THREE.Matrix4; c: THREE.Color; kind: number; stands: Standing };
   const lists = new Map<string, Placed[]>();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -603,12 +648,22 @@ export function buildTrees(
       ),
       c: new THREE.Color(shade * (0.96 + rnd() * 0.12), shade, shade * (0.88 + rnd() * 0.12)),
       kind: kind[i],
+      stands: { x, z, r: wide / 2, high: s.height * k, conifer: !!s.conifer },
     });
+  }
+  if (look.apart) {
+    const near = [...lists].filter(([key]) => key.includes(':near:'));
+    const out = crowded(near.flatMap(([, list]) => list.map((l) => l.stands)));
+    for (const [key, list] of near) {
+      const rest = list.filter((l) => !out.has(l.stands));
+      if (rest.length) lists.set(key, rest);
+      else lists.delete(key);
+    }
   }
   const geos = new Map<string, THREE.BufferGeometry>();
   const card = cards(3, 0, names.length);
   const meshes: THREE.InstancedMesh[] = [];
-  const lods: THREE.LOD[] = [];
+  const lods: Square[] = [];
   const instances = (key: string, geo: THREE.BufferGeometry, list: Placed[], whole: boolean) => {
     const im = new THREE.InstancedMesh(geo, whole ? look.leaves : look.far, list.length);
     list.forEach(({ m, c }, i) => {
@@ -627,6 +682,7 @@ export function buildTrees(
     geo.setAttribute('picture', new THREE.InstancedBufferAttribute(kinds, 1));
     return instances(key, geo, list, false);
   };
+  const cells = new Map<string, { whole: THREE.Mesh[]; trees: Placed[] }>();
   for (const [key, list] of lists) {
     const [name, range] = key.split(':');
     if (range !== 'near') {
@@ -636,18 +692,36 @@ export function buildTrees(
     if (!geos.has(name)) geos.set(name, look.tree(name as Kind));
     const whole = instances(key, geos.get(name)!, list, true);
     if (!look.until) continue;
-    const lod = new THREE.LOD();
-    const middle = new THREE.Vector3();
-    const p = new THREE.Vector3();
-    for (const { m } of list) middle.add(p.setFromMatrixPosition(m));
-    lod.position.copy(middle.divideScalar(list.length));
-    const twin = pictures(`${key} pictures`, list);
-    twin.castShadow = true;
-    for (const o of [whole, twin]) o.position.copy(lod.position).negate();
-    lod.addLevel(whole, 0);
-    lod.addLevel(twin, look.until, 0.06);
-    lods.push(lod);
+    const place = key.slice(key.lastIndexOf(':') + 1);
+    const cell = cells.get(place) ?? { whole: [], trees: [] };
+    cell.whole.push(whole);
+    cell.trees.push(...list);
+    cells.set(place, cell);
   }
+  // Close by the trees of a cell are whole ones; further off pictures, of all kinds at once.
+  const quarters = new Map<string, { cells: THREE.LOD[]; trees: Placed[] }>();
+  for (const [place, { whole, trees }] of cells) {
+    const lod = new THREE.LOD();
+    const p = new THREE.Vector3();
+    for (const { m } of trees) lod.position.add(p.setFromMatrixPosition(m));
+    lod.position.divideScalar(trees.length);
+    const group = new THREE.Group().add(...whole);
+    const twin = pictures(`pictures ${place}`, trees);
+    twin.castShadow = true;
+    for (const o of [group, twin]) o.position.copy(lod.position).negate();
+    lod.addLevel(group, 0);
+    lod.addLevel(twin, look.until!, 0.06);
+    const key = place
+      .split(',')
+      .map((v) => Math.floor(Number(v) / SIDE))
+      .join();
+    const square = quarters.get(key) ?? { cells: [], trees: [] };
+    square.cells.push(lod);
+    square.trees.push(...trees);
+    quarters.set(key, square);
+  }
+  for (const [key, square] of quarters)
+    lods.push(new Square(square.cells, pictures(`far ${key}`, square.trees), look.until!));
   return { meshes, lods, textures: look.textures };
 }
 

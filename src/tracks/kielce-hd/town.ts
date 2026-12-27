@@ -6,6 +6,7 @@ import { artistsSquare, civitas } from './artists';
 import { ARTISTS_BLOCK, OFF_WHITE, STOREYS } from './artists-block';
 import { buildCampus, campus, campusFacades, campusLetters, isCampus } from './campus';
 import { hedwigChurch, isNave } from './church';
+import { ZEBRAS } from './crossings';
 import { hostel, middle, storeysOf } from './flats';
 import { estateGround, estateTrees } from './estate';
 import { groundUnder } from './footing';
@@ -118,6 +119,8 @@ const GANTRY = [1, -1].map((side): Lettering => {
 
 export const KIELCE_HD: Town = {
   ...PLAIN,
+  wholeBanners: true,
+  zebras: ZEBRAS,
   // More people have come to see this one.
   people: PLAIN.people!.map(([from, to, every]) => [from, to, every * 0.62]),
   sections,
@@ -143,6 +146,7 @@ export const KIELCE_HD: Town = {
         artistsSquare(m as HdMasonry, t, groundUnder(t, KIELCE_HD, terrain));
       },
       places: PLACES,
+      tucked: true,
     });
     hedwigChurch(m as HdMasonry, terrain);
     politechnikaGate(m as HdMasonry, terrain);

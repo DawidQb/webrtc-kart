@@ -64,6 +64,8 @@ class Lofts {
     profile: (i: number) => [number, number][],
     metres: [number, number],
     flip = false,
+    /** Where its picture starts (a sample). */
+    start = 0,
   ): void {
     const ds = this.t.length / this.t.n;
     for (let a = from; a < to;) {
@@ -78,7 +80,7 @@ class Lofts {
         for (let k = 0; k < prof.length; k++) {
           if (k) across += Math.hypot(prof[k][0] - prof[k - 1][0], prof[k][1] - prof[k - 1][1]);
           p.pos.push(...this.point(i, prof[k][0], prof[k][1]));
-          const s = (i * ds) / metres[1];
+          const s = ((i - start) * ds) / metres[1];
           p.uv.push(...(flip ? [s, 1 - across / metres[0]] : [across / metres[0], s]));
           // The normal of the profile's edges round this point, in the road's frame.
           const q = prof[Math.max(0, k - 1)];
@@ -230,7 +232,7 @@ export function buildRoad(
         ]);
         L.loft('concrete', a, b, () => deck, [3, 3]);
       }
-      buildBarrier(L, extras, barrier, sd, a, b, rnd, nearRails, sideRoad);
+      buildBarrier(L, extras, barrier, sd, a, b, rnd, nearRails, sideRoad, town.wholeBanners);
     }
   }
   bridges(L, town, at);
@@ -263,6 +265,8 @@ function buildBarrier(
   rnd: () => number,
   gap: (i: number) => boolean,
   sideRoad: (p: [number, number], more: number) => boolean,
+  /** Do the banners start with the start of one? */
+  whole = false,
 ): void {
   const wall = L.t.wallOffset;
   const stand = (d: number, h0: number, h1: number): [number, number][] =>
@@ -284,10 +288,10 @@ function buildBarrier(
     len: number,
     d = wall,
     y = 0,
+    start = 0,
   ) => {
     const t2 = stand(d, y, y + h);
-    if (sd > 0) L.loft(mat, a, b, () => t2, [h, len], true);
-    else L.loft(mat, a, b, () => [t2[1], t2[0]], [h, len], true);
+    L.loft(mat, a, b, () => (sd > 0 ? t2 : [t2[1], t2[0]]), [h, len], true, start);
   };
   const post = (i: number, d: number, k: 'steel' | 'wood') => {
     const [x, y, z] = L.point(i, d * sd, 0);
@@ -309,7 +313,7 @@ function buildBarrier(
       fence('crowd', r0, r1, 1.1, 2.4);
       // Race banners on some of the fences (their words run the right way on both sides).
       for (let i = r0 + 8; i < r1 - 16; i += 44)
-        fence('banner', i, i + 12, 0.86, 12 * sd, wall - 0.05, 0.14);
+        fence('banner', i, i + 12, 0.86, 12 * sd, wall - 0.05, 0.14, whole ? i : 0);
     } else if (kind === 'iron') fence('iron', r0, r1, 1.15, 2);
     else if (kind === 'bridge') fence('balustrade', r0, r1, 1.15, 2, wall, 0.08);
     else if (kind === 'foot') fence('iron', r0, r1, 1.25, 2, wall, 0.08);

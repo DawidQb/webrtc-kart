@@ -346,7 +346,7 @@ export function windows(
   const style = house * 97;
   const trim = old ? pick([TRIM, 0xf2efe6, 0xddd3bf, TRIM], style) : TRIM;
   const usual: WindowName = old
-    ? pick(['lace', 'bars', 'brown', 'plants', 'dark', 'blind'] as const, style * 1.7)
+    ? pick(['lace', 'bars', 'brown', 'plants', 'lace', 'blind'] as const, style * 1.7)
     : pick(['lace', 'blind', 'plants'] as const, style * 1.7);
   const arched = layer === 'tenementArch' && style % 1 < 0.45;
   for (let f = 0; f < floors; f++) {
@@ -537,4 +537,108 @@ export function shops(w: Wall, bays: number, house: number): void {
   wall.block([at, 0, w.length, 0.36], 0.04, 0x8f887c, { code: CODE.material('concrete') });
   wall.block([0, h - 0.2, w.length, h - 0.06], 0.12, stone, { ends: false });
   wall.block([0, h - 0.06, w.length, h + 0.02], 0.2, stone, { ends: false });
+}
+
+/** The bands over the shops of a pavilion, one colour for each shop. */
+const BANDS = [0xc0392f, 0x3a6db0, 0x3f8a5c, 0xe9e7e0, 0x767d84, 0xdf9a3a, 0x8f5a83];
+/** From the pavement to the signs, to the roof over them, and to where that ends (m). */
+const PAVILION = { sign: 2.98, roof: 3.98, wall: 4.12 };
+
+/** The shops of a row: from which bay to which, `bw` metres each; as many as boards (./boards). */
+function row(length: number, house: number) {
+  const shops = Math.max(1, Math.floor(length / 6.2));
+  const each = Math.max(1, Math.round(length / shops / 3.3));
+  return {
+    bw: length / shops / each,
+    list: Array.from({ length: shops }, (_, i) => ({
+      from: i * each,
+      to: (i + 1) * each,
+      // (Never one colour twice side by side.)
+      band: BANDS[(Math.floor(house * 7) + i * (1 + (Math.floor(house * 71) % 6))) % BANDS.length],
+    })),
+  };
+}
+
+/**
+ * The ground floor of a pavilion: shop after shop behind glass in aluminium, each under a band in
+ * its own colour, a flat roof over the pavement, and panels above it.
+ */
+export function pavilion(w: Wall, height: number, house: number): void {
+  const { sign, roof } = PAVILION;
+  const { bw, list } = row(w.length, house);
+  const metal = pick([0x30343a, 0xc9cdcf, 0x4a4f55, 0x5a3a2a], house * 53);
+  const paintwork = { code: CODE.paint };
+  const post = Math.min(0.32, bw * 0.12);
+  const deep = 0.3;
+  list.forEach(({ from: first, to: last, band }, shop) => {
+    const [from, to] = [first * bw, last * bw];
+    w.panel([from, sign, to, roof], 0.04, CODE.material('plaster'), band, 0.9);
+    w.block([from, sign - 0.07, to, sign], 0.09, metal, paintwork);
+    const door = first + Math.floor(hash(house, shop, 8) * (last - first));
+    const room = Math.floor(hash(house, shop, 11) * ROOMS);
+    for (let k = first; k < last; k++) {
+      const [a, b] = [k * bw + post / 2, (k + 1) * bw - post / 2];
+      w.block([a - post, 0, a, sign], 0.02, w.hex, {
+        back: -deep,
+        code: CODE.material('concrete'),
+      });
+      const foot = k === door ? 0.05 : 0.38;
+      if (k !== door) w.panel([a, 0, b, foot], 0, CODE.material('concrete'), 0x8d8a84);
+      const [ru, rh] = [(b - a) / 3.6, (sign - foot) / 3.6];
+      const r0 = hash(house, k) * 0.35;
+      w.panel([a, foot, b, sign], -deep, CODE.room(room), 0xffffff, 1, [
+        r0,
+        0.75 - rh,
+        r0 + ru,
+        0.75,
+      ]);
+      w.block([a, foot - 0.04, b, foot], 0.06, metal, { ...paintwork, back: -deep });
+      const o = { ...paintwork, back: -deep };
+      const d = -deep + 0.07;
+      w.block([a, 2.36, b, 2.42], d, metal, o);
+      const mullions = k === door ? [0, 0.28, 0.5, 0.72, 1] : [0, 0.5, 1];
+      for (const f of mullions) {
+        const u = a + (b - a - 0.06) * f;
+        w.block([u, foot, u + 0.06, f > 0 && f < 1 ? 2.36 : sign], d, metal, o);
+      }
+      if (k !== door) continue;
+      const u = a + (b - a) * 0.5;
+      for (const sd of [-1, 1])
+        w.block([u + sd * 0.16 - 0.015, 0.8, u + sd * 0.16 + 0.015, 1.5], d + 0.05, 0xd8dadb, {
+          ...paintwork,
+          back: d + 0.02,
+        });
+    }
+  });
+  w.block([w.length - post / 2, 0, w.length, sign], 0.02, w.hex, {
+    back: -deep,
+    code: CODE.material('concrete'),
+  });
+  w.block([0, roof, w.length, PAVILION.wall], 0.95, 0xd5d6d3, { code: CODE.paint });
+  // Panels, with open joints between them.
+  const top = height - 0.24;
+  const m = Math.max(1, Math.round(w.length / 1.75));
+  w.panel([0, PAVILION.wall, w.length, top], -0.03, CODE.paint, 0x4b4d4e, 0.8);
+  for (let k = 0; k < m; k++)
+    w.panel(
+      [(k / m) * w.length + 0.012, PAVILION.wall, ((k + 1) / m) * w.length - 0.012, top],
+      0,
+      CODE.paint,
+      w.hex,
+    );
+  w.block([0, top, w.length, height], 0.07, metal, paintwork);
+}
+
+/** The same from far away, where the shader draws the wall. */
+export function pavilionFar(w: Wall, house: number): void {
+  const { bw, list } = row(w.length, house);
+  for (const { from, to, band } of list)
+    w.panel(
+      [from * bw, PAVILION.sign, to * bw, PAVILION.roof],
+      0.06,
+      CODE.material('plaster'),
+      band,
+      0.9,
+    );
+  w.block([0, PAVILION.roof, w.length, PAVILION.wall], 0.95, 0xd5d6d3, { code: CODE.paint });
 }

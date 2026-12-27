@@ -25,6 +25,7 @@ import { supporter } from './people';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
 import { hdGround, hdRoadMaterials, streetTextures } from './street';
 import { KIELCE_HD } from './town';
+import { buildTraffic } from './traffic';
 import { hdFoliage } from './trees';
 import { buildCars } from './cars';
 
@@ -100,13 +101,21 @@ export function buildKielceHd(
   town.landmarks(masonry, t, terrain);
   walls.kiteTop.value = masonry.kiteTop;
   const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
-  const boards = buildBoards(masonry, t, town, fronts, free);
+  // (A pavilion's signs hang higher up than those of the town houses.)
+  const rows = masonry.parades.map(({ a, b, y }) => ({
+    a,
+    b,
+    y: y + 0.42,
+    s: t.project((a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2).s,
+  }));
+  const boards = buildBoards(masonry, t, town, fronts, rows, free);
   add(boards.mesh);
   disposables.push(...boards.textures);
+  const ground = groundUnder(t, town, terrain);
+  const traffic = buildTraffic(masonry, t, town, free, ground, streets);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
-  const ground = groundUnder(t, town, terrain);
   standPeople(masonry, t, town, terrain, free, streets, (_, [x, y, z], ...a) => {
     const foot = ground(x, z);
     // (Nobody beyond the railing of a bridge.)
@@ -124,7 +133,7 @@ export function buildKielceHd(
   disposables.push(...near.meshes.map((m) => m.geometry), ...props.textures);
   disposables.push(sky.texture, ...walls.textures, ...street.textures);
 
-  const foliage = hdFoliage(assets, colours);
+  const foliage = { ...hdFoliage(assets, colours), clear: traffic.clear };
   const trees = buildTrees(t, town, terrain, free, foliage);
   // (Not the pictures: their cards would throw streaks of shade on each other.)
   for (const m of trees.meshes) m.receiveShadow = m.material !== foliage.far;
@@ -133,10 +142,11 @@ export function buildKielceHd(
   add(...beds.meshes);
   group.add(...beds.lods);
   const grass = buildGrass(t, town, terrain);
-  for (const v of [trees, grass, cars]) {
+  for (const v of [trees, grass, cars, traffic]) {
     add(...v.meshes);
     disposables.push(...v.textures);
   }
+  group.add(...traffic.meshes.map(nearOnly));
   group.add(...trees.lods);
   // Where the GPU can't keep up, less is seen in full.
   let strain = 0;
@@ -145,8 +155,8 @@ export function buildKielceHd(
     if (now === strain) return;
     strain = now;
     const share = [1, 0.8, 0.5, 0.25][strain];
-    for (const lod of near.lods) if (lod.levels[1]) lod.levels[1].distance = RELIEF_TO * share;
-    for (const lod of trees.lods) lod.levels[1].distance = foliage.until! * share;
+    for (const lod of near.lods) lod.until(RELIEF_TO * share);
+    for (const lod of trees.lods) lod.until(foliage.until! * share);
     for (const m of grass.meshes) m.visible = strain < 2;
   };
   const map = hdLight(assets);

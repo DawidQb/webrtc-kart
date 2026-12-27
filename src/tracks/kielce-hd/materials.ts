@@ -362,7 +362,8 @@ if (code < 32) {
   glass = smoothstep(0.95, 0.55, p.a);
   tone = p.rgb * mix(tone, vec3(0.62), glass);
   rough = 0.5;
-  coat = 0.35 * glass;
+  // (Two panes mirror more than one, and that is all one sees of a dark room.)
+  coat = mix(0.62, 0.35, smoothstep(0.03, 0.22, dot(tone, vec3(0.33)))) * glass;
 } else if (code < 128) {
   // A room: its far wall slides behind the pane as you pass.
   vec3 eye = normalize(vWorld - cameraPosition);

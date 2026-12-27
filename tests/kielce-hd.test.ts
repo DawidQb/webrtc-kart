@@ -19,6 +19,11 @@ import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { CODE } from '../src/tracks/kielce-hd/materials';
 import { FONTS, MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
+import { CROSSINGS } from '../src/tracks/kielce-hd/crossings';
+import { buildTraffic } from '../src/tracks/kielce-hd/traffic';
+import { sideRoads } from '../src/tracks/real-town/life';
+import { Square } from '../src/tracks/real-town/square';
+import { crowded } from '../src/tracks/real-town/trees';
 import { supporter } from '../src/tracks/kielce-hd/people';
 import { Wall, windows } from '../src/tracks/kielce-hd/relief';
 import { isCollege } from '../src/tracks/kielce-hd/school';
@@ -64,7 +69,6 @@ describe('Kielce High-Res', () => {
     for (const [name, at] of Object.entries(KIELCE.map.places) as [PlaceName, number][])
       if (name !== 'artystow') same(at, KIELCE_HD.map.places[name], name);
     KIELCE.busStops.forEach(([at], i) => same(at, KIELCE_HD.busStops[i][0], `bus stop ${i}`));
-    KIELCE.zebras.forEach((at, i) => same(at, KIELCE_HD.zebras[i], `zebra ${i}`));
     for (const [name, { from, to }] of Object.entries(KIELCE.bridges)) {
       same(from, KIELCE_HD.bridges[name].from, name);
       same(to, KIELCE_HD.bridges[name].to, name);
@@ -410,7 +414,15 @@ describe('Kielce High-Res', () => {
       }),
     );
     // Nothing of it hangs over the road.
-    const { mesh } = buildBoards(m, t, KIELCE_HD, fronts, free);
+    // The pavilions on Sienkiewicza have rows of shops too, all of them at the street.
+    expect(m.parades.length).toBeGreaterThan(5);
+    const rows = m.parades.map(({ a, b, y }) => {
+      const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const away = Array.from({ length: t.n }, (_, i) => Math.hypot(t.px[i] - x, t.pz[i] - z));
+      expect(Math.min(...away)).toBeLessThan(26);
+      return { a, b, y, s: t.project(x, y, z).s };
+    });
+    const { mesh } = buildBoards(m, t, KIELCE_HD, fronts, rows, free);
     const p = mesh.geometry.getAttribute('position');
     const spots = new Set<string>();
     for (let i = 0; i < p.count; i++) spots.add(`${p.getX(i).toFixed(1)},${p.getZ(i).toFixed(1)}`);
@@ -645,6 +657,78 @@ describe('Kielce High-Res', () => {
     // The one at the back, and a lower one, stay.
     expect(fronts.hidesBoard(quad(26, 26.24, -9))).toBe(false);
     expect(fronts.hidesBoard(quad(20, 20.24, 0.4))).toBe(false);
+  });
+
+  it('has its crossings, signs and lights where they are, beside the race', () => {
+    // Each crossing of the lap is painted on it once.
+    expect(KIELCE_HD.zebras).toHaveLength(CROSSINGS.length);
+    const sorted = [...KIELCE_HD.zebras].sort((a, b) => a - b);
+    sorted.slice(1).forEach((v, i) => expect((v - sorted[i]) * t.length).toBeGreaterThan(6));
+    const terrain = buildTerrain(t, KIELCE_HD);
+    const m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
+    const free = freeGround(KIELCE_HD.map);
+    const ground = groundUnder(t, KIELCE_HD, terrain);
+    const street = sideRoads(KIELCE_HD, t);
+    const { meshes, clear } = buildTraffic(m, t, KIELCE_HD, free, ground, street);
+    // Two signs at nearly every crossing, and all that stands does so off the road.
+    expect(clear.length).toBeGreaterThan(CROSSINGS.length * 2);
+    for (const { x, z } of clear) expect(offLap([x, z])).toBeGreaterThan(t.wallOffset + 0.2);
+    // Lamps, noise barriers, petrol stations and fences leave the lap free as well.
+    expect(m.busy.length).toBeGreaterThan(900);
+    for (const [x, z] of m.busy) expect(offLap([x, z])).toBeGreaterThan(t.wallOffset + 0.2);
+    expect(m.cars.length).toBeGreaterThan(5);
+    const p = new THREE.Vector3();
+    for (const { geometry, name } of meshes) {
+      const at = geometry.getAttribute('position');
+      let low = 0;
+      for (let i = 0; i < at.count; i += 3) {
+        p.fromBufferAttribute(at, i);
+        // Over the road only the arms of the traffic lights.
+        const { s, d } = t.project(p.x, p.y, p.z);
+        const road = t.pointAt(s, d);
+        const over = p.y - road.y;
+        if (Math.hypot(road.x - p.x, road.z - p.z) > 1) continue;
+        if (Math.abs(d) < t.halfWidth && Math.abs(over) < 4.6) low++;
+      }
+      expect(low, name).toBe(0);
+    }
+  }, 60_000);
+
+  it('leaves the taller of two trees that stand in one another', () => {
+    const tree = (x: number, high: number, r = 3) => ({ x, z: 0, r, high, conifer: false });
+    const [big, inside, beside, far] = [tree(0, 12), tree(0.8, 6), tree(7, 11), tree(30, 5)];
+    expect(crowded([inside, far, big, beside])).toEqual(new Set([inside]));
+  });
+
+  it('shows cells of the map in full close by, simply further off, and as one from afar', () => {
+    const cells = [-60, 60].map((x) => {
+      const lod = new THREE.LOD();
+      lod.position.set(100 + x, 0, 0);
+      return lod.addLevel(new THREE.Object3D(), 0).addLevel(new THREE.Object3D(), 1);
+    });
+    const far = new THREE.Object3D();
+    const square = new Square(cells, far, 120);
+    square.updateMatrixWorld(true);
+    const cam = new THREE.PerspectiveCamera();
+    const seen = (x: number) => {
+      cam.position.set(x, 0, 0);
+      cam.updateMatrixWorld();
+      square.update(cam);
+      for (const c of cells) c.update(cam);
+      return [far.visible, ...cells.map((c) => c.levels[0].object.visible)];
+    };
+    expect(cells[1].getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(160);
+    expect(far.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(0);
+    expect(seen(100)).toEqual([false, true, true]);
+    expect(seen(200)).toEqual([false, false, true]);
+    // Nowhere does the whole of it get simple while one of its cells is not yet.
+    for (let x = 200; x < 400; x += 5) {
+      const [all, , near] = seen(x);
+      expect(all && near).toBe(false);
+    }
+    expect(seen(400)[0]).toBe(true);
+    square.until(30);
+    expect(seen(240)[0]).toBe(true);
   });
 
   it('draws walls, trees and cars more simply from afar, and still more so under strain', () => {

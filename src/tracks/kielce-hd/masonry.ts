@@ -7,6 +7,7 @@ import {
   type Numbers,
   type ParkedCar,
 } from '../real-town/masonry';
+import { Square } from '../real-town/square';
 import { LAYER } from '../real-town/textures';
 import type { Track } from '../track';
 import { contains } from '../real-town/roof';
@@ -15,8 +16,18 @@ import type { Shrub } from './estate';
 import { flatsWall, plan, roofHouses, type Block, type Yard } from './flats';
 import { Fronts } from './fronts';
 import { CODE } from './materials';
+import { SUN } from './lap';
 import type { MaterialName } from './names';
-import { hash, shops, Wall, windows, type Put, type ReliefLayer } from './relief';
+import {
+  hash,
+  shops,
+  Wall,
+  windows,
+  type Put,
+  type ReliefLayer,
+  pavilion,
+  pavilionFar,
+} from './relief';
 
 type TypedArray = Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 type Bytes = Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>;
@@ -78,6 +89,14 @@ class BigChunk extends Chunk {
     g.setIndex(new THREE.BufferAttribute(this.idx.done(), 1));
     return g;
   }
+
+  /** What another one holds as well. */
+  add(o: BigChunk): void {
+    const first = this.pos.length / 3;
+    for (const k of ['pos', 'nor', 'col', 'tex'] as const)
+      for (const v of o[k].view()) this[k].push(v);
+    for (const i of o.idx.view()) this.idx.push(first + i);
+  }
 }
 
 /** Plain surfaces of the shared town, and the photographed material each becomes. */
@@ -124,7 +143,9 @@ const NARROW: Record<ReliefLayer | 'shop', number> = {
 
 /** Side of the squares that change between relief and picture (m), and how far off they do. */
 const CELL = 56;
-export const RELIEF_TO = 150;
+/** So many of them, each way, are drawn as one from afar. */
+const SIDE = 4;
+export const RELIEF_TO = 120;
 /** Walls further from the lap than this never get any relief. */
 const NEAR = 62;
 /** (Blocks of flats stand back from the road, and tower over what is before them.) */
@@ -174,6 +195,8 @@ export class HdMasonry extends Masonry {
   readonly shrubs: Shrub[] = [];
   /** Sheets of glass that one can see through: where each stands, its size and its turn. */
   readonly panes: { at: number[]; size: number[]; a: number }[] = [];
+  /** Rows of shops in pavilions: a wall from a to b, on the left of which is the street. */
+  readonly parades: { a: [number, number]; b: [number, number]; y: number }[] = [];
   /** How high the block with the painted kite is. */
   kiteTop = 0;
   /** Along the feet of the blocks of flats near the lap. */
@@ -252,7 +275,35 @@ export class HdMasonry extends Masonry {
       } else far(this.chunk);
       return;
     }
+    if (wall && layer === 'retail' && this.parade(p, uv, hex, shade)) return;
     this.put(this.chunk, p, uv, this.code(p, layer, hex), hex, shade, this.open);
+  }
+
+  /** A pavilion's wall right at the street has shops in it, if there is room for them. */
+  private parade(p: number[][], uv: number[][], hex: number, shade: number): boolean {
+    const [[ax, y, az], [bx, , bz]] = p;
+    const long = Math.hypot(bx - ax, bz - az);
+    const [mx, mz] = [(ax + bx) / 2, (az + bz) / 2];
+    const lap = this.find(mx, mz);
+    if (!lap || lap.d > 26 || long < 3.2) return false;
+    if (lap.dz * (bx - ax) - lap.dx * (bz - az) < 0.5 * lap.d * long) return false;
+    const storeys = Math.max(1, Math.round(uv[2][1] - uv[1][1]));
+    const high = (p[2][1] - y) / storeys;
+    const cell = this.cell(mx, mz);
+    const house = hash(hex, y * 7, Math.round(mx / 90), Math.round(mz / 90));
+    this.put(cell.flat, p, uv, this.code(p, 'retail', hex), hex, shade, this.open);
+    const wall = (chunk: BigChunk) => new Wall(this.into(chunk), [ax, y, az], [bx, bz], high, hex);
+    pavilionFar(wall(cell.flat), house);
+    pavilion(wall(cell.relief), high, house);
+    if (storeys > 1) {
+      const foot = y + high;
+      const above = [[ax, foot, az], [bx, foot, bz], p[2], p[3]];
+      const v = uv[0][1] + 1;
+      const at = [[uv[0][0], v], [uv[1][0], v], uv[2], uv[3]];
+      this.put(cell.relief, above, at, this.code(above, 'retail', hex), hex, shade, this.open);
+    }
+    this.parades.push({ a: [ax, az], b: [bx, bz], y });
+    return true;
   }
 
   override pane(at: number[], size: [number, number, number], a: number): void {
@@ -428,70 +479,86 @@ export class HdMasonry extends Masonry {
       (x, z) => this.into(this.cell(x, z).relief),
       (x, z) => this.into(this.cell(x, z).flat),
     );
-    return super.build(material);
+    return super.build(material).map((m) => (m.castShadow ? throwLess(m) : m));
   }
 
   /** The near walls: relief close by, pictures further off. */
-  buildNear(material: THREE.Material): { lods: THREE.LOD[]; meshes: THREE.Mesh[] } {
-    const lods: THREE.LOD[] = [];
+  buildNear(material: THREE.Material): { lods: Square[]; meshes: THREE.Mesh[] } {
     const meshes: THREE.Mesh[] = [];
+    const mesh = (name: string, chunk: BigChunk) => {
+      const m = new THREE.Mesh(chunk.geometry(), material);
+      m.castShadow = m.receiveShadow = true;
+      m.name = name;
+      meshes.push(m);
+      return m;
+    };
+    const squares = new Map<string, { cells: THREE.LOD[]; far: BigChunk }>();
     for (const [key, { relief, flat }] of this.cells) {
       const [i, j] = key.split(',').map(Number);
       const lod = new THREE.LOD();
       lod.name = `near ${key}`;
-      lod.position.set((i + 0.5) * CELL, 0, (j + 0.5) * CELL);
-      for (const [c, from] of [
-        [relief, 0],
-        [flat, RELIEF_TO],
-      ] as const) {
-        if (!c.idx.length) continue;
-        const g = c.geometry();
-        const m = new THREE.Mesh(g, material);
-        m.position.copy(lod.position).negate();
-        m.castShadow = m.receiveShadow = true;
-        m.name = from ? `walls ${key}` : `relief ${key}`;
-        if (!from) thinShadow(m, c.bold);
-        lod.addLevel(m, from, 0.04);
-        meshes.push(m);
-      }
-      if (lod.levels.length) {
-        lod.position.y = this.ground(lod.position.x, lod.position.z);
-        for (const l of lod.levels) l.object.position.y = -lod.position.y;
-        lods.push(lod);
-      }
+      const [x, z] = [(i + 0.5) * CELL, (j + 0.5) * CELL];
+      lod.position.set(x, this.ground(x, z), z);
+      const [near, far] = [relief, flat].map((c) => c.idx.length > 0);
+      if (near) lod.addLevel(throwLess(mesh(`relief ${key}`, relief), relief.bold), 0, 0.04);
+      if (far) lod.addLevel(throwLess(mesh(`walls ${key}`, flat)), RELIEF_TO, 0.04);
+      if (!lod.levels.length) continue;
+      for (const l of lod.levels) l.object.position.copy(lod.position).negate();
+      const square = `${Math.floor(i / SIDE)},${Math.floor(j / SIDE)}`;
+      const s = squares.get(square) ?? { cells: [], far: new BigChunk(false) };
+      s.cells.push(lod);
+      s.far.add(far ? flat : relief);
+      squares.set(square, s);
     }
     this.cells.clear();
+    const lods = [...squares].map(
+      ([key, { cells, far }]) =>
+        new Square(cells, throwLess(mesh(`walls ${key} far`, far)), RELIEF_TO),
+    );
     return { lods, meshes };
   }
 }
 
 /** Narrower than this (m) and it can't be seen in the shadows further off: about a texel there. */
 const THIN = 0.16;
+/** From this width on a piece may be a wall with nothing behind it, such as a parapet (m). */
+const SHEET = 0.4;
 
 /**
- * Relief throws its whole shadow close by. In the wide shadow map behind that, only what is broad
- * enough to show is drawn: most of a front is mouldings and window bars a few centimetres wide.
+ * Where a body does not face the sun it throws no shadow that its other side does not throw. And
+ * relief throws its whole shadow only close by: in the wide shadow map behind that, only what is
+ * broad enough to show is drawn, for most of a front is mouldings and window bars a few
+ * centimetres wide. (But for the stretches of the index that are `bold`.)
  */
-function thinShadow(m: THREE.Mesh, bold: [from: number, to: number][]) {
+function throwLess(m: THREE.Mesh, bold?: [from: number, to: number][]): THREE.Mesh {
   const index = m.geometry.index!;
   const at = m.geometry.getAttribute('position').array;
-  const [broad, thin]: number[][] = [[], []];
+  const normal = m.geometry.getAttribute('normal').array;
+  const sunny = (i: number) =>
+    normal[i * 4] * SUN[0] + normal[i * 4 + 1] * SUN[1] + normal[i * 4 + 2] * SUN[2] > 0;
+  const [broad, thin, dark]: number[][] = [[], [], []];
   let next = 0;
   for (let i = 0; i < index.count; i += 3) {
-    while (next < bold.length && bold[next][1] <= i) next++;
-    const kept = next < bold.length && bold[next][0] <= i;
+    while (bold && next < bold.length && bold[next][1] <= i) next++;
+    const kept = !bold || (next < bold.length && bold[next][0] <= i);
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    (!kept && width(at, a * 3, b * 3, c * 3) < THIN ? thin : broad).push(a, b, c);
+    const w = width(at, a * 3, b * 3, c * 3);
+    const lit = w > SHEET || sunny(a) || sunny(b) || sunny(c);
+    const to = !lit ? dark : kept || w >= THIN ? broad : thin;
+    to.push(a, b, c);
   }
-  (index.array as Uint32Array).set(broad);
-  (index.array as Uint32Array).set(thin, broad.length);
+  const order = index.array as Uint32Array;
+  order.set(broad);
+  order.set(thin, broad.length);
+  order.set(dark, broad.length + thin.length);
   m.onBeforeShadow = (_renderer, _object, _camera, sun, geometry) => {
     const { left, right } = sun as THREE.OrthographicCamera;
-    if (right - left > 120) geometry.setDrawRange(0, broad.length);
+    geometry.setDrawRange(0, broad.length + (right - left > 120 ? 0 : thin.length));
   };
   m.onAfterShadow = (_renderer, _object, _camera, _sun, geometry) => {
     geometry.setDrawRange(0, Infinity);
   };
+  return m;
 }
 
 /** The height of a triangle over its longest side; its corners start at a, b and c in `p`. */

@@ -2,9 +2,11 @@ import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
 import type { Town } from '../real-town/spec';
+import { buildCampus, campus, campusFacades, campusLetters, isCampus } from './campus';
 import { hedwigChurch, isNave } from './church';
 import { hostel, middle } from './flats';
 import { estateGround, estateTrees } from './estate';
+import { gateGround, isGate, politechnikaGate, SQUARE } from './gate';
 import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
 import { hdTownHall } from './town-hall';
@@ -46,25 +48,27 @@ const inside = ({ ring }: Building, [x, z]: [number, number]) => {
   return odd;
 };
 
-const buildings = () =>
-  KIELCE.map
+const buildings = () => [
+  ...KIELCE.map
     .buildings()
-    .filter((b) => !isNave(b))
+    .filter((b) => ![isNave, isGate, isCampus].some((own) => own(b)))
     .map((b) => {
       const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
       if (known) return { ...b, floors: known.floors, roof: known.roof ?? b.roof };
       return b.type === 'public' && hostel(middle(b.ring))
-        ? { ...b, type: 'block', roof: 'flat' }
+        ? ({ ...b, type: 'block', roof: 'flat' } as const)
         : b;
-    });
+    }),
+  ...campus(),
+];
 
 /** Kielce, corrected where photographs show better. */
 export const KIELCE_HD: Town = {
   ...KIELCE,
   map: Object.create(KIELCE.map, {
     buildings: { value: buildings },
-    ground: { value: () => [...koronaGround(), ...estateGround()] },
-    trees: { value: () => withoutPlaza(KIELCE.map) },
+    ground: { value: () => [...koronaGround(), ...gateGround(), ...estateGround()] },
+    trees: { value: () => withoutPlaza(KIELCE.map, SQUARE) },
   }) as Town['map'],
   get trees() {
     return [...KIELCE.trees, ...estateTrees()];
@@ -77,7 +81,12 @@ export const KIELCE_HD: Town = {
       plaza: () => koronaPlaza(m as HdMasonry, terrain),
     });
     hedwigChurch(m as HdMasonry, terrain);
+    politechnikaGate(m as HdMasonry, terrain);
+    buildCampus(m as HdMasonry, terrain);
   },
-  letters: koronaLetters(KIELCE.letters ?? []),
-  facades: HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false }) })),
+  letters: [...koronaLetters(KIELCE.letters ?? []), ...campusLetters()],
+  facades: [
+    ...HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false as const }) })),
+    ...campusFacades(),
+  ],
 };

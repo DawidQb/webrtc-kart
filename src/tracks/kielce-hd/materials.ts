@@ -27,6 +27,8 @@ export const CODE = {
   glazing: 59,
   curtain: 60,
   perforated: 61,
+  /** Slabs of polished granite, whose joints lie on the whole texture coordinates. */
+  granite: 62,
   /** Smooth paint: railings, frames, cars. */
   paint: 63,
   window: (i: number) => 64 + i,
@@ -247,6 +249,15 @@ if (code < 32) {
     glass = 0.8 * pane * (1.0 - frame);
     coat = 0.35 * pane * (1.0 - frame);
   }
+} else if (code == 62) {
+  vec2 q = vSurface;
+  q.x += 0.5 * mod(floor(q.y), 2.0);
+  float joint = max(bars(q.x, 0.008), bars(q.y, 0.014));
+  tone *= (0.75 + 0.5 * luck(floor(q))) * (1.0 - 0.6 * joint);
+  tone *= 0.8 + 0.4 * luck(floor(flatAt * 60.0));
+  glass = 1.0 - joint;
+  coat = 0.3 * glass;
+  askew = (vec2(luck(floor(q)), luck(floor(q) + 9.1)) - 0.5) * 0.6;
 } else if (code < 63) {
   int m = code - 32;
   vec2 at = flatAt / SIZES[m];

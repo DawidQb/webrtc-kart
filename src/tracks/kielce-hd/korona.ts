@@ -113,11 +113,11 @@ const PLAZA: P2[] = [
 type Ground = ReturnType<TownMap['ground']>;
 export const koronaGround = (): Ground => [{ kind: 'z', ring: Float32Array.from(PLAZA.flat()) }];
 
-/** The map's trees without those that stand where it has been dug or paved. */
-export function withoutPlaza(map: TownMap): ReturnType<TownMap['trees']> {
+/** The map's trees without those that stand where it has been dug or paved, here or there. */
+export function withoutPlaza(map: TownMap, other: P2[]): ReturnType<TownMap['trees']> {
   const { count, pos, kind, size } = map.trees();
   const keep = Array.from({ length: count }, (_, i) => i).filter(
-    (i) => !contains(PLAZA, [pos[i * 2], pos[i * 2 + 1]]),
+    (i) => ![PLAZA, other].some((o) => contains(o, [pos[i * 2], pos[i * 2 + 1]])),
   );
   return {
     count: keep.length,

@@ -4,9 +4,9 @@ import type { TrackDef } from './types';
 
 /**
  * The true-scale Kielce once more, as close to photographs as the game gets: the same lap, but for
- * a turn round Plac Artystów to meet Kiełek the boar, with photographed materials and sky, house fronts after pictures of the real
- * ones, windows and mouldings in relief, and long shadows. How it looks is in ./kielce-hd/; its
- * pictures come as a pack of their own.
+ * a turn round Plac Artystów to meet Kiełek the boar, with photographed materials and sky, house
+ * fronts after pictures of the real ones, windows and mouldings in relief, and long shadows. How
+ * it looks is in ./kielce-hd/; its pictures come as a pack of their own.
  */
 export const kielceHd: TrackDef = {
   ...kielceReal,

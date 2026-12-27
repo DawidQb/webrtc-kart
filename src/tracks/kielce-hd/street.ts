@@ -6,7 +6,9 @@ import {
   groundVertex,
   trace,
 } from '../real-town/ground';
+import { bounds } from '../real-town/place';
 import { roadMaterials, type RoadMaterial } from '../real-town/road';
+import type { P2 } from '../real-town/roof';
 import type { Town } from '../real-town/spec';
 import type { Track } from '../track';
 import type { KielceAssets } from './assets';
@@ -173,13 +175,30 @@ export function hdRoadMaterials(
   return { materials: { ...painted.materials, ...photographed }, textures: painted.textures };
 }
 
+/** Shader: no ground inside this outline. */
+function cutOut(ring: P2[]): string {
+  const [x0, x1, z0, z1] = bounds(ring).map((v) => v.toFixed(2));
+  const points = ring.map((p) => `vec2(${p.map((v) => v.toFixed(2)).join()})`);
+  return `if (vGround.x > ${x0} && vGround.x < ${x1} && vGround.z > ${z0} && vGround.z < ${z1}) {
+  vec2 hole[${ring.length}] = vec2[${ring.length}](${points.join()});
+  bool inside = false;
+  for (int i = 0, j = ${ring.length - 1}; i < ${ring.length}; j = i++) {
+    vec2 a = hole[i], b = hole[j];
+    if ((a.y > vGround.z) != (b.y > vGround.z) &&
+        vGround.x < (b.x - a.x) * (vGround.z - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  if (inside) discard;
+}`;
+}
+
 /** The land: the painted map decides what lies where, photographs what it looks like. */
 export function hdGround(
   t: Track,
   town: Town,
   { paving, old }: Record<RoadSurface, Pair>,
   { colours, normals }: { colours: THREE.Texture; normals: THREE.Texture },
-): { material: THREE.Material; textures: THREE.Texture[] } {
+  hole: P2[],
+): { material: THREE.Material; floor: THREE.Material; textures: THREE.Texture[] } {
   const { textures, uniforms } = groundPictures(t, town, (c, k) => {
     // Little light gets down between houses, and rain splashes the foot of their walls.
     for (const b of town.map.buildings()) {
@@ -196,9 +215,8 @@ export function hdGround(
       }
     }
   });
-  const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
   const layer = MATERIALS.indexOf('grass').toFixed(1);
-  material.onBeforeCompile = (s) => {
+  const compile = (floor: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(s.uniforms, uniforms, {
       matColour: { value: colours },
       matNormal: { value: normals },
@@ -224,7 +242,8 @@ vec2 groundBump;`,
       )
       .replace(
         '#include <color_fragment>',
-        `${groundColour(town)}
+        `${floor ? '' : cutOut(hole)}
+${groundColour(town)}
 // Which photograph: grass where it is green, slabs where it is light, else tarmac and gravel.
 float light = dot(ground, vec3(0.3, 0.6, 0.1));
 float slabs = (1.0 - green) * smoothstep(0.3, 0.42, light) * smoothstep(0.01, 0.05, ground.r - ground.b);
@@ -246,7 +265,8 @@ vec3 nGrass = texture(matNormal, vec3(g / 2.0, ${layer})).rgb;
 vec3 nHard = mix(texture2D(tarBump, g / 3.0).rgb, texture2D(slabBump, g / 3.2).rgb, slabs);
 vec3 nAll = mix(nHard, nGrass, green);
 groundBump = (nAll.xy * 2.0 - 1.0) * near;
-groundRough = mix(1.0, nAll.z, near);`,
+groundRough = mix(1.0, nAll.z, near);
+${floor ? 'diffuseColor.rgb *= vColor.rgb;' : ''}`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = groundRough;')
       .replace(
@@ -258,5 +278,11 @@ groundRough = mix(1.0, nAll.z, near);`,
 }`,
       );
   };
-  return { material, textures };
+  const material = new THREE.MeshStandardMaterial({ color: 0xffffff });
+  material.onBeforeCompile = compile(false);
+  // The same for a floor of its own, shaded by the colours of its corners.
+  const floor = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true });
+  floor.onBeforeCompile = compile(true);
+  floor.customProgramCacheKey = () => 'ground floor';
+  return { material, floor, textures };
 }

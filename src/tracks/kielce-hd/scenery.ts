@@ -3,6 +3,7 @@ import { strainOf } from '../../game/renderer';
 import { buildWater, groundMesh } from '../real-town/ground';
 import { fillCarParks, markPitches, sideRoads, standPeople } from '../real-town/life';
 import { freeGround } from '../real-town/place';
+import type { Town } from '../real-town/spec';
 import { buildProps } from '../real-town/props';
 import { buildRoad } from '../real-town/road';
 import { nearOnly } from '../real-town/scenery';
@@ -14,6 +15,8 @@ import { parkCars } from '../real-town/vehicles';
 import type { Track } from '../track';
 import { kielceAssets } from './assets';
 import { buildEstate, buildShrubs } from './estate';
+import { HOLE, koronaFloor } from './korona';
+import { streetLamps } from './lamps';
 import { HdMasonry, RELIEF_TO } from './masonry';
 import { townMaterial } from './materials';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
@@ -40,6 +43,9 @@ export function buildKielceHd(
     }
   };
   const town = KIELCE_HD;
+  // (This track has its own lamps with a crook.)
+  const lamps = town.lamps.filter((l) => l.kind !== 'crook');
+  const plain = Object.create(town, { lamps: { value: lamps } }) as Town;
   const assets = kielceAssets();
   const { light, fog } = t.def.theme;
   const terrain = buildTerrain(t, town);
@@ -49,8 +55,8 @@ export function buildKielceHd(
   const walls = townMaterial(assets);
   const [, colours, normals] = walls.textures;
   const street = streetTextures(assets);
-  const ground = hdGround(t, town, street.pairs, { colours, normals });
-  add(groundMesh(terrain, ground.material));
+  const ground = hdGround(t, town, street.pairs, { colours, normals }, HOLE);
+  add(groundMesh(terrain, ground.material), koronaFloor(terrain, ground.floor));
   const water = buildWater(t, town, terrain);
   add(water.mesh);
 
@@ -64,16 +70,17 @@ export function buildKielceHd(
   const free = freeGround(town.map);
   const fronts = buildTown(masonry, t, town, terrain);
   town.landmarks(masonry, t, terrain);
-  const props = buildProps(masonry, t, town, terrain, road.extras, fronts, free);
+  const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
   standPeople(masonry, t, town, terrain, free, streets);
-  const shrubs = buildEstate(masonry, t, town, terrain);
+  const shrubs = [...masonry.shrubs, ...buildEstate(masonry, t, town, terrain)];
   const built = masonry.build(walls.material);
   add(...built, ...props.meshes);
   // (Added again within a LOD, which takes them out of the group itself.)
   group.add(...built.filter((o) => !o.castShadow).map(nearOnly));
+  streetLamps(masonry, t, town, free);
   const near = masonry.buildNear(walls.material);
   group.add(...near.lods);
   disposables.push(...near.meshes.map((m) => m.geometry), ...props.textures);

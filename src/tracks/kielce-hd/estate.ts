@@ -31,6 +31,13 @@ const ESTATE: P2[] = [
   [1400, -1600],
 ];
 
+/** From the bend by the school one sees the church's tower: nothing invented stands in between. */
+const VIEW: P2[] = [
+  [1728, -1966],
+  [1505, -1846],
+  [1531, -1768],
+];
+
 const ringOf = (o: Float32Array): P2[] =>
   Array.from({ length: o.length / 2 }, (_, i): P2 => [o[i * 2], o[i * 2 + 1]]);
 
@@ -112,7 +119,7 @@ export function estateTrees(): Town['trees'] {
       const [a, b, c, d] = [rnd(), rnd(), rnd(), rnd()];
       const [x, z] = [u + a * 7, v + b * 7];
       if (c > 0.42 || !contains(ESTATE, [x, z]) || hard(x, z) || path(x, z, 2)) continue;
-      if (crowded(x, z) || !free(x, z, 5)) continue;
+      if (contains(VIEW, [x, z]) || crowded(x, z) || !free(x, z, 5)) continue;
       const [kind, from, to] = PLANTED[Math.floor(d * PLANTED.length)];
       planted.push([x, z, kind, Math.round(from + (to - from) * (c / 0.42))]);
     }

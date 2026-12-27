@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { KNOWN, plan } from '../src/tracks/kielce-hd/flats';
+import { isNave } from '../src/tracks/kielce-hd/church';
+import { HOLE } from '../src/tracks/kielce-hd/korona';
+import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
@@ -35,6 +38,9 @@ describe('Kielce High-Res', () => {
       'Niedźwiedzki',
       'Drożdżewski',
       'ceresina',
+      'Hałun',
+      'Jankiewicz',
+      'Kruk',
     ])
       expect(t.def.credits).toContain(who);
     expect(t.def.credits).toContain('CC BY-SA');
@@ -110,9 +116,50 @@ describe('Kielce High-Res', () => {
     }
   });
 
+  /** How far the point is from the middle of the lap (m). */
+  const offLap = ([x, z]: P2) => {
+    const c = t.pointAt(t.project(x, 70, z).s, 0);
+    return Math.hypot(c.x - x, c.z - z);
+  };
+
+  it('sinks the plaza of Galeria Korona beside the lap, not under a house or a tree', () => {
+    for (const p of HOLE) expect(offLap(p)).toBeGreaterThan(t.wallOffset + 3);
+    const { count, pos } = KIELCE_HD.map.trees();
+    const trees = Array.from({ length: count }, (_, i): P2 => [pos[i * 2], pos[i * 2 + 1]]);
+    expect(trees.filter((p) => contains(HOLE, p))).toEqual([]);
+    for (const { ring } of KIELCE_HD.map.buildings()) {
+      let [x, z] = [0, 0];
+      for (let i = 0; i < ring.length; i += 2) {
+        x += (ring[i] * 2) / ring.length;
+        z += (ring[i + 1] * 2) / ring.length;
+      }
+      expect(contains(HOLE, [x, z])).toBe(false);
+    }
+  });
+
+  it('has the church of Saint Hedwig once', () => {
+    expect(MAP.buildings().filter(isNave)).toHaveLength(1);
+    expect(KIELCE_HD.map.buildings().filter(isNave)).toHaveLength(0);
+  });
+
   it('draws walls, trees and cars more simply from afar, and still more so under strain', () => {
     const scene = new THREE.Scene();
+    const lamps = vi.spyOn(HdMasonry.prototype, 'standing');
     const view = buildTrackView(t, scene);
+    // The lamps of Sienkiewicza stand beside the lap, and in nobody's house.
+    const at = lamps.mock.calls;
+    expect(at.length).toBeGreaterThan(120);
+    const houses = KIELCE_HD.map
+      .buildings()
+      .filter((b) => b.dist < 40)
+      .map(({ ring }) =>
+        Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
+      );
+    for (const p of at) {
+      expect(offLap(p)).toBeGreaterThan(t.wallOffset + 0.15);
+      expect(houses.some((h) => contains(h, p))).toBe(false);
+    }
+    lamps.mockRestore();
     const lods: THREE.LOD[] = [];
     const batches: THREE.BatchedMesh[] = [];
     view.group.traverse((o) => {

@@ -2,7 +2,9 @@ import { buildLandmarks } from '../kielce-real/landmarks';
 import { KIELCE } from '../kielce-real/town';
 import type { Building } from '../real-town/map';
 import type { Town } from '../real-town/spec';
+import { hedwigChurch, isNave } from './church';
 import { estateGround, estateTrees } from './estate';
+import { koronaGround, koronaLetters, koronaPlaza, withoutPlaza } from './korona';
 import type { HdMasonry } from './masonry';
 import { hdTownHall } from './town-hall';
 
@@ -44,21 +46,34 @@ const inside = ({ ring }: Building, [x, z]: [number, number]) => {
 };
 
 const buildings = () =>
-  KIELCE.map.buildings().map((b) => {
-    const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
-    return known ? { ...b, floors: known.floors, roof: known.roof ?? b.roof } : b;
-  });
+  KIELCE.map
+    .buildings()
+    .filter((b) => !isNave(b))
+    .map((b) => {
+      const known = b.dist < 40 && HOUSES.find((h) => inside(b, h.at));
+      return known ? { ...b, floors: known.floors, roof: known.roof ?? b.roof } : b;
+    });
 
 /** Kielce, corrected where photographs show better. */
 export const KIELCE_HD: Town = {
   ...KIELCE,
   map: Object.create(KIELCE.map, {
     buildings: { value: buildings },
-    ground: { value: estateGround },
+    ground: { value: () => [...koronaGround(), ...estateGround()] },
+    trees: { value: () => withoutPlaza(KIELCE.map) },
   }) as Town['map'],
   get trees() {
     return [...KIELCE.trees, ...estateTrees()];
   },
-  landmarks: (m, t, terrain) => buildLandmarks(m, t, terrain, (y) => hdTownHall(m as HdMasonry, y)),
+  // (The lamps of the Rynek have the same cast feet as those in Sienkiewicza.)
+  lamps: KIELCE.lamps.map((l) => (l.from < 0.01 ? { ...l, kind: 'crook' } : l)),
+  landmarks: (m, t, terrain) => {
+    buildLandmarks(m, t, terrain, {
+      hall: (y) => hdTownHall(m as HdMasonry, y),
+      plaza: () => koronaPlaza(m as HdMasonry, terrain),
+    });
+    hedwigChurch(m as HdMasonry, terrain);
+  },
+  letters: koronaLetters(KIELCE.letters ?? []),
   facades: HOUSES.map(({ at, hex, photo }) => ({ at, hex, ...(photo && { shops: false }) })),
 };

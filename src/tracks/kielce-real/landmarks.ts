@@ -99,8 +99,8 @@ export function buildLandmarks(
   m: Masonry,
   t: Track,
   terrain: RealTerrain,
-  /** Builds the town hall and its wings at height y in place of the ones below. */
-  hall?: (y: number) => void,
+  /** Builds these in place of the ones below: the town hall (at height y), Korona's plaza. */
+  own: { hall?: (y: number) => void; plaza?: () => void } = {},
 ): void {
   const stand = (
     build: (k: Kit) => void,
@@ -111,7 +111,7 @@ export function buildLandmarks(
   ) => standKit(m, terrain, build, surfaceOf, at, facing(...face), scale, sink);
   const site = (name: string) => LANDMARK_SITES[name];
 
-  rynek(m, terrain, stand, hall);
+  rynek(m, terrain, stand, own.hall);
   promenade(m, t);
   artists(m, terrain, stand);
   railwayStation(m, terrain);
@@ -120,7 +120,7 @@ export function buildLandmarks(
     const [x, z] = site('Kościół pw. Świętego Krzyża');
     stand(holyCross, [x, z], [0.91, -0.41]);
   }
-  korona(m, terrain);
+  korona(m, terrain, own.plaza);
   echo(m, terrain);
   synagogue(m, terrain);
   // On the hill south of Sienkiewicza: the palace looks east at the cathedral.
@@ -497,7 +497,7 @@ function level(terrain: RealTerrain, ring: P2[]): [mean: number, low: number] {
 }
 
 /** Galeria Korona: great round drums of pierced golden metal over a glass ground floor. */
-function korona(m: Masonry, terrain: RealTerrain): void {
+function korona(m: Masonry, terrain: RealTerrain, plaza?: () => void): void {
   const ring = MAP.outline('Galeria Korona');
   const [y, low] = level(terrain, ring);
   m.goto(336, -468);
@@ -508,11 +508,12 @@ function korona(m: Masonry, terrain: RealTerrain): void {
   deck(m, ring, y + 20.4, 'bitumen', 0x9a978d);
   // The entrance between the drums.
   m.box(263.2, y - 1, -472.8, [4.4, 21, 15.6], -0.06, 'glazing', 0x23272a, 6);
+  if (plaza) return plaza();
   // The golden egg on the plaza in front.
   const [x, z] = [234, -468];
   const g = terrain.heightAt(x, z);
   m.goto(x, z);
-  const [K, N] = m.fine ? [28, 48] : [8, 14];
+  const [K, N] = [8, 14];
   const egg = (k: number, i: number) => {
     const [q, a] = [(k / K - 0.5) * Math.PI, (i / N) * Math.PI * 2];
     const [r, h] = [Math.cos(q) * 1.9, Math.sin(q) * 3];

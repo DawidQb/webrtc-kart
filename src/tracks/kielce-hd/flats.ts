@@ -23,6 +23,8 @@ const CORAL = 0xeba48f;
 const SKY = 0xbdd7ea;
 const WHITE = 0xf4f2ed;
 const LIME = 0xdfe8ae;
+const STRAW = 0xefe5c2;
+const ROSE = 0xe9b9b0;
 
 interface Scheme {
   /** Of each staircase, from west to east (or north to south). */
@@ -67,6 +69,7 @@ export const KNOWN: [x: number, z: number, s: Scheme][] = [
   [1308, -1745, PALE],
   [1333, -1788, PALE],
   [1355, -1817, PALE],
+  [1752, -2058, { sections: [STRAW], strips: ROSE, gable: STRAW }],
   [1814, -1796, { sections: [YELLOW, MINT, YELLOW], hat: APRICOT, gable: CREAM }],
   [1791, -1745, { sections: [APRICOT, YELLOW, APRICOT], gable: APRICOT }],
   [1247, -2296, SKIES],

@@ -10,6 +10,7 @@ import {
 import { LAYER } from '../real-town/textures';
 import type { Track } from '../track';
 import { contains } from '../real-town/roof';
+import type { Shrub } from './estate';
 import { flatsWall, plan, roofHouses, type Block, type Yard } from './flats';
 import { Fronts } from './fronts';
 import { CODE } from './materials';
@@ -30,6 +31,9 @@ class Growing<T extends TypedArray | Bytes> implements Numbers {
       this.data = more;
     }
     for (const x of v) this.data[this.length++] = x;
+  }
+  view(): T {
+    return this.data.subarray(0, this.length) as T;
   }
   done(): T {
     return this.data.slice(0, this.length) as T;
@@ -133,6 +137,8 @@ export class HdMasonry extends Masonry {
   override readonly fine = true;
   override readonly cars: ParkedCar[] = [];
   readonly fronts: Fronts;
+  /** Hedges and the like, that landmarks have. */
+  readonly shrubs: Shrub[] = [];
   /** Along the feet of the blocks of flats near the lap. */
   readonly yards: Yard[] = [];
 
@@ -221,6 +227,63 @@ export class HdMasonry extends Masonry {
     flatsWall(w, block, puts, (y) => this.yards.push(y));
   }
 
+  /** For what stands in the street: in full close by, and a simpler one for further away. */
+  standing(x: number, z: number): { near: Put; far: Put } {
+    const cell = this.cell(x, z);
+    return { near: this.into(cell.relief), far: this.into(cell.flat) };
+  }
+
+  /** Which of these upright posts something in relief gets in the way of. (After `build`.) */
+  touches(posts: { x: number; z: number; r: number; y0: number; y1: number }[]): boolean[] {
+    const hit = posts.map(() => false);
+    // (Squares of a metre, by one number each: this looks at every triangle near the posts.)
+    const square = (i: number, j: number) => (i + 5000) * 10000 + j + 5000;
+    const squares = new Map<number, number[]>();
+    const all = new Set<BigChunk>();
+    posts.forEach(({ x, z, r }, i) => {
+      for (const [dx, dz] of [
+        [-r, -r],
+        [r, -r],
+        [r, r],
+        [-r, r],
+      ]) {
+        const key = square(Math.floor(x + dx), Math.floor(z + dz));
+        const l = squares.get(key);
+        if (!l) squares.set(key, [i]);
+        else if (!l.includes(i)) l.push(i);
+      }
+      // (A wall belongs to the cell its middle lies in.)
+      for (const dx of [-CELL / 2, 0, CELL / 2])
+        for (const dz of [-CELL / 2, 0, CELL / 2]) {
+          const c = this.cells.get(`${Math.floor((x + dx) / CELL)},${Math.floor((z + dz) / CELL)}`);
+          if (c) all.add(c.relief);
+        }
+    });
+    for (const c of all) {
+      const at = c.pos.view();
+      const index = c.idx.view();
+      for (let k = 0; k < index.length; k += 3) {
+        const [a, b, d] = [index[k] * 3, index[k + 1] * 3, index[k + 2] * 3];
+        const x0 = Math.min(at[a], at[b], at[d]);
+        const z0 = Math.min(at[a + 2], at[b + 2], at[d + 2]);
+        const i1 = Math.floor(Math.max(at[a], at[b], at[d]));
+        const j1 = Math.floor(Math.max(at[a + 2], at[b + 2], at[d + 2]));
+        for (let i = Math.floor(x0); i <= i1; i++)
+          for (let j = Math.floor(z0); j <= j1; j++) {
+            const here = squares.get(square(i, j));
+            if (!here) continue;
+            const y0 = Math.min(at[a + 1], at[b + 1], at[d + 1]);
+            const y1 = Math.max(at[a + 1], at[b + 1], at[d + 1]);
+            for (const n of here) {
+              const q = posts[n];
+              if (!hit[n] && y1 > q.y0 && y0 < q.y1 && overlaps(at, [a, b, d], q)) hit[n] = true;
+            }
+          }
+      }
+    }
+    return hit;
+  }
+
   /** What a plain face is made of. */
   private code(p: number[][], layer: LayerName, hex: number): number {
     const m = PLAIN[layer];
@@ -240,6 +303,11 @@ export class HdMasonry extends Masonry {
     // Walls of rusty steel are smooth, not ribbed like a roof.
     if (m === 'sheet' && red && p.length === 4 && upright(p)) return CODE.material('worn');
     return CODE.material(m);
+  }
+
+  /** Lets the relief write where the masonry is at work. */
+  here(): Put {
+    return this.into(this.chunk);
   }
 
   /** Lets the relief write into a chunk. */
@@ -336,6 +404,21 @@ function width(p: ArrayLike<number>, a: number, b: number, c: number) {
     Math.hypot(ux - vx, uy - vy, uz - vz),
   );
   return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / (longest || 1);
+}
+
+/** Does a triangle, seen from above, come within a circle? */
+function overlaps(at: ArrayLike<number>, p: number[], o: { x: number; z: number; r: number }) {
+  let [left, right] = [false, false];
+  for (let i = 0; i < 3; i++) {
+    const [a, b] = [p[i], p[(i + 1) % 3]];
+    const [dx, dz] = [at[b] - at[a], at[b + 2] - at[a + 2]];
+    const [ux, uz] = [o.x - at[a], o.z - at[a + 2]];
+    const f = Math.min(1, Math.max(0, (ux * dx + uz * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(ux - f * dx, uz - f * dz) < o.r) return true;
+    if (dx * uz - dz * ux > 0) left = true;
+    else right = true;
+  }
+  return left !== right;
 }
 
 /** Is it an upright rectangle with its long sides level? */

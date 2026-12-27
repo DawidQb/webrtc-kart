@@ -63,9 +63,34 @@ these pictures is in the game:
 [Widok na osiedle Słoneczne Wzgórze z ulicy Napękowskiej](https://commons.wikimedia.org/wiki/File:Widok_na_osiedle_S%C5%82oneczne_Wzg%C3%B3rze_z_ulicy_Nap%C4%99kowskiej_-_panoramio.jpg),
 all by ceresina (2010 and 2011),
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Blocks that they don't show get
-colours of the same kind. The city's own oblique pictures and 3D model are not used: their terms
-reserve all rights.
+colours of the same kind.
 
-All of the pictures in the table were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
+Three more things are built after photographs, none of which is in the game:
+
+- the **church of Saint Hedwig** on the estate (`church.ts`), and the straw and pink block behind it:
+  [JKRUK 20190308 KOSCIOŁ SW JADWIGI KIELCE](https://commons.wikimedia.org/wiki/File:JKRUK_20190308_KOSCIO%C5%81_SW_JADWIGI_KIELCE_DSCN3938a.jpg)
+  by Jarosław Kruk, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/);
+- the **sunken plaza of Galeria Korona** with its lower and its middle entrance (`korona.ts`):
+  [20130421 Kielce Galeria Korona 3164](https://commons.wikimedia.org/wiki/File:20130421_Kielce_Galeria_Korona_3164.jpg) by Jakub Hałun,
+  [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), and
+  [Galeria Korona](https://commons.wikimedia.org/wiki/File:Galeria_Korona.jpg) by Jakub T. Jankiewicz,
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They don't show how deep it is
+  nor the doors under the bridge: those are guessed;
+- the **lamps** of Sienkiewicza and the Rynek (`lamps.ts`): photographs of the street by Radosław
+  Drożdżewski and Zala, among them those in the table.
+
+## Not used yet
+
+- **Mapillary** has photographs taken from the street, which would show the blocks of Słoneczne
+  Wzgórze from the lap itself. Its API needs a free access token, kept as a network secret for
+  `graph.mapillary.com` and never in the repository; the pictures are CC BY-SA 4.0. This is the best
+  next step for the estate: colours of the blocks that are guessed now, balconies, doors, entrances.
+- **Openverse** also searches Flickr and others, with a daily limit for those without an account.
+- **Geoportal** has air photographs of all of Poland: roofs, paths and Korona's plaza, no fronts.
+- **4D Kielce**, the city's oblique pictures and 3D model, reserves all rights: only with the city's
+  written consent.
+- **Panoramax** and **KartaView** had nothing along the lap in December 2026.
+
+All of the pictures in the table above were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
 photograph stays under the same licence: these are `bristol.jpg`, `rynek*.jpg`,
 `sienkiewicza44.jpg` and `pictures.webp` in `packs/kielce-hd/`.

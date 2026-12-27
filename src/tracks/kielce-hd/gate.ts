@@ -18,15 +18,15 @@ import { hash, Wall, type Put } from './relief';
 const HALVES: { split: [P2, P2]; corner: P2; tip?: number }[] = [
   {
     split: [
-      [467.6, -891.5],
       [455.2, -886.6],
+      [467.6, -891.5],
     ],
     corner: [458, -894.9],
   },
   {
     split: [
-      [453.3, -882.1],
       [465.7, -885.5],
+      [453.3, -882.1],
     ],
     corner: [461.2, -877.8],
     // (A corner of it is newer than the rest.)
@@ -35,7 +35,7 @@ const HALVES: { split: [P2, P2]; corner: P2; tip?: number }[] = [
 ];
 const HIGH = 5.9;
 
-const STONE = 0x7d786e;
+const STONE = 0x8a857b;
 const GRANITE = 0x3a332e;
 
 /** The paved square round it. */
@@ -97,8 +97,8 @@ function courses(put: Put, [l, r, apex]: [V3, V3, V3], near: boolean, tip?: numb
       [1, 1],
       [0, 1],
     ].slice(0, count);
-  if (!near) return put([l, r, apex], flat(3), CODE.material('stone'), STONE);
-  const COUNT = 26;
+  if (!near) return put([l, r, apex], flat(3), CODE.material('concrete'), STONE);
+  const COUNT = 38;
   const wide = Math.hypot(...u);
   for (let k = 0; k < COUNT; k++) {
     const [f0, f1] = [k / COUNT, (k + 1) / COUNT];
@@ -115,18 +115,18 @@ function courses(put: Put, [l, r, apex]: [V3, V3, V3], near: boolean, tip?: numb
         j <= 0 || j >= slabs ? j / slabs : (j + (hash(k, j, wide) - 0.5) * 0.6) / slabs;
       const [s0, s1] = [at(i), at(i + 1)];
       const look = hash(k * 3, i, wide * 7);
-      const c = 0.8 + look * 0.34;
+      const c = 0.84 + look * 0.26;
       const grey = [16, 8, 0].reduce(
         (h, s) => h | (Math.min(255, Math.round(((STONE >> s) & 255) * c)) << s),
         0,
       );
-      const hex = tip !== undefined && k > COUNT - 3 ? tip : grey;
+      const hex = tip !== undefined && k > COUNT - 4 ? tip : grey;
       const lip = 0.035 + look * 0.02;
       const [p, q] = [mix(a0, b0, s0), mix(a0, b0, s1)];
       const [p1, q1] = [over(p, lip), over(q, lip)];
       const top = k === COUNT - 1 ? [apex] : [mix(a1, b1, s1), mix(a1, b1, s0)];
-      put([p1, q1, ...top], flat(2 + top.length), CODE.material('stone'), hex);
-      put([p, q, q1, p1], flat(4), CODE.material('stone'), hex, 0.35);
+      put([p1, q1, ...top], flat(2 + top.length), CODE.material('concrete'), hex);
+      put([p, q, q1, p1], flat(4), CODE.material('concrete'), hex, 0.35);
     }
   }
 }

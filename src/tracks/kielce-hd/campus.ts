@@ -193,8 +193,8 @@ export const campusLetters = (): Lettering[] => {
   const l = Math.hypot(bx - ax, bz - az);
   const face: P2 = [-(bz - az) / l, (bx - ax) / l];
   return [
-    ['POLITECHNIKA', 7.8, 9.4],
-    ['ŚWIĘTOKRZYSKA', 6.2, 10.6],
+    ['POLITECHNIKA', 7.9, 13],
+    ['ŚWIĘTOKRZYSKA', 5.6, 14.6],
   ].map(([text, up, w]) => ({
     x: (ax + bx) / 2 + face[0] * 0.16,
     z: (az + bz) / 2 + face[1] * 0.16,
@@ -202,7 +202,7 @@ export const campusLetters = (): Lettering[] => {
     ground: HALL,
     face,
     w: w as number,
-    h: 1.15,
+    h: 1.9,
     fg: '#2c2e33',
     text: text as string,
   }));

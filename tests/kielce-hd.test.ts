@@ -6,7 +6,7 @@ import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
 import { isCampus } from '../src/tracks/kielce-hd/campus';
 import { isNave } from '../src/tracks/kielce-hd/church';
-import { isGate, SQUARE } from '../src/tracks/kielce-hd/gate';
+import { isGate, politechnikaGate, SQUARE } from '../src/tracks/kielce-hd/gate';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
@@ -18,6 +18,7 @@ import { MAP } from '../src/tracks/kielce-real/data';
 import { KIELCE } from '../src/tracks/kielce-real/town';
 import { buildTrackView } from '../src/tracks/track-mesh';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
+import type { RealTerrain } from '../src/tracks/real-town/terrain';
 import { readPack } from '../src/util/pack';
 import { mulberry32 } from '../src/util/rng';
 import { checkTown } from './real-town';
@@ -172,6 +173,26 @@ describe('Kielce High-Res', () => {
         expect(offLap([ring[i], ring[i + 1]])).toBeGreaterThan(t.wallOffset + 2);
     for (const { ring } of KIELCE_HD.map.buildings())
       expect(contains(SQUARE, middle(ring))).toBe(false);
+  });
+
+  it('splits the pyramid into two halves whose sides all look outwards', () => {
+    let sides = 0;
+    const standing = (x: number, z: number) => ({
+      near: () => {},
+      far: (p: P3[]) => {
+        if (p.length !== 3) return;
+        const [a, b, c] = p.map((v) => new THREE.Vector3(...v));
+        const n = b.clone().sub(a).cross(c.clone().sub(a));
+        const out = a.clone().add(b).add(c).divideScalar(3);
+        expect((out.x - x) * n.x + (out.z - z) * n.z).toBeGreaterThan(0);
+        sides++;
+      },
+    });
+    politechnikaGate(
+      { goto() {}, busy: [], standing } as unknown as HdMasonry,
+      { heightAt: () => 0 } as unknown as RealTerrain,
+    );
+    expect(sides).toBe(6);
   });
 
   it('has blocks as high as they are round the bend of Orzeszkowej, and its own railings', () => {

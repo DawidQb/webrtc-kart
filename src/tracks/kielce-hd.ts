@@ -11,7 +11,7 @@ export const kielceHd: TrackDef = {
   ...kielceReal,
   id: 'kielce-hd',
   pack: 'kielce-hd',
-  credits: `${kielceReal.credits} · Photos, adapted: Zala (CC BY-SA 4.0), Justynaw14 (CC BY-SA 3.0 pl), Radosław Drożdżewski (CC BY-SA 4.0), Robert Niedźwiedzki (CC BY 4.0), Wikimedia Commons · Built after photos by ceresina, Jakub Hałun (CC BY-SA 3.0), Jarosław Kruk, Jakub T. Jankiewicz (CC BY-SA 4.0), Awoobis (CC BY 4.0) · Poly Haven (CC0)`,
+  credits: `${kielceReal.credits} · Photos, adapted: Zala (CC BY-SA 4.0), Justynaw14 (CC BY-SA 3.0 pl), Radosław Drożdżewski (CC BY-SA 4.0), Robert Niedźwiedzki (CC BY 4.0), Wikimedia Commons · Built after photos by ceresina, Jakub Hałun (CC BY-SA 3.0), Jarosław Kruk, Jakub T. Jankiewicz (CC BY-SA 4.0), Awoobis (CC BY 4.0), Kieleckie Inwestycje (inwestycje.kielce.pl) · Poly Haven (CC0)`,
   theme: {
     ...kielceReal.theme,
     // The sun of the photographed sky.

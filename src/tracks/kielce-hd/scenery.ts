@@ -19,6 +19,7 @@ import { HOLE, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
 import { HdMasonry, RELIEF_TO } from './masonry';
 import { townMaterial } from './materials';
+import { supporter } from './people';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
 import { hdGround, hdRoadMaterials, streetTextures } from './street';
 import { KIELCE_HD } from './town';
@@ -75,7 +76,7 @@ export function buildKielceHd(
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
-  standPeople(masonry, t, town, terrain, free, streets);
+  standPeople(masonry, t, town, terrain, free, streets, (_, ...a) => supporter(masonry, ...a));
   const shrubs = [...masonry.shrubs, ...buildEstate(masonry, t, town, terrain)];
   const built = masonry.build(walls.material);
   add(...built, ...props.meshes);

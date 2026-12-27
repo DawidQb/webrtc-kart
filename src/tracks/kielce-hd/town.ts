@@ -78,6 +78,8 @@ const sections = KIELCE.sections.flatMap((s): Section[] => {
 /** Kielce, corrected where photographs show better. */
 export const KIELCE_HD: Town = {
   ...KIELCE,
+  // More people have come to see this one.
+  people: KIELCE.people!.map(([from, to, every]) => [from, to, every * 0.62]),
   sections,
   map: Object.create(KIELCE.map, {
     buildings: { value: buildings },

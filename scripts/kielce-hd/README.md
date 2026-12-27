@@ -65,7 +65,7 @@ all by ceresina (2010 and 2011),
 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Blocks that they don't show get
 colours of the same kind.
 
-Four more things are built after photographs, none of which is in the game:
+More things are built after photographs, none of which is in the game:
 
 - the **church of Saint Hedwig** on the estate (`church.ts`), and the straw and pink block behind it:
   [JKRUK 20190308 KOSCIOŁ SW JADWIGI KIELCE](https://commons.wikimedia.org/wiki/File:JKRUK_20190308_KOSCIO%C5%81_SW_JADWIGI_KIELCE_DSCN3938a.jpg)
@@ -81,7 +81,21 @@ Four more things are built after photographs, none of which is in the game:
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They don't show how deep it is
   nor the doors under the bridge: those are guessed;
 - the **lamps** of Sienkiewicza and the Rynek (`lamps.ts`): photographs of the street by Radosław
-  Drożdżewski and Zala, among them those in the table.
+  Drożdżewski and Zala, among them those in the table;
+- the **pyramid** at the corner of Warszawska and aleja Tysiąclecia (`gate.ts`), which is the gate of
+  the Politechnika: [its page](https://inwestycje.kielce.pl/politechnika-swietokrzyska-wejscie-glowne-na-teren-kampusu/)
+  on Kieleckie Inwestycje. The **main building** behind it (`campus.ts`) is missing from the map's
+  data; its outlines were read off OpenStreetMap's tiles, and the heights of its outer wings and its
+  plain halls are guessed;
+- **ulica Orzeszkowej** round the bend by school no. 39: the colours and heights of its blocks
+  (`flats.ts`), the school's gym, the hut and the yellow railings (`school.ts`), after three
+  photographs of [2009](https://inwestycje.kielce.pl/mzd-kielce-2009-orzeszkowej/) whose cameras were
+  matched to the map, and the **college** (Wszechnica Świętokrzyska) with its fence, after those of
+  [2006](https://inwestycje.kielce.pl/wszechnica-swietokrzyska-rozbudowa/). Some of it may have been
+  painted anew since. Heights of a few more blocks follow from the numbers of their flats.
+
+The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
+served to look at, and must not be copied into the pack.
 
 ## Not used yet
 
@@ -95,6 +109,7 @@ Four more things are built after photographs, none of which is in the game:
   same pictures may well load.
 - **4D Kielce**, the city's oblique pictures and 3D model, reserves all rights: only with the city's
   written consent.
+- **fotopolska.eu** has many old and new photographs of the estate, but lets no program in.
 - **Panoramax** and **KartaView** had nothing along the lap in December 2026.
 
 All of the pictures in the table above were cropped, straightened, relit and scaled down. What is made from a CC BY-SA

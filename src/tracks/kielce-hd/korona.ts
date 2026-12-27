@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { person } from '../real-town/life';
 import type { TownMap } from '../real-town/map';
 import { beam } from '../real-town/masonry';
 import { revolve } from '../real-town/place';
@@ -9,6 +8,7 @@ import type { RealTerrain } from '../real-town/terrain';
 import type { HdMasonry } from './masonry';
 import { CODE } from './materials';
 import { WINDOWS } from './names';
+import { supporter } from './people';
 import { hash, type Rect, type Wall } from './relief';
 
 /**
@@ -275,7 +275,7 @@ export function koronaPlaza(m: HdMasonry, terrain: RealTerrain): void {
   for (const [x, z, yaw, high] of PEOPLE) {
     const chance = [1, 2, 3, 4].map((k) => hash(Math.round(x * 7), Math.round(z * 7), k));
     const foot = high ? level(x, z) : floor(x, z);
-    person(m, [x, foot, z], yaw, chance as [number, number, number, number]);
+    supporter(m, [x, foot, z], yaw, chance as [number, number, number, number]);
   }
 }
 

@@ -4,18 +4,25 @@ import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
+import { isCampus } from '../src/tracks/kielce-hd/campus';
 import { isNave } from '../src/tracks/kielce-hd/church';
+import { isGate, SQUARE } from '../src/tracks/kielce-hd/gate';
 import { HOLE } from '../src/tracks/kielce-hd/korona';
-import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
+import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { MATERIALS, ROADS } from '../src/tracks/kielce-hd/names';
+import { supporter } from '../src/tracks/kielce-hd/people';
+import { isCollege } from '../src/tracks/kielce-hd/school';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
 import { MAP } from '../src/tracks/kielce-real/data';
+import { KIELCE } from '../src/tracks/kielce-real/town';
 import { buildTrackView } from '../src/tracks/track-mesh';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
 import { readPack } from '../src/util/pack';
+import { mulberry32 } from '../src/util/rng';
 import { checkTown } from './real-town';
 
+type P3 = [number, number, number];
 const t = getTrack('kielce-hd');
 
 describe('Kielce High-Res', () => {
@@ -42,6 +49,7 @@ describe('Kielce High-Res', () => {
       'Jankiewicz',
       'Kruk',
       'Awoobis',
+      'inwestycje.kielce.pl',
     ])
       expect(t.def.credits).toContain(who);
     expect(t.def.credits).toContain('CC BY-SA');
@@ -81,7 +89,8 @@ describe('Kielce High-Res', () => {
     }
   });
 
-  const blocks = MAP.buildings()
+  const blocks = KIELCE_HD.map
+    .buildings()
     .filter((b) => b.type === 'block')
     .map(({ ring, angle, floors }) => ({
       ring: Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
@@ -143,6 +152,100 @@ describe('Kielce High-Res', () => {
   it('has the church of Saint Hedwig once', () => {
     expect(MAP.buildings().filter(isNave)).toHaveLength(1);
     expect(KIELCE_HD.map.buildings().filter(isNave)).toHaveLength(0);
+  });
+
+  it('builds the gate and the wings of the Politechnika, and the college, in place of the map’s', () => {
+    for (const [name, is, n] of [
+      ['gate', isGate, 2],
+      ['campus', isCampus, 4],
+      ['college', isCollege, 1],
+    ] as const) {
+      expect(MAP.buildings().filter(is), name).toHaveLength(n);
+      expect(KIELCE_HD.map.buildings().filter(is), name).toHaveLength(0);
+    }
+    // What the map lacks stands clear of the lap, and nothing on the gate's square.
+    const old = new Set(MAP.buildings().map((b) => middle(b.ring).join()));
+    const added = KIELCE_HD.map.buildings().filter((b) => !old.has(middle(b.ring).join()));
+    expect(added.length).toBeGreaterThan(8);
+    for (const { ring } of added)
+      for (let i = 0; i < ring.length; i += 2)
+        expect(offLap([ring[i], ring[i + 1]])).toBeGreaterThan(t.wallOffset + 2);
+    for (const { ring } of KIELCE_HD.map.buildings())
+      expect(contains(SQUARE, middle(ring))).toBe(false);
+  });
+
+  it('has blocks as high as they are round the bend of Orzeszkowej, and its own railings', () => {
+    const floors = (x: number, z: number) =>
+      KIELCE_HD.map
+        .buildings()
+        .filter(({ ring }) => {
+          const [a, b] = middle(ring);
+          return Math.hypot(a - x, b - z) < 4;
+        })
+        .map((b) => b.floors);
+    expect(floors(1659, -1598)).toEqual([8]);
+    // One outline on the map, a lower and a higher house in the street.
+    expect(floors(1711, -1831)).toEqual([9]);
+    expect(floors(1757, -1818)).toEqual([11]);
+    // The gym stands apart from its school.
+    expect(floors(1654, -1775)).toEqual([4]);
+    const own = KIELCE_HD.sections.filter((s) => s.left === 'own' || s.right === 'own');
+    expect(own).toHaveLength(1);
+    KIELCE_HD.sections.forEach((s, i) => {
+      if (i) expect(s.from).toBe(KIELCE_HD.sections[i - 1].to);
+    });
+  });
+
+  it('has more spectators than the true-scale Kielce, each a whole body', () => {
+    KIELCE.people!.forEach(([, , every], i) =>
+      expect(KIELCE_HD.people![i][2]).toBeLessThan(every * 0.7),
+    );
+    const rnd = mulberry32(7);
+    const heights: number[] = [];
+    const seen = new Set<string>();
+    for (let k = 0; k < 150; k++) {
+      const count = { near: 0, far: 0 };
+      const volumes: number[] = [];
+      let top = 0;
+      const net =
+        (which: 'near' | 'far'): Net =>
+        (rows, hex, { open }) => {
+          const n = rows[0].length;
+          expect(rows.every((row) => row.length === n)).toBe(true);
+          count[which] += (rows.length - 1) * (open ? n - 1 : n) * 2;
+          const points = rows.flat();
+          expect(Math.max(...points.map(([x, , z]) => Math.hypot(x - 10, z + 20)))).toBeLessThan(1);
+          expect(Math.min(...points.map((p) => p[1]))).toBeGreaterThan(4.99);
+          expect(Math.max(...points.map((p) => p[1]))).toBeLessThan(5 + 2.8);
+          if (which === 'near') top = Math.max(top, ...rows.flat().map((p) => p[1]));
+          seen.add(hex(0, 0).toString(16));
+          if (open || rows.length < 3) return;
+          // Its faces look outwards: the volume between them is positive.
+          const m = rows.flat().reduce((s, p) => s.map((v, i) => v + p[i]), [0, 0, 0]);
+          const at = (i: number, j: number) =>
+            new THREE.Vector3(
+              ...(rows[i][j % n].map((v, q) => v - m[q] / (rows.length * n)) as P3),
+            );
+          let volume = 0;
+          for (let i = 0; i + 1 < rows.length; i++)
+            for (let j = 0; j < n; j++) {
+              const [a, b, c, d] = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)];
+              volume += a.dot(b.clone().cross(c)) + a.dot(c.clone().cross(d));
+            }
+          volumes.push(volume);
+        };
+      const m = { rounded: () => ({ near: net('near'), far: net('far') }) };
+      const chance = [rnd(), rnd(), rnd(), rnd()] as [number, number, number, number];
+      supporter(m as unknown as HdMasonry, [10, 5, -20], rnd() * 7, chance);
+      expect(Math.min(...volumes)).toBeGreaterThan(0);
+      expect(count.near).toBeGreaterThan(900);
+      expect(count.near).toBeLessThan(2000);
+      expect(count.far).toBeLessThan(170);
+      heights.push(top - 5);
+    }
+    // Children too, and not all in one colour.
+    expect(Math.min(...heights)).toBeLessThan(1.5);
+    expect(seen.size).toBeGreaterThan(25);
   });
 
   it('draws walls, trees and cars more simply from afar, and still more so under strain', () => {

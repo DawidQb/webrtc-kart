@@ -40,7 +40,26 @@ class Growing<T extends TypedArray | Bytes> implements Numbers {
   }
 }
 
+/** A net of points in rows (upwards; seen from outside, columns from left to right). */
+export type Net = (
+  rows: number[][][],
+  hex: (row: number, column: number) => number,
+  o: {
+    code: number;
+    /** 0 for cloth, 1 for glass. */
+    gloss?: number;
+    /** Where between two white stripes a row is. */
+    stripe?: (row: number) => number;
+    /** The last column does not join the first. */
+    open?: boolean;
+    /** Throws a shadow from further off as well. */
+    bold?: boolean;
+  },
+) => void;
+
 class BigChunk extends Chunk {
+  /** Stretches of the index that throw shadows however narrow they are. */
+  readonly bold: [from: number, to: number][] = [];
   override readonly pos = new Growing(new Float32Array(3072));
   override readonly nor = new Growing(new Int8Array(4096));
   override readonly col = new Growing(new Uint8Array(4096));
@@ -236,6 +255,46 @@ export class HdMasonry extends Masonry {
     return { near: this.into(cell.relief), far: this.into(cell.flat) };
   }
 
+  /** The same for round things, with a normal of its own at each point. */
+  rounded(x: number, z: number): { near: Net; far: Net } {
+    const cell = this.cell(x, z);
+    return { near: this.net(cell.relief), far: this.net(cell.flat) };
+  }
+
+  private net(chunk: BigChunk): Net {
+    const { pos, nor, col, tex, idx } = chunk;
+    const c = new THREE.Color();
+    return (rows, hex, { code, gloss = 0, stripe, open = false, bold = false }) => {
+      const n = rows[0].length;
+      const [base, start] = [pos.length / 3, idx.length];
+      const normals = new Float64Array(rows.length * n * 3);
+      for (let i = 0; i + 1 < rows.length; i++)
+        for (let k = 0; k < (open ? n - 1 : n); k++) {
+          const l = (k + 1) % n;
+          const corners = [i * n + k, i * n + l, (i + 1) * n + l, (i + 1) * n + k];
+          const [p, q, r, s] = [rows[i][k], rows[i][l], rows[i + 1][l], rows[i + 1][k]];
+          const [ax, ay, az] = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+          const [bx, by, bz] = [s[0] - q[0], s[1] - q[1], s[2] - q[2]];
+          const face = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+          for (const v of corners) for (let j = 0; j < 3; j++) normals[v * 3 + j] += face[j];
+          const [a, b, d, e] = corners.map((v) => base + v);
+          idx.push(a, b, d, a, d, e);
+        }
+      rows.forEach((row, i) =>
+        row.forEach((p, k) => {
+          const v = normals.subarray((i * n + k) * 3, (i * n + k) * 3 + 3);
+          const l = Math.hypot(...v) || 1;
+          pos.push(p[0], p[1], p[2]);
+          nor.push((v[0] / l) * 127, (v[1] / l) * 127, (v[2] / l) * 127, 0);
+          c.setHex(hex(i, k));
+          col.push(c.r * 255, c.g * 255, c.b * 255, this.open(p) * 255);
+          tex.push(gloss, stripe?.(i) ?? 0, code);
+        }),
+      );
+      if (bold) chunk.bold.push([start, idx.length]);
+    };
+  }
+
   /** Which of these upright posts something in relief gets in the way of. (After `build`.) */
   touches(posts: { x: number; z: number; r: number; y0: number; y1: number }[]): boolean[] {
     const hit = posts.map(() => false);
@@ -356,7 +415,7 @@ export class HdMasonry extends Masonry {
         m.position.copy(lod.position).negate();
         m.castShadow = m.receiveShadow = true;
         m.name = from ? `walls ${key}` : `relief ${key}`;
-        if (!from) thinShadow(m);
+        if (!from) thinShadow(m, c.bold);
         lod.addLevel(m, from, 0.04);
         meshes.push(m);
       }
@@ -378,13 +437,16 @@ const THIN = 0.16;
  * Relief throws its whole shadow close by. In the wide shadow map behind that, only what is broad
  * enough to show is drawn: most of a front is mouldings and window bars a few centimetres wide.
  */
-function thinShadow(m: THREE.Mesh) {
+function thinShadow(m: THREE.Mesh, bold: [from: number, to: number][]) {
   const index = m.geometry.index!;
   const at = m.geometry.getAttribute('position').array;
   const [broad, thin]: number[][] = [[], []];
+  let next = 0;
   for (let i = 0; i < index.count; i += 3) {
+    while (next < bold.length && bold[next][1] <= i) next++;
+    const kept = next < bold.length && bold[next][0] <= i;
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    (width(at, a * 3, b * 3, c * 3) < THIN ? thin : broad).push(a, b, c);
+    (!kept && width(at, a * 3, b * 3, c * 3) < THIN ? thin : broad).push(a, b, c);
   }
   (index.array as Uint32Array).set(broad);
   (index.array as Uint32Array).set(thin, broad.length);

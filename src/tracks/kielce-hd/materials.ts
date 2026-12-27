@@ -17,6 +17,8 @@ import {
  */
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /** Clothes and skin: how glossy, and where between two white stripes. */
+  cloth: 54,
   /** Smooth new render over insulation. */
   render: 55,
   /** Blocks of flats from afar: storeys and rooms, on the side of the loggias and the other. */
@@ -290,6 +292,18 @@ if (code < 32) {
   glass = 1.0 - joint;
   coat = 0.3 * glass;
   askew = (vec2(luck(floor(q)), luck(floor(q) + 9.1)) - 0.5) * 0.6;
+} else if (code == 54) {
+  float s = vSurface.y;
+  float w = fwidth(s) * 0.7 + 1e-4;
+  float stripe = smoothstep(0.25 - w, 0.25 + w, abs(fract(s) - 0.5)) * step(0.01, s);
+  tone = mix(tone, vec3(0.75), stripe * (1.0 - smoothstep(0.4, 1.0, w)));
+  float soft = 1.0 - smoothstep(0.05, 0.3, vSurface.x);
+  // Soft folds. (By the place, not by the face: the limbs are round.)
+  vec3 q3 = vWorld * vec3(9.0, 21.0, 9.0);
+  vec2 fold = vec2(sin(q3.x + q3.y + 2.0 * sin(q3.z)), sin(q3.z - q3.y * 0.8 + 2.0 * sin(q3.x)));
+  bump = fold * 0.12 * soft;
+  tone *= 1.0 + 0.05 * (fold.x + fold.y) * soft;
+  rough = mix(0.95, 0.22, vSurface.x);
 } else if (code < 63) {
   int m = code - 32;
   vec2 at = flatAt / SIZES[m];

@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { updateSettings } from '../src/settings';
 import { getTrack } from '../src/tracks';
 import { prepareTrack, trackProgress, trackReady } from '../src/tracks/assets';
-import { kielceAssets, spendKielce, unpackKielce } from '../src/tracks/kielce-hd/assets';
+import {
+  kielceAssets,
+  kielceSpent,
+  spendKielce,
+  unpackKielce,
+} from '../src/tracks/kielce-hd/assets';
 import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
 import { CODE } from '../src/tracks/kielce-hd/materials';
 import { drop, moved, sendOnce, sendPictureOnce } from '../src/util/memory';
@@ -22,7 +28,10 @@ const corners = (n: THREE.Object3D, name: RegExp) => {
 };
 
 describe('Kielce High-Res on a phone', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    updateSettings({ graphics: 'auto' });
+  });
 
   /** Some device, on which pictures are but empty. */
   const on = (device: { touch: boolean; deviceMemory?: number }) => {
@@ -79,9 +88,21 @@ describe('Kielce High-Res on a phone', () => {
     const mac = await open({ touch: false });
     expect(mac.light).toBe(false);
     expect(mac.colours.width).toBe(1024);
+    // A computer with little memory gets the lighter form, unless the player wants all of it.
+    expect((await open({ touch: false, deviceMemory: 4 })).light).toBe(true);
+    updateSettings({ graphics: 'full' });
     const laptop = await open({ touch: false, deviceMemory: 4 });
     expect(laptop.light).toBe(false);
     expect(laptop.colours.width).toBe(512);
+  });
+
+  it('is unpacked again when other graphics are chosen', async () => {
+    expect((await open({ touch: false })).light).toBe(false);
+    expect(kielceSpent()).toBe(false);
+    updateSettings({ graphics: 'light' });
+    expect(kielceSpent()).toBe(true);
+    expect((await open({ touch: false })).light).toBe(true);
+    expect(kielceSpent()).toBe(false);
   });
 
   it('decodes a few pictures at a time, and lets go of the pack', async () => {

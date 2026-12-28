@@ -1,3 +1,5 @@
+import { getSettings } from '../settings';
+
 /** What the thumbs are doing, as the input mapping sees it. */
 export interface TouchState {
   /** -1..1, + = left (like KartInput). */
@@ -82,6 +84,18 @@ export function isTouchDevice(force: string | null = null): boolean {
   return globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
 }
 
-/** Is it a phone or a tablet, whose browser closes a page that takes too much memory? */
-export const isLight = (): boolean =>
-  isTouchDevice(new URLSearchParams(globalThis.location?.search).get('touch'));
+/** With no more memory than this (GB) a computer gets the tracks' lighter form, too. */
+const LITTLE_MEMORY = 4;
+
+/**
+ * Do the big tracks come in their lighter form? On a phone or a tablet, whose browser closes a page
+ * that takes too much memory; where the light graphics are chosen; and, if nothing is, on a
+ * computer with little memory (as far as the browser tells).
+ */
+export function isLight(): boolean {
+  const search = new URLSearchParams(globalThis.location?.search);
+  if (isTouchDevice(search.get('touch'))) return true;
+  const { graphics } = getSettings();
+  const memory = (globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory;
+  return graphics === 'light' || (graphics === 'auto' && (memory ?? Infinity) <= LITTLE_MEMORY);
+}

@@ -75,21 +75,22 @@ export class Lighting {
   }
 
   focus(p: THREE.Vector3): void {
-    if (!(this.sun instanceof THREE.DirectionalLight)) return this.spare();
+    this.spare();
+    if (!(this.sun instanceof THREE.DirectionalLight)) return;
     this.sun.position.copy(p).add(this.offset);
     this.sun.target.position.copy(p);
   }
 
-  /** Far-reaching shadows: shorter and coarser ones where the GPU can't keep up. */
+  /** Coarser shadows, and far-reaching ones shorter, where the GPU can't keep up. */
   private spare(): void {
     const { sun } = this;
-    if (sun instanceof THREE.DirectionalLight) return;
     const strain = strainOf(sun.parent);
     if (strain === this.strain) return;
     this.strain = strain;
     const { shadow } = sun;
-    shadow.camera.far = Math.min(shadow.camera.far, [Infinity, 120, 80, 50][strain]);
-    if (strain < 2) return;
+    if (!(sun instanceof THREE.DirectionalLight))
+      shadow.camera.far = Math.min(shadow.camera.far, [Infinity, 120, 80, 50][strain]);
+    if (strain < 2 || shadow.mapSize.x <= 1024) return;
     shadow.mapSize.set(1024, 1024);
     shadow.map?.dispose();
     shadow.map = null;

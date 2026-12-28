@@ -4,6 +4,9 @@ import { isTrackId, type TrackId } from './tracks/types';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const DIFFICULTIES: readonly Difficulty[] = ['easy', 'normal', 'hard'];
+/** `auto`: as much as the GPU can draw in time. `full`: everything, always. `light`: the least. */
+export type Graphics = 'auto' | 'full' | 'light';
+export const GRAPHICS: readonly Graphics[] = ['auto', 'full', 'light'];
 export const NAME_MAX = 12;
 export const SETTINGS_KEY = 'wk.settings';
 
@@ -16,6 +19,9 @@ export interface Settings {
   powerUps: boolean;
   difficulty: Difficulty;
   track: TrackId;
+  graphics: Graphics;
+  /** Has the player put away the note that the browser draws without the GPU? */
+  gpuNoteSeen: boolean;
   /** 0..1 */
   musicVolume: number;
   sfxVolume: number;
@@ -29,6 +35,8 @@ export const DEFAULT_SETTINGS: Settings = {
   powerUps: true,
   difficulty: 'normal',
   track: 'coastal',
+  graphics: 'auto',
+  gpuNoteSeen: false,
   musicVolume: 0.6,
   sfxVolume: 0.8,
   muted: false,
@@ -55,6 +63,8 @@ export function sanitize(raw: unknown): Settings {
       ? (r.difficulty as Difficulty)
       : d.difficulty,
     track: isTrackId(r.track) ? r.track : d.track,
+    graphics: GRAPHICS.includes(r.graphics as Graphics) ? (r.graphics as Graphics) : d.graphics,
+    gpuNoteSeen: typeof r.gpuNoteSeen === 'boolean' ? r.gpuNoteSeen : d.gpuNoteSeen,
     musicVolume: clamp01(r.musicVolume, d.musicVolume),
     sfxVolume: clamp01(r.sfxVolume, d.sfxVolume),
     muted: typeof r.muted === 'boolean' ? r.muted : d.muted,

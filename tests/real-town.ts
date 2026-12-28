@@ -162,7 +162,8 @@ export function checkTown(
       } else view.update(5);
       view.dispose();
       expect(scene.children).not.toContain(view.group);
-    }, 30_000);
+      // (Kielce High-Res takes 18 to 32 s to build on CI, as fast as the machine happens to be.)
+    }, 90_000);
   });
 
   describe(`true-scale ${name} racing`, () => {

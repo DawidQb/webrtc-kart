@@ -4,7 +4,7 @@ The track _Kielce High-Res_ drives the lap of the true-scale Kielce
 ([its map](../real-map/README.md)), with a turn round Plac Artystów to meet Kiełek the boar
 (`src/tracks/kielce-hd/lap.ts`), and with photographed materials, sky, leaves, windows and house
 fronts. They lie in `packs/kielce-hd/`, which the build turns into one file, `kielce-hd.pack`
-(about 29 MB). The game downloads it when somebody picks the track, not before, and the browser
+(about 33 MB). The game downloads it when somebody picks the track, not before, and the browser
 keeps it. On the protected site it is encrypted like the game.
 
 The pictures are committed, so you only need this to change them:
@@ -27,6 +27,18 @@ House fronts are straightened to the front's corners, evenly lit, and freed of w
 them (lamp posts, flags, people) by copying the neighbouring bay. No person and no number plate is
 left in them.
 
+What stands out of these fronts is modelled by hand in `src/tracks/kielce-hd/carved-rynek.ts` and
+`carved-sienkiewicza.ts`: which mouldings, columns, balconies, brackets and so on, and where they
+are in the picture (in % of it). `carver.ts` and `mouldings.ts` make them, and give each the colours
+the photograph has there. What stood before a wall, or is a body of its own now, such as the bars of a
+balcony, is covered by a clean piece of the same wall (`patches`); the depths are estimated. The
+griffins, the year and the crest of the bank are carved after their brightness in the picture:
+
+```sh
+python scripts/kielce-hd/reliefs.py packs/kielce-hd > src/tracks/kielce-hd/reliefs.ts
+npx prettier --write src/tracks/kielce-hd/reliefs.ts
+```
+
 ## Sources and licences
 
 Materials, sky, leaves and shop rooms are from [Poly Haven](https://polyhaven.com), all
@@ -34,26 +46,41 @@ Materials, sky, leaves and shop rooms are from [Poly Haven](https://polyhaven.co
 
 The photographs of Kielce are from Wikimedia Commons:
 
-| Photograph                                                                                                                       | Author                                  | Licence                                                                      | What is taken from it              |
-| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- |
-| [Dom na ul. Sienkiewicza 44 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%281%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a balcony window                   |
-| [Dom na ul. Sienkiewicza 44 (2)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%282%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | the front of no. 44, a shop window |
-| [Dom na ul. Sienkiewicza 44 (3)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%283%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
-| [Dom na ul. Sienkiewicza 52 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_52_%281%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | three windows                      |
-| [Zabudowa ul. Sienkiewicza (1) (jw16)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%281%29_%28jw16%29.JPG) | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
-| [Zabudowa ul. Sienkiewicza (12)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%2812%29_%28jw14%29.JPG)      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a shop window                      |
-| [Kamienica ul. Sienkiewicza nr 6 Kielce](https://commons.wikimedia.org/wiki/File:Kamienica_ul._Sienkiewicza_nr_6_Kielce.jpg)     | Robert Niedźwiedzki                     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)                    | two windows                        |
-| [Kielce - Sienkiewicza 19](https://commons.wikimedia.org/wiki/File:Kielce_-_Sienkiewicza_19_-_15.10.2026_15-04-51.jpg)           | Radosław Drożdżewski (User:Zwiadowca21) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | a glass door                       |
-| [Kielce Rynek 3 dom 03](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_03.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 3 dom 05](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_05.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 5 dom 04](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_5_dom_04.jpg)                                       | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 10 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_10_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 11 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_11_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 14 dom 02](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_14_dom_02.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Rynek 15 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_15_dom_01.jpg)                                     | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Kamienica Saskich 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_Saskich_01.jpg)                           | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Kamienica Sołtyków 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_So%C5%82tyk%C3%B3w_01.jpg)               | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
-| [Kielce Hotel Bristol 02](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Bristol_02.jpg)                                   | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| Photograph                                                                                                                                            | Author                                  | Licence                                                                      | What is taken from it              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------- |
+| [Dom na ul. Sienkiewicza 44 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%281%29_%28jw14%29.JPG)                           | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a balcony window                   |
+| [Dom na ul. Sienkiewicza 44 (2)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%282%29_%28jw14%29.JPG)                           | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | the front of no. 44, a shop window |
+| [Dom na ul. Sienkiewicza 44 (3)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_44_%283%29_%28jw14%29.JPG)                           | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
+| [Dom na ul. Sienkiewicza 52 (1)](https://commons.wikimedia.org/wiki/File:Dom_na_ul._Sienkiewicza_52_%281%29_%28jw14%29.JPG)                           | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | three windows                      |
+| [Zabudowa ul. Sienkiewicza (1) (jw16)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%281%29_%28jw16%29.JPG)                      | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | two windows                        |
+| [Zabudowa ul. Sienkiewicza (12)](https://commons.wikimedia.org/wiki/File:Zabudowa_ul._Sienkiewicza_%2812%29_%28jw14%29.JPG)                           | Justynaw14                              | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a shop window                      |
+| [Kamienica ul. Sienkiewicza nr 6 Kielce](https://commons.wikimedia.org/wiki/File:Kamienica_ul._Sienkiewicza_nr_6_Kielce.jpg)                          | Robert Niedźwiedzki                     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)                    | two windows                        |
+| [Kielce - Sienkiewicza 19](https://commons.wikimedia.org/wiki/File:Kielce_-_Sienkiewicza_19_-_15.10.2026_15-04-51.jpg)                                | Radosław Drożdżewski (User:Zwiadowca21) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | a glass door                       |
+| [Kielce Rynek 3 dom 03](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_03.jpg)                                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 3 dom 05](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_3_dom_05.jpg)                                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 5 dom 04](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_5_dom_04.jpg)                                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 10 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_10_dom_01.jpg)                                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 11 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_11_dom_01.jpg)                                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 14 dom 02](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_14_dom_02.jpg)                                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Rynek 15 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Rynek_15_dom_01.jpg)                                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Kamienica Saskich 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_Saskich_01.jpg)                                                | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Kamienica Sołtyków 01](https://commons.wikimedia.org/wiki/File:Kielce_Kamienica_So%C5%82tyk%C3%B3w_01.jpg)                                    | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Hotel Bristol 02](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Bristol_02.jpg)                                                        | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the whole front                    |
+| [Kielce Sienkiewicza 15 dom 08](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_15_dom_08.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 15                |
+| [Kielce Sienkiewicza 15 dom 04](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_15_dom_04.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | its corner with Duża               |
+| [Kielce Sienkiewicza 15 dom 02](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_15_dom_02.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the shop under that corner         |
+| [Kielce Sienkiewicza 30 dom 07](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_30_dom_07.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 30                |
+| [Kielce Budynek Teatru im. Stefana Żeromskiego 04](https://commons.wikimedia.org/wiki/File:Kielce_Budynek_Teatru_im._Stefana_%C5%BBeromskiego_04.jpg) | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the middle of the theatre          |
+| [Kielce Budynek Teatru im. Stefana Żeromskiego 02](https://commons.wikimedia.org/wiki/File:Kielce_Budynek_Teatru_im._Stefana_%C5%BBeromskiego_02.jpg) | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the wings of the theatre           |
+| [Kielce Sienkiewicza 36 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_36_dom_01.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 36                |
+| [Kielce Sienkiewicza 36 dom 04](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_36_dom_04.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | its side in Leśna                  |
+| [Kielce Sienkiewicza 38 dom 01](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_38_dom_01.jpg)                                            | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 38                |
+| [PL Kielce Sienkiewicza 38 dom](https://commons.wikimedia.org/wiki/File:PL_Kielce_Sienkiewicza_38_dom.jpg)                                            | Nutaj                                   | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | its ground floor                   |
+| [Kielce Sienkiewicza 40 dom z oficyną 01](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_40_dom_z_oficyn%C4%85_01.jpg)                   | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 40                |
+| [PL Kielce Sienkiewicza 40 dom](https://commons.wikimedia.org/wiki/File:PL_Kielce_Sienkiewicza_40_dom.jpg)                                            | Nutaj                                   | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | a balcony, its ground floor        |
+| [Kielce Hotel Versal 05](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Versal_05.jpg)                                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 31                |
+| [Kielce Sienkiewicza 47 Bank 07](https://commons.wikimedia.org/wiki/File:Kielce_Sienkiewicza_47_Bank_07.jpg)                                          | Zala                                    | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)              | the front of no. 47                |
+| [Bank,ul.Sienkiewicza 47 - Asirek 132](https://commons.wikimedia.org/wiki/File:Bank%2Cul.Sienkiewicza_47_-_Asirek_132.jpg)                            | Asirekas                                | [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en) | its ground floor                   |
 
 The blocks of flats on **Słoneczne Wzgórze** (`src/tracks/kielce-hd/flats.ts`) are built, not
 photographed. Their colours, the pairs of loggias, the bands under the roofs and the lift houses
@@ -83,6 +110,11 @@ More things are built after photographs, none of which is in the game:
   on its northern side, the way under the bridge and the lower doors follow a photograph on
   [Kieleckie Inwestycje](https://inwestycje.kielce.pl/galeria-korona-kielce/), their lines
   OpenStreetMap. How deep the plaza lies is guessed;
+- the **copper domes** on the corners of Hotel Versal and of Sienkiewicza 19 (`domes.ts`):
+  [642698 Kielce hotel Versal](https://commons.wikimedia.org/wiki/File:642698_Kielce_hotel_Versal.JPG) by Dawid Galus,
+  [CC BY-SA 3.0 pl](https://creativecommons.org/licenses/by-sa/3.0/pl/deed.en),
+  [Kielce Hotel Versal 03](https://commons.wikimedia.org/wiki/File:Kielce_Hotel_Versal_03.jpg) by Zala,
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and the photograph of no. 19 in the table;
 - the **lamps** of Sienkiewicza and the Rynek (`lamps.ts`): photographs of the street by Radosław
   Drożdżewski and Zala, among them those in the table;
 - the **pyramid** at the corner of Warszawska and aleja Tysiąclecia (`gate.ts`), which is the gate of
@@ -118,6 +150,13 @@ here come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL). 
 the colours of the barriers, which way the arms of the lamps point, and the pumps under the roofs.
 The rows of shops in the **pavilions** (`relief.ts`) are made up, but for where they stand.
 
+What stands on the **pavements** (`pavement-map.ts`, `pavement.ts`, `cafe.ts`): the bins, benches, stands
+for bicycles, hydrants, parking meters, parcel lockers, stops and cafés are where Overture Maps has
+them, too. Guessed: the scooters, the boxes for power and post, the covers and gullies in the road, the
+flowerpots and the boards with menus. Guessed as well: what is on the **roofs** (`roofs.ts`), as there are
+no pictures from above, and all **traces of use** (`wear.ts`, `materials.ts`, `street.ts`): streaks under
+the sills, patches and oil on the roads, worn lawns, posters and graffiti, whose words are made up.
+
 The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
 served to look at, and must not be copied into the pack.
 
@@ -145,5 +184,5 @@ Their ten fonts are the unchanged `latin` and `latin-ext` files of the
 - **Panoramax** and **KartaView** had nothing along the lap in December 2026.
 
 All of the pictures in the table above were cropped, straightened, relit and scaled down. What is made from a CC BY-SA
-photograph stays under the same licence: these are `bristol.jpg`, `rynek*.jpg`,
-`sienkiewicza44.jpg` and `pictures.webp` in `packs/kielce-hd/`.
+photograph stays under the same licence: these are `bank.jpg`, `bristol.jpg`, `lesna18.jpg`, `rynek*.jpg`,
+`sienkiewicza*.jpg`, `teatr*.jpg`, `versal.jpg` and `pictures.webp` in `packs/kielce-hd/`.

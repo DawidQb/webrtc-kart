@@ -415,6 +415,7 @@ function building(
           );
       m.goto(cx, cz);
     }
+    m.roof?.({ b, ring, plan, top: top + parapet - 0.3, pitch: 0, hex: roof });
     return;
   }
   const half = plan.kind === 'wings' ? Math.max(...plan.wings.map((w) => w.half)) : plan.half;
@@ -434,6 +435,7 @@ function building(
     const out = ring.map(([x, z]) => Math.min(...sides.map(([a, b, c]) => a * x + b * z + c)));
     look.top += Math.min(0.6, Math.max(0, -Math.min(...out))) * pitch;
   }
+  m.roof?.({ b, ring, plan, top: look.top, pitch, hex: roof });
   if (plan.kind === 'tent') tentRoof(m, plan.ring, look, plan.party);
   else if (plan.kind === 'skirt') skirtRoof(m, plan, look);
   else
@@ -489,6 +491,7 @@ function building(
       const y = top + pitch * (hv - Math.abs(v));
       const a = Math.atan2(uz, ux);
       const brick = palace || b.look % 2 ? 0x9a5a44 : 0xd2cabb;
+      if (m.roof && !palace) continue;
       m.box(x, y - 0.6, z, [0.75, 1.9, 0.55], a, 'stone', brick, 1.6);
       m.box(x, y + 1.3, z, [0.95, 0.12, 0.75], a, 'concrete', 0x8c8880);
     }

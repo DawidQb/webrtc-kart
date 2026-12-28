@@ -15,19 +15,27 @@ import { parkCars } from '../real-town/vehicles';
 import type { Track } from '../track';
 import { kielceAssets } from './assets';
 import { buildBoards } from './boards';
+import { buildCafes } from './cafe';
+import { Decals } from './decals';
 import { buildEstate, buildShrubs } from './estate';
 import { groundUnder } from './footing';
 import { HOLES, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
 import { HdMasonry, RELIEF_TO } from './masonry';
 import { townMaterial } from './materials';
+import { buildPavement } from './pavement';
 import { supporter } from './people';
+import { buildDomes } from './domes';
+import { buildRoofs, mallRoofs } from './roofs';
+import { Nooks } from './shade';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
 import { hdGround, hdRoadMaterials, streetTextures } from './street';
+import { tiles } from './tiles';
 import { KIELCE_HD } from './town';
 import { buildTraffic } from './traffic';
 import { hdFoliage } from './trees';
 import { buildCars } from './cars';
+import { pasteAndSpray } from './wear';
 
 /** Panes that one can see through, with the sky in them: those of the bus shelters. */
 function glassPanes(panes: HdMasonry['panes']): THREE.Mesh[] {
@@ -69,11 +77,12 @@ export function buildKielceHd(
     }
   };
   const town = KIELCE_HD;
-  // (This track has its own lamps with a crook, and its own boards over the shops.)
+  // (This track has its own lamps with a crook, its own boards over the shops, and bus stops.)
   const lamps = town.lamps.filter((l) => l.kind !== 'crook');
   const plain = Object.create(town, {
     lamps: { value: lamps },
     shops: { value: undefined },
+    busStops: { value: [] },
   }) as Town;
   const assets = kielceAssets();
   const { light, fog } = t.def.theme;
@@ -85,7 +94,7 @@ export function buildKielceHd(
   const [, colours, normals] = walls.textures;
   const street = streetTextures(assets);
   const land = hdGround(t, town, street.pairs, { colours, normals }, HOLES);
-  add(groundMesh(terrain, land.material), koronaFloor(terrain, land.floor));
+  add(...tiles(groundMesh(terrain, land.material), 1000), koronaFloor(terrain, land.floor));
   const water = buildWater(t, town, terrain);
   add(water.mesh);
 
@@ -97,9 +106,14 @@ export function buildKielceHd(
 
   const masonry = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
   const free = freeGround(town.map);
+  masonry.common = true;
   const fronts = buildTown(masonry, t, town, terrain);
+  masonry.common = false;
   town.landmarks(masonry, t, terrain);
   walls.kiteTop.value = masonry.kiteTop;
+  buildRoofs(masonry);
+  buildDomes(masonry);
+  mallRoofs(masonry, terrain);
   const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
   // (A pavilion's signs hang higher up than those of the town houses.)
   const rows = masonry.parades.map(({ a, b, y }) => ({
@@ -113,6 +127,10 @@ export function buildKielceHd(
   disposables.push(...boards.textures);
   const ground = groundUnder(t, town, terrain);
   const traffic = buildTraffic(masonry, t, town, free, ground, streets);
+  const decals = new Decals();
+  const cabinets = buildPavement(masonry, t, town, free, ground, streets, decals);
+  pasteAndSpray(masonry, t, town, free, ground, decals, cabinets);
+  buildCafes(masonry, decals);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
@@ -127,6 +145,9 @@ export function buildKielceHd(
   // (Added again within a LOD, which takes them out of the group itself.)
   group.add(...built.filter((o) => !o.castShadow).map(nearOnly));
   streetLamps(masonry, t, town, free);
+  const pictures = decals.build();
+  add(pictures.mesh);
+  disposables.push(pictures.texture);
   add(...glassPanes(masonry.panes));
   const near = masonry.buildNear(walls.material);
   group.add(...near.lods);
@@ -159,6 +180,22 @@ export function buildKielceHd(
     for (const lod of trees.lods) lod.until(foliage.until! * share);
     for (const m of grass.meshes) m.visible = strain < 2;
   };
+  // Shade in the nooks between all this (but not in the trees: they are nothing but nooks).
+  const nooks = new Nooks(group);
+  group.traverse((o) => {
+    if (
+      !(o instanceof THREE.Mesh) ||
+      !/^(ground|korona|road|town|relief|walls|cars|traffic|shop)/.test(o.name)
+    )
+      return;
+    const materials = [o.material].flat() as THREE.Material[];
+    // (Railings and signs are cut out of whole sheets by their pictures. These would be walls.)
+    if (materials.some((m) => m.transparent || m.alphaTest > 0)) return;
+    nooks.casts(o);
+    for (const m of materials) if (m instanceof THREE.MeshStandardMaterial) nooks.on(m);
+  });
+  add(nooks.mesh);
+  disposables.push(nooks);
   const map = hdLight(assets);
   if (map) disposables.push(map);
   return {

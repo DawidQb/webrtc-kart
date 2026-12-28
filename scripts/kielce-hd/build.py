@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
-from sources import FRONTS, MATERIALS, SHOPS
+from sources import FRONTS, MATERIALS, SHOPS, WALLS
 
 SRC, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 
@@ -300,10 +300,17 @@ FRONT = 1024
 def fronts():
     """<name>.jpg: whole house fronts, straightened, with lamp posts and flags taken away."""
     for name, (photo, corners, patches) in FRONTS.items():
-        im = straighten(photo, corners, (FRONT * 2, FRONT * 2)).resize((FRONT, FRONT), Image.LANCZOS)
-        for (l, t, r, b), (x, y), flip in patches:
+        whole = lambda p, c: straighten(p, c, (FRONT * 2, FRONT * 2)).resize((FRONT, FRONT), Image.LANCZOS)
+        im = whole(photo, corners)
+        for (l, t, r, b), (x, y), flip, *other in patches:
             box = [round(v * FRONT / 100) for v in (x, y, x + r - l, y + b - t)]
-            bit = im.crop(box)
+            bit = (whole(*other[:2]) if other else im).crop(box)
+            if other[2:]:
+                # The two were taken in different light: bring the rest to that of this piece, by the wall
+                # along its upper edge.
+                strip = im.crop((0, box[1], box[2], box[1] + FRONT // 50))
+                to, of = [np.median(linear(np.asarray(i, np.float32)), axis=(0, 1)) for i in (bit.crop((0, 0, *strip.size)), strip)]
+                im = srgb(np.minimum(linear(np.asarray(im, np.float32)) * to / of, 1))
             if flip:
                 bit = ImageOps.mirror(bit)
             # (Soft edges, so that no seam shows.)
@@ -321,7 +328,13 @@ def fronts():
                 near = a[max(0, (i - 2) * q) : (i + 3) * q : 4, max(0, (j - 2) * q) : (j + 3) * q : 4]
                 bright[i, j] = np.percentile(near.reshape(-1, 3), 78, axis=0)
         gain = (np.median(bright, axis=(0, 1)) / np.maximum(bright, 0.02)) ** 0.7
+        if name in WALLS:
+            gain = np.array(WALLS[name], np.float32) * np.median(bright) / np.maximum(bright, 0.02)
         a *= np.dstack([Image.fromarray(gain[..., k]).resize(im.size, Image.BICUBIC) for k in range(3)])
+        if name in WALLS:
+            blue = np.clip((a[..., 2:] - a[..., :1]) / np.maximum(a[..., 2:], 0.02) * 5, 0, 0.85)
+            blue[FRONT * 2 // 3 :] = 0
+            a += (a.mean(2, keepdims=True) * WALLS[name] - a) * blue
         a *= 0.5 / np.percentile((a * [0.3, 0.6, 0.1]).sum(2), 70)
         srgb(np.minimum(a, 1 - 0.1 * np.exp(-a))).save(OUT / f"{name}.jpg", quality=86, optimize=True)
 

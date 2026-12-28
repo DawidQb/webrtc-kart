@@ -17,7 +17,7 @@ const STATION: P2 = [-671.9, -460.4];
 /** Where the boar stands on Plac Artystów. */
 const BOAR: P2 = [-258, 49];
 /** Galeria Echo's glass rotunda. */
-const ROTUNDA: P2 = [1218.3, -973.7];
+export const ROTUNDA: P2 = [1218.3, -973.7];
 
 /** The names on the buildings. */
 export const LETTERS: Lettering[] = [

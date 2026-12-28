@@ -7,7 +7,7 @@ import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
-import { buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
+import { DEAL, buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
 import { isCampus } from '../src/tracks/kielce-hd/campus';
 import { onWheels } from '../src/tracks/kielce-hd/cars';
 import { isNave } from '../src/tracks/kielce-hd/church';
@@ -255,11 +255,7 @@ describe('Kielce High-Res', () => {
     for (const { line, parts } of FRONTS) {
       for (const p of line) expect(off(p)).toBeLessThan(0.3);
       expect(parts.at(-1)!.to).toBe(1);
-      for (const { holes } of parts)
-        for (const [l, o, r, u] of holes) {
-          expect(l).toBeLessThan(r);
-          expect(o).toBeLessThan(u);
-        }
+      parts.reduce((from, { to }) => (expect(to).toBeGreaterThan(from), to), 0);
     }
   });
 
@@ -406,7 +402,7 @@ describe('Kielce High-Res', () => {
     const fronts = buildTown(m, t, KIELCE_HD, terrain);
     const names = DESIGNS.map((d): [string, string, string] => ['', '', d.trade]);
     const signs = KIELCE_HD.signs.map((s) => signPlace(t, s, free));
-    const shops = shopPlaces(t, { on: [0, 1], names }, fronts, free, signs, 97);
+    const shops = shopPlaces(t, { on: [0, 1], names }, fronts, free, signs, DEAL);
     expect(shops.length).toBeGreaterThan(150);
     expect(new Set(shops.map((s) => s.name)).size).toBe(DESIGNS.length);
     // Two of a trade are never in sight of each other.
@@ -750,8 +746,19 @@ describe('Kielce High-Res', () => {
         Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
       );
     for (const p of at) {
-      expect(offLap(p)).toBeGreaterThan(t.wallOffset + 0.15);
+      // (In the row of the barrier where the houses leave no room behind it.)
+      expect(offLap(p)).toBeGreaterThan(t.wallOffset);
       expect(houses.some((h) => contains(h, p))).toBe(false);
+    }
+    // The balconies and cornices of the photographed fronts leave no long stretch without them.
+    for (const side of [1, -1]) {
+      const row = at
+        .map(([x, z]) => t.project(x, 0, z))
+        .filter(({ s, d }) => d * side > 0 && s > 320 && s < 430)
+        .map(({ s }) => s)
+        .sort((a, b) => a - b);
+      const gaps = [320, ...row].map((s, i) => (row[i] ?? 430) - s);
+      expect(Math.max(...gaps)).toBeLessThan(32);
     }
     lamps.mockRestore();
     // Nobody hangs in the air beyond the railing of a bridge (the statues are further off).
@@ -771,6 +778,8 @@ describe('Kielce High-Res', () => {
     expect(lods.length).toBeGreaterThan(50);
     expect(batches).toHaveLength(1);
     expect(batches[0].instanceCount).toBeGreaterThan(300);
+    // (Their bodies have no floor: the sun must not shine through the roof.)
+    expect((batches[0].material as THREE.Material).shadowSide).toBe(THREE.DoubleSide);
     // Every wheel is on the ground, but for a few cars that stand across a step.
     const place = new THREE.Matrix4();
     let adrift = 0;
@@ -794,6 +803,29 @@ describe('Kielce High-Res', () => {
     scene.userData.strain = 0;
     view.update(0);
     expect(far()).toBe(usual);
+    // What belongs to a square of the map lies there: the small things of one are left out as soon
+    // as it is far away, wherever they are.
+    const strays: string[] = [];
+    view.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !/^(town|relief|walls) /.test(o.name)) return;
+      const g = o.geometry as THREE.BufferGeometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (g.boundingSphere!.radius > 260) strays.push(o.name);
+    });
+    expect(strays).toEqual([]);
+    // Railings and signs are cut out of whole sheets by their pictures: these darken no nooks.
+    const shut = new THREE.Layers();
+    shut.set(7);
+    const cutOut: string[] = [];
+    let casts = 0;
+    view.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.layers.test(shut)) return;
+      casts++;
+      for (const m of [o.material].flat() as THREE.Material[])
+        if (m.transparent || m.alphaTest > 0) cutOut.push(o.name);
+    });
+    expect(cutOut).toEqual([]);
+    expect(casts).toBeGreaterThan(1000);
     // What a camera at the start sees of it (without shadows).
     const cam = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 3000);
     const [a, b] = [t.pointAt(2, 0), t.pointAt(30, 0)];

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Kit } from '../kit';
+import type { Building } from './map';
+import type { RoofPlan } from './roof';
 import { buildingAtlas, LAYER } from './textures';
 
 export type LayerName = keyof typeof LAYER;
@@ -27,6 +29,17 @@ export interface FlatsWall {
   floors: number;
 }
 
+/** The roof of a house: its plan, how high its eaves are, and how steep it is. */
+export interface HouseRoof {
+  b: Building;
+  ring: [x: number, z: number][];
+  plan: RoofPlan;
+  /** The level of the eaves; of a flat roof, that of its surface. */
+  top: number;
+  pitch: number;
+  hex: number;
+}
+
 /**
  * Collects textured, coloured faces for everything built of brick, plaster, tiles and
  * concrete. One material draws them all (a texture array picks the surface); the faces are
@@ -42,6 +55,10 @@ export class Masonry {
   readonly cars?: ParkedCar[];
   /** Builds a wall of a block of flats in its own way, with balconies and what is on the roof. */
   flats?(w: FlatsWall): void;
+  /** Puts chimneys and all else on a house's roof in its own way. */
+  roof?(r: HouseRoof): void;
+  /** Builds a café table under a parasol of this colour in its own way. */
+  cafe?(x: number, y: number, z: number, hex: number): void;
   /** The bays of the wall that follows from which one steps out on a balcony. */
   ways: number[] = [];
   /** What follows is lacquered sheet, not plaster. */

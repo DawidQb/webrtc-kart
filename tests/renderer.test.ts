@@ -56,6 +56,22 @@ describe('ResolutionGovernor', () => {
     expect(g.strain).toBe(3);
   });
 
+  it('lets a track leave out its extra first, once, before the resolution goes down', () => {
+    const g = new ResolutionGovernor(1.25);
+    const slow = (n: number) => {
+      const changes: (number | null)[] = [];
+      for (let i = 0; i < n; i++) changes.push(g.sample(1 / 30, true));
+      return changes.filter((r) => r !== null);
+    };
+    expect(slow(50)).toEqual([]);
+    expect([g.spared, g.ratio, g.strain]).toEqual([true, 1.25, 0]);
+    expect(slow(50)).toEqual([1]);
+    // Without one, it goes straight for the resolution.
+    const plain = new ResolutionGovernor(1.25);
+    expect(feed(plain, 1 / 30, 50)).toEqual([1]);
+    expect(plain.spared).toBe(false);
+  });
+
   it('on a phone, leaves an even 30 fps alone (Low Power Mode), but not an uneven one', () => {
     const phone = () => new ResolutionGovernor(2, 1, 0.25, true);
     expect(feed(phone(), 1 / 30, 1000)).toEqual([]);

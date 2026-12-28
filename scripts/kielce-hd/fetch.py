@@ -66,9 +66,12 @@ def main() -> None:
         jobs += [pool.submit(save, root / "shops" / f"{n}.hdr", f"{hdr}/2k/{n}_2k.hdr") for n in SHOPS]
         for j in jobs:
             j.result()
-    # One at a time, as Commons asks.
+    # One at a time and slowly, as Commons asks.
     for name, photo in PHOTOS.items():
-        save(root / "photos" / f"{name}.jpg", photo["url"])
+        path = root / "photos" / f"{name}.jpg"
+        if not path.exists():
+            save(path, photo["url"])
+            time.sleep(3)
 
 
 main()

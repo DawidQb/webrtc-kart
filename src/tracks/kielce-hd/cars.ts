@@ -619,6 +619,8 @@ function draw(m: Model, c: CanvasRenderingContext2D, k: CanvasRenderingContext2D
 
 function carPaint(map: THREE.DataArrayTexture): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.25 });
+  // (A body has no floor: by its inner sides alone the sun would shine right through its roof.)
+  material.shadowSide = THREE.DoubleSide;
   material.onBeforeCompile = (s) => {
     s.uniforms.carMap = { value: map };
     s.vertexShader = s.vertexShader

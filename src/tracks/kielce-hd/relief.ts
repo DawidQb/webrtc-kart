@@ -1,5 +1,7 @@
+import { SUN } from './lap';
 import { CODE } from './materials';
 import { WINDOWS, ROOMS, type WindowName } from './names';
+import { RUNS } from './runs';
 
 /**
  * House walls in relief: windows set into the wall, with sills, surrounds, cornices and
@@ -7,8 +9,18 @@ import { WINDOWS, ROOMS, type WindowName } from './names';
  * (../real-town/textures.ts), which take over in the distance.
  */
 
-/** Takes a polygon: its corners, texture coordinates, material, colour, and how open it lies. */
-export type Put = (p: number[][], uv: number[][], code: number, hex: number, open?: number) => void;
+/**
+ * Takes a polygon: its corners, texture coordinates, material, colour, how open it lies, and which
+ * way it faces at each corner, if it is part of something round.
+ */
+export type Put = (
+  p: number[][],
+  uv: number[][],
+  code: number,
+  hex: number,
+  open?: number,
+  normals?: number[][],
+) => void;
 
 /** A stretch of wall seen from outside: from its left end, in metres along, up and out. */
 export class Wall {
@@ -133,6 +145,29 @@ export interface Opening {
 const ARCH = 10;
 const HAIR = 0.003;
 
+/** What rain does to a wall. */
+export interface Rain {
+  /** How dirty the house is: 0 where it was painted last year, 1 where nobody ever did. */
+  dirt: number;
+  /** How far below the top of the wall leaks begin (m). */
+  eaves?: number;
+  /** How far the sills reach beyond the windows (m). */
+  sill?: number;
+  /** The windows of the storey above, whose sills drip on this one. */
+  above?: Opening[];
+}
+
+/**
+ * The number of what runs down from this end of the window's sill (see CODE.stained), or 0.
+ * Under many a window there is next to nothing, and hardly ever the same at both its ends.
+ */
+function trail(w: Wall, { u, y0 }: Opening, side: number, dirt: number): number {
+  const luck = (n: number) => hash(w.from[0], w.from[2], u, y0 + w.from[1], side, n);
+  if (luck(1) > 0.8 * Math.sqrt(dirt)) return 0;
+  const much = Math.min(7, Math.round(7 * Math.sqrt(dirt) * (0.3 + 0.9 * luck(3))));
+  return much && much * RUNS + Math.floor(luck(2) * RUNS);
+}
+
 /** The wall between y0 and y1 with holes in it, and what is in them. */
 export function pierced(
   w: Wall,
@@ -140,27 +175,68 @@ export function pierced(
   y1: number,
   holes: Opening[],
   code = CODE.material('plaster'),
+  rain: Rain = { dirt: 0.25 },
 ): void {
   // (The pieces lap over each other by a hair, or the dark would show between them.)
-  const wall = ([a, b, c, d]: Rect) => w.panel([a - HAIR, b - HAIR, c + HAIR, d + HAIR], 0, code);
+  const grown = ([a, b, c, d]: Rect): Rect => [a - HAIR, b - HAIR, c + HAIR, d + HAIR];
+  const wall = (r: Rect) => w.panel(grown(r), 0, code);
   const hs = [...holes].sort((a, b) => a.u - b.u);
   if (!hs.length) return wall([0, y0, w.length, y1]);
-  const lo = Math.min(...hs.map((h) => h.y0));
   const hi = Math.max(...hs.map((h) => h.y1));
-  wall([0, y0, w.length, lo]);
-  wall([0, hi, w.length, y1]);
-  let at = 0;
-  for (const h of hs) {
+  const dirt = code === CODE.material('plaster') ? rain.dirt : 0;
+  /** Where the eaves may leak on the wall. */
+  const top = w.height - (rain.eaves ?? 0.3);
+  const leaks = dirt > 0 && y1 > w.height - 0.01;
+  const number =
+    Math.round(dirt * 7) * RUNS + Math.floor(hash(w.from[0], w.from[2], w.length) * RUNS);
+  const high = (r: Rect) => {
+    if (!leaks) return wall(r);
+    const [a, b, c, d] = grown(r);
+    w.panel([a, b, c, d], 0, CODE.leaking, w.hex, 1, [number, top - d, number, top - b]);
+  };
+  /** Half way to its neighbours the wall is each window's: its sill drips on what is below it. */
+  const under = (all: Opening[], b: number, d: (h: Opening) => number) => {
+    let left = 0;
+    all.forEach((h, k) => {
+      const next = all[k + 1];
+      const right = next ? (h.u + h.w / 2 + next.u - next.w / 2) / 2 : w.length;
+      const dry = h.way || h.window === 'balcony';
+      const [l, r] = [-1, 1].map((side) => (dry ? 0 : trail(w, h, side, dirt)));
+      const half = h.w / 2 + (rain.sill ?? 0.06);
+      const drips = (rect: Rect, id: number, side: number) => {
+        if (!id) return wall(rect);
+        const [a, y, c, z] = grown(rect);
+        const at = (x: number) => half - side * (x - h.u) + 64 * id;
+        w.panel([a, y, c, z], 0, CODE.stained, w.hex, 1, [at(a), h.y0 - z, at(c), h.y0 - y]);
+      };
+      if (l || r) {
+        drips([left, b, h.u, d(h)], l, -1);
+        drips([h.u, b, right, d(h)], r, 1);
+      } else wall([left, b, right, d(h)]);
+      left = right;
+    });
+  };
+  if (leaks || !rain.above?.length) high([0, hi, w.length, y1]);
+  else
+    under(
+      [...rain.above].sort((a, b) => a.u - b.u),
+      hi,
+      () => y1,
+    );
+  under(hs, y0, (h) => h.y0);
+  let left = 0;
+  hs.forEach((h, k) => {
     const [a, b] = [h.u - h.w / 2, h.u + h.w / 2];
-    wall([at, lo, a, hi]);
-    wall([a, lo, b, h.y0]);
-    wall([a, h.y1, b, hi]);
-    at = b;
+    const right = k + 1 < hs.length ? (b + hs[k + 1].u - hs[k + 1].w / 2) / 2 : w.length;
+    high([left, h.y0, a, hi]);
+    high([b, h.y0, right, hi]);
+    high([a, h.y1, b, hi]);
+    left = right;
     const deep = h.deep ?? 0.16;
     w.panel([a, h.y0, b, h.y1], -deep, picture(h.window), 0xffffff, 0.8);
     if (!h.arch) {
       w.reveal([a, h.y0, b, h.y1], deep);
-      continue;
+      return;
     }
     // A round head: the spandrels over it, and the curve's own depth.
     const spring = h.y1 - (h.y1 - h.y0) * h.arch;
@@ -186,8 +262,7 @@ export function pierced(
         0.5,
       );
     }
-  }
-  wall([at, lo, w.length, hi]);
+  });
 }
 
 /** Bands round an opening, a sill under it. */
@@ -349,7 +424,12 @@ export function windows(
     ? pick(['lace', 'bars', 'brown', 'plants', 'lace', 'blind'] as const, style * 1.7)
     : pick(['lace', 'blind', 'plants'] as const, style * 1.7);
   const arched = layer === 'tenementArch' && style % 1 < 0.45;
-  for (let f = 0; f < floors; f++) {
+  // One house in five has been painted lately; and the sun dries a wall soon.
+  const age = hash(house, 77);
+  const [[x0, , z0], [x1, , z1]] = [w.at(0, 0, 0), w.at(0, 0, 1)];
+  const sunny = (x1 - x0) * SUN[0] + (z1 - z0) * SUN[2] > 0.1;
+  const dirt = age < 0.22 ? 0 : (0.4 + 0.77 * (age - 0.22)) * (sunny ? 0.75 : 1);
+  const storeys = Array.from({ length: floors }, (_, f) => {
     const y = f * fh;
     const holes: Opening[] = [];
     for (let b = 0; b < bays; b++) {
@@ -411,7 +491,17 @@ export function windows(
         one({ ...at(386, 488), y0: y + fh * 0.289, y1: y + fh * 0.727, deep: 0.1 });
       }
     }
-    pierced(w, y, y + fh, holes);
+    return holes;
+  });
+  storeys.forEach((holes, f) => {
+    const y = f * fh;
+    pierced(w, y, y + fh, holes, undefined, {
+      dirt,
+      eaves: old && w.length > 4 ? 0.72 : 0.28,
+      sill: old ? bw * 0.064 + 0.05 : 0.06,
+      // (A moulding between the storeys keeps it off the lower one.)
+      above: old ? [] : storeys[f + 1],
+    });
     for (const h of holes) {
       if (h.window === 'balcony') continue;
       if (!old) {
@@ -442,7 +532,7 @@ export function windows(
           ends: false,
         },
       );
-  }
+  });
   if (layer === 'block' || layer === 'blockPlain') return;
   crown(w, old ? trim : w.hex, old && w.length > 4);
   if (w.length > 5) pipe(w, 0.18, 0, pick([0x8d9296, 0x7a4a36, 0x5f6468], style));

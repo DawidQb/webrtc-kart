@@ -1,7 +1,12 @@
 import type { LayerName } from '../real-town/masonry';
+import { Carver } from './carver';
 import { FRONT_PICTURES, FRONTS, type Front } from './front-list';
 import { CODE } from './materials';
+import { PICTURES, type Picture } from './pictures';
 import { Wall, type Put } from './relief';
+
+type Rect = [number, number, number, number];
+type P2 = [x: number, z: number];
 
 interface Piece {
   front: Front;
@@ -69,7 +74,37 @@ export class Fronts {
     });
   }
 
-  build(relief: (x: number, z: number) => Put, flat: (x: number, z: number) => Put): void {
+  /**
+   * The edge of a roof that hangs over a front with gables is drawn back behind them: it would run
+   * across the front, for they stand on the eaves.
+   */
+  tuck(p: number[][]): number[][] {
+    let moved = false;
+    const at = p.map((v) => {
+      for (const { front, p: a, q: b, y1 } of this.pieces) {
+        if (Math.abs(v[1] - y1) > 0.9 || !front.parts.some((f) => PICTURES[f.picture].gables))
+          continue;
+        const [ex, ez] = [b[0] - a[0], b[2] - a[2]];
+        const l = Math.hypot(ex, ez);
+        const [dx, dz] = [v[0] - a[0], v[2] - a[2]];
+        const along = (dx * ex + dz * ez) / l;
+        const out = (dz * ex - dx * ez) / l;
+        if (along < -0.9 || along > l + 0.9 || out < -0.1 || out > 0.9) continue;
+        moved = true;
+        const back = out + 0.12;
+        return [v[0] + (ez / l) * back, v[1], v[2] - (ex / l) * back];
+      }
+      return v;
+    });
+    return moved ? at : p;
+  }
+
+  /** `fine`: where the smallest things go, which are seen only from close by. */
+  build(
+    relief: (x: number, z: number) => Put,
+    flat: (x: number, z: number) => Put,
+    fine = relief,
+  ): void {
     for (const { front, a, b, p, q, y0, y1 } of this.pieces) {
       const len = total(front.line);
       const on = (s: number): [number, number] => {
@@ -88,117 +123,134 @@ export class Fronts {
         const wall = (put: Put) => new Wall(put, [c[0], y0, c[1]], d, y1 - y0, 0xffffff);
         const i = FRONT_PICTURES.indexOf(part.picture);
         const [u0, u1] = [(s - l) / (r - l), (e - l) / (r - l)];
-        const whole: [number, number, number, number] = [u0, 0, u1, 1];
-        wall(flat(x, z)).panel([0, 0, e - s, y1 - y0], 0, CODE.front(i), undefined, 1, whole);
-        facade(wall(relief(x, z)), part, CODE.front(i), CODE.frontGlass(i), u0, u1);
+        const picture = PICTURES[part.picture];
+        const top = (picture.top ?? 0) / 100;
+        const foot = (picture.bottom ?? 100) / 100;
+        const whole: Rect = part.mirror ? [1 - u0, top, 1 - u1, foot] : [u0, top, u1, foot];
+        const far = wall(flat(x, z));
+        far.panel([0, 0, e - s, y1 - y0], 0, CODE.front(i), undefined, 1, whole);
+        gables(far, picture, CODE.front(i), u0, u1, true);
+        gables(wall(relief(x, z)), picture, CODE.front(i), u0, u1);
       }
+    }
+    for (const front of new Set(this.pieces.map((w) => w.front))) this.carve(front, relief, fine);
+  }
+
+  /** One front close by, with everything that is carved on it. */
+  private carve(
+    front: Front,
+    relief: (x: number, z: number) => Put,
+    fine: (x: number, z: number) => Put,
+  ): void {
+    const len = total(front.line);
+    const pieces = this.pieces.filter((w) => w.front === front).sort((v, w) => v.a - w.a);
+    const spots = pieces.map(({ a, b, p, q }) => {
+      const e: P2 = [(q[0] - p[0]) / (b - a), (q[2] - p[2]) / (b - a)];
+      const l = Math.hypot(...e);
+      return { a, b, p, step: e, e: [e[0] / l, e[1] / l] as P2, n: [-e[1] / l, e[0] / l] as P2 };
+    });
+    const { y0, y1 } = pieces[0];
+    let from = 0;
+    for (const { picture, to, mirror = false } of front.parts) {
+      const [l, r] = [from * len, to * len];
+      from = to;
+      const own = PICTURES[picture];
+      const i = FRONT_PICTURES.indexOf(picture);
+      const along = (x: number) => (mirror ? r - x : l + x);
+      const piece = (s: number) => spots.find((w) => s <= w.b) ?? spots.at(-1)!;
+      const puts = spots.map(({ a, b, p, step }) => {
+        const s = (Math.max(a, l) + Math.min(b, r)) / 2 - a;
+        const at: P2 = [p[0] + step[0] * s, p[2] + step[1] * s];
+        return b > l && a < r ? [relief(...at), fine(...at)] : null;
+      });
+      const { top = 0, bottom = 100, skew, holes, joints = [], patches = [], carve } = own;
+      const corners = spots
+        .map(({ b }) => ((mirror ? r - b : b - l) / (r - l)) * 100)
+        .filter((x) => x > 1e-3 && x < 100 - 1e-3);
+      const carver = new Carver(
+        {
+          mx: (r - l) / 100,
+          my: (y1 - y0) / (bottom - top),
+          bottom,
+          y0,
+          code: CODE.front(i),
+          glass: CODE.frontGlass(i),
+          mirror,
+          spot(x) {
+            const s = along(x);
+            const w = piece(s);
+            const { p, step, a, b } = w;
+            const next = Math.abs(s - b) < 1e-4 && spots[spots.indexOf(w) + 1];
+            let n = w.n;
+            if (next) {
+              // Where the wall turns, both sides of the corner meet at the same distance from it.
+              const k = 1 / (1 + n[0] * next.n[0] + n[1] * next.n[1]);
+              n = [(n[0] + next.n[0]) * k, (n[1] + next.n[1]) * k];
+            }
+            return {
+              p: [p[0] + step[0] * (s - a), p[2] + step[1] * (s - a)],
+              e: mirror ? [-w.e[0], -w.e[1]] : w.e,
+              n,
+            };
+          },
+          put: (x, small) => {
+            const k = spots.indexOf(piece(along(x)));
+            return (puts[k] ?? puts.find((v) => v)!)[small ? 1 : 0];
+          },
+        },
+        patches,
+        corners,
+        skew,
+      );
+      carver.wall(top, holes, joints);
+      carve?.(carver);
     }
   }
 }
 
-/** One stretch u0..u1 of a front, its windows set back and its mouldings standing out. */
-function facade(
+/** What stands above the eaves of a stretch u0..u1 of a front: as thick as a wall. */
+function gables(
   w: Wall,
-  part: Front['parts'][number],
+  part: Picture,
   code: number,
-  glass: number,
   u0: number,
   u1: number,
+  simple = false,
 ): void {
-  const H = w.height;
-  const u = (f: number) => ((f - u0) / (u1 - u0)) * w.length;
-  type Rect = [number, number, number, number];
-  // Rectangles in the picture: left, top, right, bottom, from here on 0..1.
-  const inside = (r: readonly number[]): Rect | null => {
-    const [l, t, x, y] = r.map((v) => v / 100);
-    const c: Rect = [Math.max(l, u0), t, Math.min(x, u1), y];
-    return c[2] - c[0] > 0.004 ? c : null;
-  };
-  const place = ([l, t, r, b]: Rect): Rect => [u(l), (1 - b) * H, u(r), (1 - t) * H];
-  const holes = part.holes.map(inside).filter((r) => r !== null);
-  // The wall between the holes: cut into the strips that their edges make.
-  const ys = [...new Set([0, 1, ...holes.flatMap((h) => [h[1], h[3]])])].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < ys.length; i++) {
-    const [t, b] = [ys[i], ys[i + 1]];
-    const cut = holes.filter((h) => h[1] <= t && h[3] >= b).sort((p, q) => p[0] - q[0]);
-    let at = u0;
-    for (const h of cut) {
-      const r: Rect = [at, t, h[0], b];
-      if (h[0] > at) w.panel(place(r), 0, code, undefined, 1, r);
-      at = Math.max(at, h[2]);
+  const top = (part.top ?? 0) / 100;
+  const at = (x: number, y: number, out: number) =>
+    w.at(((x / 100 - u0) / (u1 - u0)) * w.length, ((1 - y / 100) / (1 - top)) * w.height, out);
+  const THICK = 0.35;
+  for (const { line, out } of part.gables ?? [])
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [[a, ya], [b, yb]] = [line[i], line[i + 1]];
+      if (a < u0 * 100 - 0.2 || b > u1 * 100 + 0.2) continue;
+      const foot = top * 100;
+      const uv = [
+        [a / 100, top],
+        [b / 100, top],
+        [b / 100, yb / 100],
+        [a / 100, ya / 100],
+      ];
+      const face = (d: number) => [at(a, foot, d), at(b, foot, d), at(b, yb, d), at(a, ya, d)];
+      const back = out - THICK;
+      if (b - a > 0.05) {
+        w.put(face(out), uv, code, w.hex);
+        w.put(face(back).reverse(), [...uv].reverse(), code, 0xb8b4ac, 0.8);
+      }
+      if (simple) continue;
+      // (Its edge takes the colour a little way in.)
+      const [ea, eb] = [ya / 100 + 0.006, yb / 100 + 0.006];
+      w.put(
+        [at(a, ya, out), at(b, yb, out), at(b, yb, back), at(a, ya, back)],
+        [
+          [a / 100, ea],
+          [b / 100, eb],
+          [b / 100, eb],
+          [a / 100, ea],
+        ],
+        code,
+        w.hex,
+      );
     }
-    const r: Rect = [at, t, u1, b];
-    if (u1 > at) w.panel(place(r), 0, code, undefined, 1, r);
-  }
-  for (const h of holes) {
-    const r = place(h);
-    w.panel(r, -0.2, glass, undefined, 0.85, h);
-    // Its sides take the colour at their edge.
-    const [l, t, x, b] = h;
-    const strip = (p: number[][], uv: number[][], open: number) => w.put(p, uv, code, w.hex, open);
-    const e = 0.004;
-    for (const [k, v] of [
-      [r[0], l - e],
-      [r[2], x + e],
-    ])
-      strip(
-        [w.at(k, r[1], 0), w.at(k, r[1], -0.2), w.at(k, r[3], -0.2), w.at(k, r[3], 0)],
-        [
-          [v, b],
-          [v, b],
-          [v, t],
-          [v, t],
-        ],
-        0.6,
-      );
-    for (const [y, v] of [
-      [r[1], b + e],
-      [r[3], t - e],
-    ])
-      strip(
-        [w.at(r[0], y, 0), w.at(r[2], y, 0), w.at(r[2], y, -0.2), w.at(r[0], y, -0.2)],
-        [
-          [l, v],
-          [x, v],
-          [x, v],
-          [l, v],
-        ],
-        0.5,
-      );
-  }
-  for (const [l, t, x, b, out] of part.out) {
-    const c = inside([l, t, x, b]);
-    if (!c) continue;
-    const r = place(c);
-    w.panel(r, out, code, undefined, 1, c);
-    const edge = (p: number[][], uv: number[][], open: number) => w.put(p, uv, code, w.hex, open);
-    for (const [y, v, open] of [
-      [r[3], t, 1],
-      [r[1], b, 0.5],
-    ])
-      edge(
-        [w.at(r[0], y, 0), w.at(r[2], y, 0), w.at(r[2], y, out), w.at(r[0], y, out)],
-        [
-          [c[0], v],
-          [c[2], v],
-          [c[2], v],
-          [c[0], v],
-        ],
-        open,
-      );
-    for (const [k, v] of [
-      [r[0], c[0]],
-      [r[2], c[2]],
-    ])
-      edge(
-        [w.at(k, r[1], 0), w.at(k, r[1], out), w.at(k, r[3], out), w.at(k, r[3], 0)],
-        [
-          [v, b],
-          [v, b],
-          [v, t],
-          [v, t],
-        ],
-        0.8,
-      );
-  }
 }

@@ -231,7 +231,7 @@ export function hdGround(
   town: Town,
   { setts, paving, old }: Record<RoadSurface, Pair>,
   { colours, normals }: { colours: THREE.Texture; normals: THREE.Texture },
-  hole: P2[],
+  holes: P2[][],
 ): { material: THREE.Material; floor: THREE.Material; textures: THREE.Texture[] } {
   const { textures, uniforms } = groundPictures(t, town, (c, k) => {
     // Little light gets down between houses, and rain splashes the foot of their walls.
@@ -279,7 +279,7 @@ ${SLABS}`,
       )
       .replace(
         '#include <color_fragment>',
-        `${floor ? '' : cutOut(hole)}
+        `${floor ? '' : holes.map(cutOut).join('\n')}
 ${groundColour(town)}
 // Which photograph: grass where it is green, slabs where it is light, else tarmac and gravel.
 float light = dot(ground, vec3(0.3, 0.6, 0.1));

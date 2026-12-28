@@ -13,9 +13,10 @@ import { hash, type Rect, type Wall } from './relief';
 
 /**
  * What lies before Galeria Korona: a plaza sunk by a storey, with the golden egg and the lower
- * entrance. A ramp leads down to it from the south, broad steps from the side, and over it a
- * bridge goes level from the street to the middle entrance. The lines are OpenStreetMap's, the
- * looks those of photographs on Wikimedia Commons (see the README of scripts/kielce-hd).
+ * entrance. A ramp leads down to it from the south, broad steps from the side and from the north,
+ * and over it a bridge goes level from the street to the middle entrance; one can walk through
+ * under it. The lines are OpenStreetMap's, the looks those of photographs (see the README of
+ * scripts/kielce-hd).
  */
 
 /** How far down the plaza lies, and between which z the ramp gets there. */
@@ -48,16 +49,49 @@ const BRIDGE: P2[] = [
   [256.6, -465.3],
   [261, -465.6],
 ];
-/** Under the bridge. */
+/** Along its northern side, back from the entrance. */
+const NORTH_SIDE: P2[] = [
+  [261, -473.9],
+  [256.8, -473.4],
+  [252.8, -474],
+  [249.7, -475.4],
+  [246.6, -477.9],
+];
+/** The wall under its street end. */
 const BELOW: P2[] = [
   [233, -456.8],
-  [240.2, -470],
-  [247.2, -476.4],
-  [261, -476.4],
+  [240.2, -469.4],
+  [246.6, -477.9],
 ];
-/** The foot of the southern drum, as far as it stands in the open. */
+const BRIDGED: P2[] = [...BRIDGE, ...NORTH_SIDE, BELOW[1]];
+
+/** The northern steps, as wide as the place is there: their top edge, how far they go, which way. */
+const NORTH_TOP: [P2, P2] = [
+  [241.4, -491.4],
+  [254.2, -497],
+];
+const NORTH_RUN = 14.45;
+const NORTH_WAY: P2 = [0.401, 0.916];
+/** The wall on the street's side of them, going up. */
+const NORTH_WALL: P2[] = [
+  [246.6, -477.9],
+  [244.3, -481.4],
+  [242.4, -485],
+  [241.3, -488.4],
+  NORTH_TOP[0],
+];
+/** The foot of the northern drum, down along the steps. */
+const NORTH_DRUM: P2[] = [
+  NORTH_TOP[1],
+  [254.6, -493.7],
+  [255.4, -490.9],
+  [256.6, -488.2],
+  [259, -485.5],
+  [261, -484.2],
+];
+/** The glass front between the drums, and the foot of the southern one where it is in the open. */
 const DRUM: P2[] = [
-  [261, -476.4],
+  [261, -484.2],
   [261, -463.5],
   [258, -462.7],
   [253.1, -460.5],
@@ -77,16 +111,11 @@ const WALL: P2[] = [
 const EGG: P2 = [237, -438.4];
 
 /** Where the ground is open to the sky, going round it with the hole on the right. */
-export const HOLE: P2[] = [
-  ...STEPS,
-  ...terrace,
-  ...WEST,
-  ...BRIDGE.slice(1),
-  ...DRUM.slice(1),
-  ...WALL,
-];
-/** All of the lower level, that under the bridge too. */
-const LOWER: P2[] = [...STEPS, ...terrace, ...WEST, ...BELOW.slice(1), ...DRUM.slice(1), ...WALL];
+const SOUTH: P2[] = [...STEPS, ...terrace, ...WEST, ...BRIDGE.slice(1), ...DRUM.slice(1), ...WALL];
+const NORTH: P2[] = [...NORTH_WALL, ...NORTH_DRUM, ...NORTH_SIDE.slice(0, -1)];
+export const HOLES: P2[][] = [SOUTH, NORTH];
+/** All of the lower level up to the northern steps, that under the bridge too. */
+const LOWER: P2[] = [...STEPS, ...terrace, ...WEST, ...BELOW.slice(1), ...DRUM, ...WALL];
 
 /** The paving round it: from the street's green strip to the drums. */
 const PLAZA: P2[] = [
@@ -143,7 +172,7 @@ export const koronaLetters = (all: Lettering[]): Lettering[] => [
   ...all.filter((l) => l.text !== 'KORONA'),
   lettering('KORONA', [260.6, -472.6], 6, 11.5, 2.4),
   lettering('GALERIA KIELCE', [260.6, -472.6], 4.75, 9.5, 0.95),
-  lettering('WEJŚCIE', [260.68, -471], -1.68, 3.4, 0.45),
+  lettering('WEJŚCIE', [260.68, -475.2], -1.68, 3.4, 0.45),
 ];
 
 const down = (z: number) => DEEP * Math.min(1, Math.max(0, (TOP - z) / (TOP - FOOT)));
@@ -153,24 +182,28 @@ const STEEL = 0x4c5356;
 const PALE = 0xb4b9bb;
 const pane = (w: 'glassDoor') => CODE.window(WINDOWS.indexOf(w));
 
+/** An outline in triangles, each of them facing up. */
+function triangles(ring: P2[]): P2[][] {
+  const v = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  return THREE.ShapeUtils.triangulateShape(v, []).map((t) => {
+    const [a, b, c] = t.map((i) => ring[i]);
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    return area > 0 ? [a, c, b] : [a, b, c];
+  });
+}
+
 /** The floor of the lower level, for the ground's own material; darker where the bridge is above. */
 export function koronaFloor(terrain: RealTerrain, material: THREE.Material): THREE.Mesh {
   const pos: number[] = [];
   const shade: number[] = [];
-  const under: P2[] = [...BRIDGE, ...[...BELOW].reverse().slice(0, -1)];
   // Cut into strips, so that the ramp may bend and the light may fade.
-  for (let z = -478; z < TOP; z += 2) {
+  for (let z = -486; z < TOP; z += 2) {
     const strip = clipHalf(clipHalf(LOWER, 0, 1, -z), 0, -1, z + 2);
     if (strip.length < 3) continue;
-    const v = strip.map(([x, y]) => new THREE.Vector2(x, y));
-    for (const t of THREE.ShapeUtils.triangulateShape(v, [])) {
-      const [a, b, c] = t.map((i) => strip[i]);
-      const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-      for (const [x, y] of area > 0 ? [a, c, b] : [a, b, c]) {
-        pos.push(x, terrain.heightAt(x, y) - down(y), y);
-        const lit = contains(under, [x, y]) ? 0.42 : y < -440 ? 0.85 : 1;
-        shade.push(lit, lit, lit);
-      }
+    for (const [x, y] of triangles(strip).flat()) {
+      pos.push(x, terrain.heightAt(x, y) - down(y), y);
+      const lit = contains(BRIDGED, [x, y]) ? 0.42 : y < -440 ? 0.85 : 1;
+      shade.push(lit, lit, lit);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -213,6 +246,7 @@ export function koronaPlaza(m: HdMasonry, terrain: RealTerrain): void {
   };
   along(WALL, 0.65, STONE, courses);
   along([terrace.at(-1)!, ...WEST], 0.12, STONE, courses);
+  along(NORTH_WALL, 0.12, STONE, courses);
   along(terrace, 0.12, WHITE, (w) => {
     w.panel([0, 0, w.length, w.height], 0, smooth, WHITE);
     w.block([-0.02, w.height - 0.3, w.length + 0.02, w.height], 0.07, WHITE, { code: smooth });
@@ -222,26 +256,24 @@ export function koronaPlaza(m: HdMasonry, terrain: RealTerrain): void {
   );
 
   // Shop windows below as above, and the edge of the floor between them.
-  along(DRUM, 0, 0x31373b, (w) => {
-    glazed(w, [0, 0, w.length, w.height - 0.9], 0.06);
-    w.block([0, w.height - 0.95, w.length, w.height + 0.04], 0.12, 0x34383b, { code: CODE.paint });
-  });
+  for (const line of [DRUM, NORTH_DRUM])
+    along(line, 0, 0x31373b, (w) => {
+      glazed(w, [0, 0, w.length, w.height - 0.9], 0.06);
+      w.block([0, w.height - 0.95, w.length, w.height + 0.04], 0.12, 0x34383b, {
+        code: CODE.paint,
+      });
+    });
 
-  // The bridge: its edge, and what is seen from under it.
-  for (let i = 0; i + 1 < BRIDGE.length; i++) {
-    const [a, b] = [BRIDGE[i], BRIDGE[i + 1]];
-    const w = m.wall([a[0], y - THICK, a[1]], b, THICK, PALE);
-    w.block([0, 0, w.length, THICK + 0.1], 0.06, PALE, { code: smooth, back: -0.3 });
-  }
-  const under: P2[] = [...BRIDGE, ...[...BELOW].reverse().slice(0, -1)];
-  for (const t of THREE.ShapeUtils.triangulateShape(
-    under.map(([x, z]) => new THREE.Vector2(x, z)),
-    [],
-  )) {
-    const [a, b, c] = t.map((i) => under[i]);
-    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+  // The bridge: its edges, what is seen from under it, and what it rests on.
+  for (const line of [BRIDGE, NORTH_SIDE])
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [a, b] = [line[i], line[i + 1]];
+      const w = m.wall([a[0], y - THICK, a[1]], b, THICK, PALE);
+      w.block([0, 0, w.length, THICK + 0.1], 0.06, PALE, { code: smooth, back: -0.3 });
+    }
+  for (const [a, b, c] of triangles(BRIDGED))
     m.face(
-      (area > 0 ? [a, b, c] : [a, c, b]).map(([x, z]) => [x, y - THICK, z]),
+      [a, c, b].map(([x, z]) => [x, y - THICK, z]),
       [
         [0, 0],
         [1, 0],
@@ -250,12 +282,26 @@ export function koronaPlaza(m: HdMasonry, terrain: RealTerrain): void {
       'concrete',
       0x9d9b95,
     );
-  }
+  for (const [x, z] of PILLARS)
+    revolve(
+      m,
+      [x, z],
+      floor(x, z),
+      [
+        [0.36, -0.1],
+        [0.36, DEEP - THICK + 0.05],
+      ],
+      14,
+      'concrete',
+      0x8b8a86,
+    );
 
-  entrance(m, y - DEEP, [-475.9, -466.1], DEEP - THICK, 0.05);
-  entrance(m, y, [-477.6, -467.4], 3.7, 1.5);
+  entrance(m, y - DEEP, [-480, -470.4], DEEP - THICK, 0.05);
+  entrance(m, y, [-473.6, -465.9], 3.7, 1.5);
   steps(m, y, floor);
+  const stairs = northSteps(m, level);
   railing(m, [STEPS[1], ...terrace, ...WEST, ...BRIDGE.slice(1)], y + 0.12);
+  railing(m, [...NORTH_SIDE.slice(0, -1), ...NORTH_WALL], y + 0.12);
   fence(m, WALL, y + 0.65);
   egg(m, floor(...EGG));
 
@@ -277,7 +323,18 @@ export function koronaPlaza(m: HdMasonry, terrain: RealTerrain): void {
     const foot = high ? level(x, z) : floor(x, z);
     supporter(m, [x, foot, z], yaw, chance as [number, number, number, number]);
   }
+  for (const [across, down, yaw] of CLIMBERS) {
+    const [x, h, z] = stairs(across, down);
+    const chance = [1, 2, 3, 4].map((k) => hash(Math.round(across * 7), Math.round(down * 7), k));
+    supporter(m, [x, h, z], yaw, chance as [number, number, number, number]);
+  }
 }
+
+/** Round pillars under the bridge, beside the way through. */
+const PILLARS: P2[] = [
+  [256.4, -468.6],
+  [246.2, -471.6],
+];
 
 /** A sunshade tied up for the night. */
 const SHADE: [r: number, h: number][] = [
@@ -300,6 +357,12 @@ const PEOPLE: [x: number, z: number, yaw: number, high?: true][] = [
   [252.6, -471.1, 1.5, true],
   [244.2, -472.4, 4.6, true],
   [229.4, -431.6, 1.8, true],
+];
+/** On the northern steps: how far from the wall, how far down, looking where. */
+const CLIMBERS: [across: number, down: number, yaw: number][] = [
+  [5.2, 4.4, 3.5],
+  [6.1, 4.6, 3.6],
+  [3.4, 10.9, 0.4],
 ];
 
 /** A front of dark glass, one pane high. */
@@ -388,6 +451,102 @@ function steps(m: HdMasonry, y: number, floor: (x: number, z: number) => number)
       WHITE,
     );
   }
+}
+
+/**
+ * The steps on the other side of the bridge: three flights between the wall and the drum. Gives
+ * the place that many metres from the wall along the top edge, and that many down the steps.
+ */
+function northSteps(
+  m: HdMasonry,
+  level: (x: number, z: number) => number,
+): (across: number, down: number) => [number, number, number] {
+  const [[ax, az], [bx, bz]] = NORTH_TOP;
+  const [nx, nz] = NORTH_WAY;
+  const [ex, ez] = [nz, -nx];
+  const at = (across: number, out: number): P2 => [
+    ax + ex * across + nx * out,
+    az + ez * across + nz * out,
+  ];
+  const top = Math.max(level(ax, az), level(bx, bz));
+  const drop = top - (level(...at(6, NORTH_RUN)) - DEEP);
+  const [FLIGHTS, EACH] = [3, 9];
+  const rise = drop / (FLIGHTS * EACH);
+  const landing = (NORTH_RUN - FLIGHTS * (EACH - 1) * TREAD) / (FLIGHTS - 1);
+  /** Where each step begins, and then the foot of the last. */
+  const edges = Array.from(
+    { length: FLIGHTS * EACH },
+    (_, k) => k * TREAD + Math.floor(k / EACH) * (landing - TREAD),
+  );
+  const height = (out: number) => top - rise * edges.filter((o) => o <= out + 1e-6).length;
+  const put = m.here();
+  const code = CODE.material('concrete');
+  const far = -(nx * ax + nz * az);
+  edges.forEach((o0, k) => {
+    const h = top - (k + 1) * rise;
+    // From wall to drum, as far as the place is wide just here.
+    const line = clipHalf(clipHalf(NORTH, nx, nz, far - o0), -nx, -nz, o0 - far + 0.01);
+    const across = line.map(([x, z]) => (x - ax) * ex + (z - az) * ez);
+    const [l, r] = [at(Math.min(...across), o0), at(Math.max(...across), o0)];
+    const wide = (Math.max(...across) - Math.min(...across)) / 2.7;
+    put(
+      [
+        [l[0], h, l[1]],
+        [r[0], h, r[1]],
+        [r[0], h + rise, r[1]],
+        [l[0], h + rise, l[1]],
+      ],
+      [
+        [0, 0],
+        [wide, 0],
+        [wide, rise / 2.7],
+        [0, rise / 2.7],
+      ],
+      code,
+      0xa39f96,
+    );
+    if (k + 1 === edges.length) return;
+    const tread = clipHalf(clipHalf(NORTH, nx, nz, far - o0), -nx, -nz, edges[k + 1] - far);
+    for (const t of triangles(tread))
+      put(
+        t.map(([x, z]) => [x, h, z]),
+        t.map(([x, z]) => [x / 2.7, z / 2.7]),
+        code,
+        0xc2bdb2,
+      );
+  });
+  // The kerb they begin with, and two rails to hold on to, level over the landings.
+  const curb = top - 0.04;
+  beam(m, [ax, curb, az], [bx, curb, bz], [0.4, 0.1], 'concrete', WHITE);
+  m.lacquer = true;
+  const bends = Array.from({ length: FLIGHTS }, (_, f) => {
+    const o = f * ((EACH - 1) * TREAD + landing);
+    return [o, o + (EACH - 1) * TREAD];
+  }).flat();
+  for (const across of [1, 9]) {
+    const posts = bends.map((o, i) => {
+      const [x, z] = at(across, i ? o : o - 0.25);
+      return [x, i ? height(o) : top, z];
+    });
+    posts.forEach(([x, h, z], i) => {
+      m.box(x, h, z, [0.05, 0.98, 0.05], 0, 'sheet', 0xc3c8ca);
+      const next = posts[i + 1];
+      if (next)
+        beam(
+          m,
+          [x, h + 0.98, z],
+          [next[0], next[1] + 0.98, next[2]],
+          [0.06, 0.05],
+          'sheet',
+          0xc3c8ca,
+        );
+    });
+  }
+  m.lacquer = false;
+  return (across, out) => {
+    const [x, z] = at(across, out);
+    return [x, height(out), z];
+  };
 }
 
 /** Points every `gap` metres along a line. */

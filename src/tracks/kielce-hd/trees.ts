@@ -335,28 +335,37 @@ else {
   };
   // For further off, pictures of the same trees.
   const names = [...TREE_KINDS];
-  const drawn = paint(
-    TILE * names.length,
-    TILE * 2,
-    (c, _w, h) => {
-      if (!assets) return;
-      names.forEach((k, i) => {
-        // (Nothing of it may show on the tree beside it.)
-        c.save();
-        c.beginPath();
-        c.rect(i * TILE + 2, 0, TILE - 4, h);
-        c.clip();
-        drawWhole(c, assets.leaves, k, i * TILE, h);
-        c.restore();
-      });
-    },
-    { repeat: false, fallback: 0x3f6230 },
-  );
-  const atlas = assets ? fillGaps(drawn) : drawn;
+  const wholes = names.map((k) => (assets ? wholeTree(assets.leaves, k) : []));
+  const drawn = (turned: boolean) => {
+    // (Which way the leaves are turned doesn't take as fine a picture.)
+    const scale = turned ? 0.5 : 1;
+    const t = paint(
+      TILE * names.length * scale,
+      TILE * 2 * scale,
+      (c) => {
+        c.scale(scale, scale);
+        wholes.forEach((tree, i) => {
+          // (Nothing of it may show on the tree beside it.)
+          c.save();
+          c.beginPath();
+          c.rect(i * TILE + 2, 0, TILE - 4, TILE * 2);
+          c.clip();
+          c.translate(i * TILE, 0);
+          for (const draw of tree) draw(c, turned);
+          c.restore();
+        });
+      },
+      { repeat: false, fallback: turned ? 0x8080ff : 0x3f6230 },
+    );
+    if (turned) t.colorSpace = THREE.NoColorSpace;
+    return assets ? fillGaps(t, TILE * scale) : t;
+  };
+  const [atlas, turns] = [false, true].map(drawn);
   const far = treePictures(atlas);
   const patch = far.onBeforeCompile;
   far.onBeforeCompile = (s, r) => {
     patch(s, r);
+    s.uniforms.turns = { value: turns };
     // Three pictures cross in each tree, and light shows where. One that turns to the camera does
     // as well; every other tree has it the other way round.
     s.vertexShader = s.vertexShader
@@ -366,38 +375,57 @@ else {
         `#include <begin_vertex>
 vec3 trunk = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 vec2 toEye = normalize(cameraPosition.xz - trunk.xz);
-vec3 aside = vec3(toEye.y, 0.0, -toEye.x) * (abs(position.z) < 0.01 ? position.x : 0.0);
+vec3 aside = vec3(toEye.y, 0.0, -toEye.x) * (abs(position.z) < 0.01 ? position.x * ${FRAME[0].toFixed(2)} : 0.0);
+transformed.y *= ${FRAME[1].toFixed(2)};
 transformed.xz = (transpose(mat3(instanceMatrix)) * aside).xz / length(instanceMatrix[0].xyz);
 vFlip = fract(trunk.x * 0.37 + trunk.z * 0.61) < 0.5 ? 1.0 : -1.0;
 if (vFlip < 0.0) vMapUv.x = (2.0 * picture + 1.0) / ${names.length.toFixed(1)} - vMapUv.x;`,
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vFlip;')
-      .replace('q.x *= gl_FrontFacing ? 1.0 : -1.0;', 'q.x *= vFlip;')
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vFlip;\nuniform sampler2D turns;',
+      )
+      // Each spray is turned the way it is on the tree.
+      .replace(
+        'normal = normalize(right * q.x + up * q.y + cross(right, up) * 0.75);',
+        `vec3 way = texture2D(turns, vMapUv).xyz * 2.0 - 1.0;
+normal = normalize(right * way.x * vFlip + up * way.y + cross(right, up) * way.z);`,
+      )
       .replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\ndiffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.8);',
+        `#include <map_fragment>
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.8) * ${BRIGHTEST.toFixed(2)};`,
       )
       .replace('#include <lights_lambert_pars_fragment>', SOFT)
       .replace('#include <aomap_fragment>', GLOW)
       .replace('#include <lights_fragment_begin>', SHADE);
   };
-  return { tree: hdTree, leaves, far, textures: [map, atlas], near: 60, cell: 70, until: 105 };
+  return {
+    tree: hdTree,
+    leaves,
+    far,
+    textures: [map, atlas, turns],
+    near: 60,
+    cell: 70,
+    until: 105,
+    apart: true,
+  };
 }
 
 /** Colour under the see-through parts of a drawn picture: they would be black, and show at edges. */
-function fillGaps(t: THREE.Texture): THREE.Texture {
+function fillGaps(t: THREE.Texture, tile: number): THREE.Texture {
   const el = t.image as HTMLCanvasElement;
   const c = el.getContext('2d')!;
   const [w, h] = [el.width, el.height];
   const from = c.getImageData(0, 0, w, h).data;
   const data = new Uint8Array(from.length);
-  const n = w / TILE;
+  const n = w / tile;
   for (let i = 0; i < n; i++) {
     const sum = [0, 0, 0, 1];
     const each = (f: (k: number, to: number) => void) => {
       for (let y = 0; y < h; y++)
-        for (let x = i * TILE; x < (i + 1) * TILE; x++)
+        for (let x = i * tile; x < (i + 1) * tile; x++)
           f((y * w + x) * 4, ((h - 1 - y) * w + x) * 4);
     };
     each((k) => {
@@ -421,85 +449,111 @@ function fillGaps(t: THREE.Texture): THREE.Texture {
   return o;
 }
 
-/** A tree as seen from the side, put together from its sprays: dark inside, light on top. */
-function drawWhole(
-  c: CanvasRenderingContext2D,
-  sprays: ImageBitmap,
-  kind: TreeKind,
-  x0: number,
-  high: number,
-): void {
-  const s = SPECIES[kind];
-  const rnd = mulberry32(611 + SPRAY[kind]);
+/** How wide and high a picture is, in widths and heights of its tree (twigs reach out of those). */
+const FRAME = [1.34, 1.06];
+/** The brightest a spray gets; pictures can't be lighter than their paint. */
+const BRIGHTEST = 1.25;
+
+/** Paints one spray or a piece of bark: its colours, or which way it is turned. */
+type Stroke = (c: CanvasRenderingContext2D, turned: boolean) => void;
+
+/** What the whole tree is painted of for further off, from the side, back to front. */
+function wholeTree(sprays: ImageBitmap, kind: TreeKind): Stroke[] {
+  const { width: W, height: H, conifer, trunk } = SPECIES[kind];
+  const g = hdTree(kind);
+  const [heart, corner, colour, normal, bark] = ['heart', 'corner', 'color', 'normal', 'bark'].map(
+    (name) => g.getAttribute(name),
+  );
+  const at = (i: number) => {
+    // (Sprays turn to the camera, so they are as high as they are wide.)
+    const [x, y] = [heart.getX(i) + corner.getX(i), heart.getY(i) + (corner.getY(i) * W) / H];
+    return [TILE * (0.5 + (0.94 * x) / FRAME[0]), TILE * 2 * (1 - y / FRAME[1])];
+  };
+  const turn = (i: number) =>
+    `rgb(${[normal.getX(i), normal.getY(i), normal.getZ(i)].map((v) => Math.round(v * 127 + 128))})`;
   const [tx, ty] = spot(kind);
-  const cv = canvas(256, 256);
-  if (!cv) return;
-  const tone = (light: number) => {
-    cv.c.globalCompositeOperation = 'source-over';
-    cv.c.clearRect(0, 0, 256, 256);
-    cv.c.drawImage(sprays, tx * 512, ty * 512, 512, 512, 0, 0, 256, 256);
+  const SIZE = conifer ? 256 : 128;
+  /** The spray under a wash of a colour. */
+  const wash = (cv: ReturnType<typeof canvas>, colour: string) => {
+    if (!cv) return null;
+    cv.c.globalCompositeOperation = 'copy';
+    cv.c.drawImage(sprays, tx * 512 + 5, ty * 512 + 5, 502, 502, 0, 0, SIZE, SIZE);
     cv.c.globalCompositeOperation = 'source-atop';
-    cv.c.fillStyle = light < 1 ? `rgba(8,14,6,${1 - light})` : `rgba(255,250,200,${light - 1})`;
-    cv.c.fillRect(0, 0, 256, 256);
+    cv.c.fillStyle = colour;
+    cv.c.fillRect(0, 0, SIZE, SIZE);
+    return cv.el;
   };
-  const x = (u: number) => x0 + TILE * (0.5 + u * 0.92);
-  const y = (h: number) => high * (1 - h);
-  const top = s.conifer ? 0.95 : s.from + 0.35;
-  c.fillStyle = s.trunk;
-  const r = TILE * 0.02;
-  c.beginPath();
-  c.moveTo(x(0) - r, high);
-  c.lineTo(x(0) + r, high);
-  c.lineTo(x(0) + r * 0.3, y(top));
-  c.lineTo(x(0) - r * 0.3, y(top));
-  c.fill();
-  const sprayAt = (u: number, h: number, w: number, hgt: number, a: number) => {
-    c.save();
-    c.translate(x(u), y(h));
-    c.rotate(a);
-    c.drawImage(cv.el, -w / 2, -hgt / 2, w, hgt);
-    c.restore();
-  };
-  // Pictures are as wide as they are high on a tree twice as high as it is wide.
-  const wide = TILE / s.width;
-  const tall = high / s.height;
-  if (s.conifer) {
-    for (const [light, back] of [
-      [0.7, 1],
-      [1.12, 0],
-    ]) {
-      tone(light);
-      for (let k = 0; k < 34; k++) {
-        const h = k / 34;
-        const reach = Math.max(0.04, s.crown(h) * 0.5);
-        for (const sd of back ? [-0.6, 0.6] : [-1, 1, -0.35, 0.35]) {
-          const len = reach * Math.abs(sd) * 1.1 * (0.85 + rnd() * 0.3) * TILE;
-          c.save();
-          c.translate(x(0), y(s.from + h * (1 - s.from)));
-          c.rotate(Math.sign(sd) * (1.75 - h * 0.6));
-          c.drawImage(cv.el, -len * 0.34, -len, len * 0.68, len);
-          c.restore();
-        }
-      }
+  const shades = new Map<number, HTMLCanvasElement | null>();
+  const scratch = canvas(SIZE, SIZE);
+
+  const index = g.getIndex()!;
+  const wood = new THREE.Color(trunk);
+  const cards: { a: number; c: THREE.Vector3; r: number }[] = [];
+  const strokes: { z: number; draw: Stroke }[] = [];
+  for (let i = 0; i < index.count;) {
+    const [a, b, d] = [0, 1, 2].map((k) => index.getX(i + k));
+    const mid = [heart.getX, heart.getY, heart.getZ].map(
+      (get) => (get.call(heart, a) + get.call(heart, d)) / 2,
+    );
+    if (!bark.getX(a)) {
+      i += 6;
+      const [low, , , top] = [a, a + 1, a + 2, a + 3].map(at);
+      const r = (Math.hypot(top[0] - low[0], top[1] - low[1]) / TILE) * (W * FRAME[0]) * 0.5;
+      cards.push({ a, c: new THREE.Vector3(mid[0] * W, mid[1] * H, mid[2] * W), r });
+      continue;
     }
-    return;
+    i += 3;
+    if (normal.getZ(a) + normal.getZ(b) + normal.getZ(d) <= 0) continue;
+    const style = `#${wood.clone().lerp(new THREE.Color(0x4a4a48), 0.4).multiplyScalar(0.6).getHexString()}`;
+    const ring = [a, b, d].map(at);
+    strokes.push({
+      z: mid[2] * W,
+      draw: (c, turned) => {
+        c.fillStyle = c.strokeStyle = turned ? turn(a) : style;
+        c.beginPath();
+        for (const [x, y] of ring) c.lineTo(x, y);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      },
+    });
   }
-  for (const [n, light, out] of [
-    [70, 0.36, 1],
-    [70, 0.55, 0.97],
-    [60, 0.74, 0.93],
-    [55, 0.92, 0.87],
-    [40, 1.04, 0.8],
-    [26, 1.14, 0.68],
-  ]) {
-    tone(light);
-    for (let k = 0; k < n; k++) {
-      let h = rnd();
-      // The lit sprays sit on top of the clumps, up and to the left.
-      if (light > 0.9) h = 0.25 + h * 0.72;
-      const u = (rnd() * 2 - 1) * s.crown(h) * 0.5 * out - (light > 0.9 ? 0.03 : 0);
-      const m = 2.2 + rnd() * 0.8;
-      sprayAt(u * 0.88, s.from + (0.04 + h * 0.92) * (1 - s.from), m * wide, m * tall, rnd() * 6.3);
+  // Where other sprays stand between one and the light from above it is dark.
+  const light = new THREE.Vector3(0.2, 0.75, 0.62).normalize();
+  const [to, off] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (const { a, c: mid, r } of cards) {
+    let above = 0;
+    for (const o of cards) {
+      const t = to.copy(o.c).sub(mid).dot(light);
+      if (t < r * 0.4) continue;
+      const far = off.copy(light).multiplyScalar(-t).add(to).length() / (o.r * 1.1);
+      if (far < 1) above += 1 - far;
     }
+    const shade = colour.getX(a) * (0.42 + 0.58 * Math.exp(-above * 0.55));
+    // (In a few steps, each painted once.)
+    const step = Math.max(1, Math.min(20, Math.round((shade / BRIGHTEST) * 20)));
+    if (!shades.has(step))
+      shades.set(step, wash(canvas(SIZE, SIZE), `rgba(0,0,0,${1 - (step / 20) ** (1 / 2.2)})`));
+    const [low, , right, top] = [a, a + 1, a + 2, a + 3].map(at);
+    strokes.push({
+      z: mid.z,
+      draw: (c, turned) => {
+        const picture = turned ? wash(scratch, turn(a)) : shades.get(step);
+        if (!picture) return;
+        c.save();
+        c.transform(
+          (right[0] - top[0]) / SIZE,
+          (right[1] - top[1]) / SIZE,
+          (low[0] - top[0]) / SIZE,
+          (low[1] - top[1]) / SIZE,
+          top[0],
+          top[1],
+        );
+        c.drawImage(picture, 0, 0);
+        c.restore();
+      },
+    });
   }
+  g.dispose();
+  return strokes.sort((a, b) => a.z - b.z).map((s) => s.draw);
 }

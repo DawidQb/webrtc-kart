@@ -137,3 +137,6 @@ export function offLap([x, z]: P2, way = SQUARE): number {
     }),
   );
 }
+
+/** Where the sun of the photographed sky is, seen from the ground. */
+export const SUN: [x: number, y: number, z: number] = [-64.4, 62.7, 48.2];

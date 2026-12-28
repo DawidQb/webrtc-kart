@@ -899,6 +899,7 @@ export function buildBoards(
   t: Track,
   town: Town,
   fronts: ShopFront[],
+  parades: ShopFront[],
   free: FreeGround,
 ): { mesh: THREE.Mesh; textures: THREE.Texture[] } {
   const [pos, uv, col, idx]: number[][] = [[], [], [], []];
@@ -918,18 +919,25 @@ export function buildBoards(
     [0.2, 0.2],
     [0, 0.2],
   ];
-  const places = shopPlaces(
-    t,
-    { on: [0, 1], names: DESIGNS.map((d) => ['', '', d.trade]) },
-    fronts,
-    free,
-    town.signs.map((s) => signPlace(t, s, free)),
-    97,
-  );
-  for (const { name, at, d: off } of places) {
+  const signs = town.signs.map((s) => signPlace(t, s, free));
+  const places = (on: ShopFront[], designs: Design[], seed: number) =>
+    shopPlaces(
+      t,
+      { on: [0, 1], names: designs.map((d) => ['', '', d.trade]) },
+      on,
+      free,
+      signs,
+      seed,
+    ).map((p) => ({ ...p, name: DESIGNS.indexOf(designs[p.name]) }));
+  // On the coloured bands of a pavilion single letters would be lost, and there is a roof already.
+  const boards = DESIGNS.filter((d) => d.kind === 'box' || d.kind === 'board');
+  for (const { name, at, d: off, roofed } of [
+    ...places(fronts, DESIGNS, 97).map((p) => ({ ...p, roofed: false })),
+    ...places(parades, boards, 98).map((p) => ({ ...p, roofed: true })),
+  ]) {
     const design = DESIGNS[name];
     const [w, h] = design.size;
-    const awning = design.awning && off > t.wallOffset + 0.4;
+    const awning = !roofed && design.awning && off > t.wallOffset + 0.4;
     const y = awning ? TOP - h / 2 : MIDDLE;
     const [l, r, y0, y1] = [-w / 2, w / 2, y - h / 2, y + h / 2];
     const rect = (out: number) => [at(l, out, y0), at(r, out, y0), at(r, out, y1), at(l, out, y1)];

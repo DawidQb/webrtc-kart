@@ -109,6 +109,13 @@ More things are built after photographs, none of which is in the game:
   [the PTTK's page](https://swietokrzyskie.szlaki.pttk.pl/en/121-swietokrzyskie-the-artists-square-in-kielce)
   and those above. Its back, and which balcony has flowers, are guessed.
 
+The **crossings, traffic lights and signs** (`crossings.ts`) and what stands **beside the streets**
+(`roadside-map.ts`: lamps, noise barriers, roofs of petrol stations and car washes, flowerbeds, the
+fences near Galeria Echo) are where [Overture Maps](https://overturemaps.org) has them, whose data
+here come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL). Guessed: heights,
+the colours of the barriers, which way the arms of the lamps point, and the pumps under the roofs.
+The rows of shops in the **pavilions** (`relief.ts`) are made up, but for where they stand.
+
 The pictures on [Kieleckie Inwestycje](https://inwestycje.kielce.pl/) are all rights reserved: they
 served to look at, and must not be copied into the pack.
 

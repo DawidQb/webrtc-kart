@@ -109,6 +109,8 @@ export function buildLandmarks(
     plaza?: () => void;
     statues?: () => void;
     places?: typeof PLACES;
+    /** Galeria Echo's long part ends inside its rotunda, and doesn't come out of the glass. */
+    tucked?: boolean;
   } = {},
 ): void {
   const stand = (
@@ -131,7 +133,7 @@ export function buildLandmarks(
     stand(holyCross, [x, z], [0.91, -0.41]);
   }
   korona(m, terrain, own.plaza);
-  echo(m, terrain);
+  echo(m, terrain, own.tucked);
   synagogue(m, terrain);
   // On the hill south of Sienkiewicza: the palace looks east at the cathedral.
   stand(bishopsPalace, [-262, 279], [0.985, 0.17], [1.25, 1.15, 1.25], 0.6);
@@ -555,8 +557,13 @@ function korona(m: Masonry, terrain: RealTerrain, plaza?: () => void): void {
 }
 
 /** Galeria Echo: long fronts of milky glass in black steel, a red corner, a glass rotunda. */
-function echo(m: Masonry, terrain: RealTerrain): void {
-  const ring = MAP.outline('Galeria Echo');
+function echo(m: Masonry, terrain: RealTerrain, tucked = false): void {
+  const ring = MAP.outline('Galeria Echo').map(([x, z]): P2 => {
+    const [dx, dz] = [x - ROTUNDA[0], z - ROTUNDA[1]];
+    const r = Math.hypot(dx, dz);
+    const k = tucked && r < 39 ? Math.min(1, 35.6 / r) : 1;
+    return [ROTUNDA[0] + dx * k, ROTUNDA[1] + dz * k];
+  });
   const [, low] = level(terrain, ring);
   const y = terrain.heightAt(1180, -960);
   m.goto(1160, -980);

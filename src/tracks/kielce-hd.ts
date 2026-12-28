@@ -1,4 +1,4 @@
-import { LAP, moved } from './kielce-hd/lap';
+import { LAP, moved, SUN } from './kielce-hd/lap';
 import { kielceReal } from './kielce-real';
 import type { TrackDef } from './types';
 
@@ -22,7 +22,7 @@ export const kielceHd: TrackDef = {
     // The sun of the photographed sky.
     light: {
       ...kielceReal.theme.light!,
-      dir: [-64.4, 62.7, 48.2],
+      dir: SUN,
       sun: 0xffedd2,
       intensity: 6,
       // (Light from the sky comes from its picture.)

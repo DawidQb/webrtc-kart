@@ -404,12 +404,16 @@ if ((code < 34 || code == 55 || code == 38) && abs(faceN.y) < 0.3 && above > -0.
   tone *= mix(vec3(1.0), vec3(0.66, 0.63, 0.57), smoothstep(1.15, 0.2, wet) * (1.0 - glass));
 }
 if (stained) {
-  // Black runs from both ends of the sill, fewer from its middle; and all along the eaves.
+  // Black runs from both ends of the sill, fewer from its middle; and here and there from the
+  // eaves, where they are short: the wall may end soon, at the windows.
   float side = abs(vSurface.x);
-  float where = side > 4.0 ? 0.7 : exp(-pow((side - 0.98) * 5.0, 2.0)) + 0.35 * step(side, 1.0);
+  bool eaves = side > 4.0;
+  float where = eaves
+    ? 0.75 * smoothstep(0.35, 0.75, soft2(vec2(flatAt.x * 0.8, 5.0)))
+    : exp(-pow((side - 0.98) * 5.0, 2.0)) + 0.35 * step(side, 1.0);
   float run = soft2(vec2(flatAt.x * 15.0, flatAt.y * 0.35)) * 0.7 + soft2(vec2(flatAt.x * 41.0, 3.0)) * 0.3;
-  float far = (side > 4.0 ? 0.8 : 0.35) + 1.5 * soft2(vec2(flatAt.x * 7.0, 11.0));
-  float dirt = smoothstep(0.3, 0.68, run) * where * smoothstep(far, 0.0, vSurface.y);
+  float far = (eaves ? 0.1 : 0.35) + (eaves ? 0.7 : 1.5) * soft2(vec2(flatAt.x * 7.0, 11.0));
+  float dirt = smoothstep(eaves ? 0.2 : 0.3, eaves ? 1.0 : 0.68, run) * where * smoothstep(far, 0.0, vSurface.y);
   tone *= mix(vec3(1.0), vec3(0.42, 0.4, 0.36), min(1.0, dirt));
 }
 rough = mix(rough, 0.06, glass);

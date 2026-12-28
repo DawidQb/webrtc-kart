@@ -272,7 +272,10 @@ function stack(
       );
     }
   };
-  if (!near) return build(new Piece(m.here(), at, -a), false);
+  if (!near) {
+    m.goto(x, z, true);
+    return build(new Piece(m.here(), at, -a), false);
+  }
   for (const [put, fine] of both(m, x, z)) {
     const p = new Piece(put, at, -a);
     build(p, fine);

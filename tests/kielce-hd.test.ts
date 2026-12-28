@@ -796,6 +796,29 @@ describe('Kielce High-Res', () => {
     scene.userData.strain = 0;
     view.update(0);
     expect(far()).toBe(usual);
+    // What belongs to a square of the map lies there: the small things of one are left out as soon
+    // as it is far away, wherever they are.
+    const strays: string[] = [];
+    view.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !/^(town|relief|walls) /.test(o.name)) return;
+      const g = o.geometry as THREE.BufferGeometry;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      if (g.boundingSphere!.radius > 260) strays.push(o.name);
+    });
+    expect(strays).toEqual([]);
+    // Railings and signs are cut out of whole sheets by their pictures: these darken no nooks.
+    const shut = new THREE.Layers();
+    shut.set(7);
+    const cutOut: string[] = [];
+    let casts = 0;
+    view.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || !o.layers.test(shut)) return;
+      casts++;
+      for (const m of [o.material].flat() as THREE.Material[])
+        if (m.transparent || m.alphaTest > 0) cutOut.push(o.name);
+    });
+    expect(cutOut).toEqual([]);
+    expect(casts).toBeGreaterThan(1000);
     // What a camera at the start sees of it (without shadows).
     const cam = new THREE.PerspectiveCamera(65, 16 / 9, 0.1, 3000);
     const [a, b] = [t.pointAt(2, 0), t.pointAt(30, 0)];

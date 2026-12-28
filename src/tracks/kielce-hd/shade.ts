@@ -17,6 +17,8 @@ const RADIUS = 1.5;
 /** On a layer of its own: what takes away light, seen by the camera that looks for it. */
 const LAYER = 7;
 const TAPS = 14;
+/** What is left of the light in the deepest nook. */
+const LEFT = 0.25;
 
 const quad = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
   new THREE.ShaderMaterial({
@@ -79,7 +81,8 @@ void main() {
     float k = clamp(1.0 - far / ${RADIUS.toFixed(2)}, 0.0, 1.0);
     shut += max(0.0, up - 0.08 - d * 0.002 / (far + 0.02)) * sqrt(k);
   }
-  float open = 1.0 - min(1.0, shut * ${(6 / TAPS).toFixed(4)});
+  // (Some light gets everywhere: it comes off the walls and the ground, too.)
+  float open = mix(1.0, ${LEFT.toFixed(2)}, 1.0 - exp(-shut * ${(8 / TAPS).toFixed(4)}));
   open = mix(open, 1.0, smoothstep(${(REACH * 0.6).toFixed(1)}, ${(REACH * 0.95).toFixed(1)}, d));
   gl_FragColor = vec4(open, pack(d / ${REACH.toFixed(1)}));
 }`;

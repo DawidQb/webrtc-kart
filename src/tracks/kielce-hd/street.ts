@@ -113,7 +113,8 @@ const WEAR = {
   float crack = min(1.0, wide / (0.01 + fine * 0.7)) * (1.0 - smoothstep(wide, wide + 0.012 + fine * 0.7, abs(q.x - way)));
   float tar_ = max(seam * 0.8, crack * step(0.001, wide));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016), tar_ * 0.85);
-  streetRough = mix(streetRough, 0.45, tar_);
+  // (Hardly smoother than the tarmac: against the sun it would shine white.)
+  streetRough = mix(streetRough, 0.72, tar_);
   // Oil in the middle of the lanes, most of it dried up.
   vec2 lane = vec2(floor(q.x / 5.5), floor(q.y / 4.3));
   vec4 o = dice(lane + 31.0);

@@ -188,9 +188,11 @@ export function buildKielceHd(
       !/^(ground|korona|road|town|relief|walls|cars|traffic|shop)/.test(o.name)
     )
       return;
+    const materials = [o.material].flat() as THREE.Material[];
+    // (Railings and signs are cut out of whole sheets by their pictures. These would be walls.)
+    if (materials.some((m) => m.transparent || m.alphaTest > 0)) return;
     nooks.casts(o);
-    for (const m of [o.material].flat() as THREE.Material[])
-      if (m instanceof THREE.MeshStandardMaterial && !m.transparent) nooks.on(m);
+    for (const m of materials) if (m instanceof THREE.MeshStandardMaterial) nooks.on(m);
   });
   add(nooks.mesh);
   disposables.push(nooks);

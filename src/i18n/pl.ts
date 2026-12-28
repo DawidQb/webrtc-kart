@@ -70,6 +70,8 @@ export const pl = {
   'driver.sienkiewicz': 'Henryk Sienkiewicz',
   'driver.sienkiewicz.about': 'Oblęgorek pod Kielcami. Noblista, autor „Trylogii” i „Quo vadis”.',
   'setup.track': 'Trasa',
+  'setup.tracksUp': 'Wcześniejsze trasy',
+  'setup.tracksDown': 'Więcej tras',
   'setup.difficulty': 'Poziom trudności',
   'setup.start': 'Start!',
   'difficulty.easy': 'Łatwy',

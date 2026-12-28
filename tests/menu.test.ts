@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES, reloadLang, setLang } from '../src/i18n';
 import { getSettings, reloadSettings } from '../src/settings';
 import { Menu } from '../src/ui/menu';
+import { backToPlace, placeOf } from '../src/ui/track-picker';
 import { raceLineup } from '../src/app';
 import { DRIVER_IDS } from '../src/game/drivers';
 import { KART_COLORS } from '../src/game/kart-view';
@@ -172,15 +173,43 @@ describe('the menu on a phone', () => {
     m.dispose();
   });
 
-  it('stays where it was scrolled to when a track is picked', () => {
+  it('stays where it was scrolled to when something is picked', () => {
     const m = new Menu({ startRace: vi.fn(), touch: true });
     m.show('setup');
     m.el.scrollTop = 200;
-    m.el.querySelector<HTMLButtonElement>('.track-card.neon')!.click();
+    const list = () => m.el.querySelector<HTMLElement>('.track-cards')!;
+    list().scrollTop = 120;
+    button(m.el, 'Trudny').click();
     expect(m.el.scrollTop).toBe(200);
+    expect(list().scrollTop).toBe(120);
     m.show('main');
     expect(m.el.scrollTop).toBe(0);
     m.dispose();
+  });
+
+  it('scrolls the list of tracks no further than it takes to show the picked one', () => {
+    // A list 100 px high; the picked card is 40 px high, 300 px down.
+    const size = (e: HTMLElement, props: Record<string, number>) => {
+      for (const [k, value] of Object.entries(props)) Object.defineProperty(e, k, { value });
+    };
+    const page = (track: string) => {
+      const root = document.createElement('div');
+      root.innerHTML = `<div class="track-cards"><button class="track-card active" data-track="${track}"></button></div>`;
+      const list = root.querySelector<HTMLElement>('.track-cards')!;
+      size(list, { clientHeight: 100 });
+      size(list.querySelector('button')!, { offsetTop: 300, offsetHeight: 40 });
+      return { root, list };
+    };
+    const top = (was: Parameters<typeof backToPlace>[1]) => {
+      const { root, list } = page('reef');
+      backToPlace(root, was);
+      expect(placeOf(root)).toEqual({ top: list.scrollTop, track: 'reef' });
+      return list.scrollTop;
+    };
+    expect(top(null)).toBe(248); // just below: up to its lower edge
+    expect(top({ top: 260, track: 'neon' })).toBe(260); // in sight already
+    expect(top({ top: 320, track: 'neon' })).toBe(292); // just above: down to its upper edge
+    expect(top({ top: 0, track: 'reef' })).toBe(0); // not newly picked: left alone
   });
 });
 

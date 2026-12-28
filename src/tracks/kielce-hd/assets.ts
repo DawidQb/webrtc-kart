@@ -1,3 +1,4 @@
+import { isTouchDevice } from '../../game/touch';
 import { FRONT_PICTURES } from './front-list';
 import { FONTS, MATERIALS, PICTURES, ROADS, type FontName, type RoadSurface } from './names';
 
@@ -11,6 +12,11 @@ export interface Layers {
 
 /** What the pack of Kielce High-Res holds, decoded (made by scripts/kielce-hd). */
 export interface KielceAssets {
+  /**
+   * For a phone or a tablet. Their browsers close a page that takes more than some 1–2 GB, pictures
+   * on the GPU included, and in full this track does: they get a lighter one.
+   */
+  light: boolean;
   /** Colours of the materials; their normals (x, y) and roughness. */
   colours: Layers;
   normals: Layers;
@@ -22,7 +28,7 @@ export interface KielceAssets {
   leaves: ImageBitmap;
   sky: ImageBitmap;
   /** 256 × 128 RGBE: the light from all round. */
-  light: Uint8Array;
+  glow: Uint8Array;
 }
 
 let assets: KielceAssets | null = null;
@@ -44,22 +50,30 @@ const bitmap = (files: Files, name: string, size?: number) =>
     ...(size && { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const }),
   });
 
+/** So many pictures of a kind are decoded at a time: all at once they would fill the memory. */
+const AT_A_TIME = 4;
+
 /** Decode pictures (each `per` layers high) into one array. */
 async function layers(files: Files, names: string[], size: number, per = 1): Promise<Layers> {
   const bytes = size * size * 4;
   const data = new Uint8Array(bytes * per * names.length);
   const cv = new OffscreenCanvas(size, size);
   const c = cv.getContext('2d', { willReadFrequently: true })!;
-  const pictures = await Promise.all(names.map((n) => bitmap(files, n)));
-  pictures.forEach((p, i) => {
-    const w = p.width;
-    for (let k = 0; k < per; k++) {
-      c.clearRect(0, 0, size, size);
-      c.drawImage(p, 0, k * w, w, w, 0, 0, size, size);
-      data.set(c.getImageData(0, 0, size, size).data, (i * per + k) * bytes);
+  let next = 0;
+  const work = async () => {
+    while (next < names.length) {
+      const i = next++;
+      const p = await bitmap(files, names[i]);
+      const w = p.width;
+      for (let k = 0; k < per; k++) {
+        c.clearRect(0, 0, size, size);
+        c.drawImage(p, 0, k * w, w, w, 0, 0, size, size);
+        data.set(c.getImageData(0, 0, size, size).data, (i * per + k) * bytes);
+      }
+      p.close();
     }
-    p.close();
-  });
+  };
+  await Promise.all(Array.from({ length: AT_A_TIME }, work));
   return { data, width: size, height: size, depth: per * names.length };
 }
 
@@ -86,8 +100,10 @@ async function font(files: Files, name: FontName): Promise<void> {
 
 /** Decode everything, so that building the track needs no waiting. */
 export async function unpackKielce(files: Files): Promise<void> {
-  // Phones and small laptops get by with a quarter of the pixels.
-  const small = ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 8;
+  // Phones and small laptops get by with a quarter of the pixels. (Safari doesn't tell how much
+  // memory there is.)
+  const light = isTouchDevice(new URLSearchParams(location.search).get('touch'));
+  const small = light || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 8;
   const px = small ? 512 : 1024;
   const jpg = (names: readonly string[], end = '') => names.map((n) => `${n}${end}.jpg`);
   const road = async (name: RoadSurface) => {
@@ -101,7 +117,7 @@ export async function unpackKielce(files: Files): Promise<void> {
   const [colours, normals, pictures, fronts, roads, leaves, sky] = await Promise.all([
     layers(files, jpg(MATERIALS), px),
     layers(files, jpg(MATERIALS, '_n'), px),
-    layers(files, ['pictures.webp'], 512, PICTURES.length),
+    layers(files, ['pictures.webp'], light ? 256 : 512, PICTURES.length),
     layers(files, jpg(FRONT_PICTURES), px),
     Promise.all(ROADS.map(road)),
     bitmap(files, 'leaves.webp'),
@@ -109,6 +125,7 @@ export async function unpackKielce(files: Files): Promise<void> {
     ...FONTS.map((f) => font(files, f)),
   ]);
   assets = {
+    light,
     colours,
     normals,
     pictures,
@@ -116,6 +133,7 @@ export async function unpackKielce(files: Files): Promise<void> {
     roads: Object.fromEntries(roads) as KielceAssets['roads'],
     leaves,
     sky,
-    light: file(files, 'sky_env.bin'),
+    // (A copy: a view would keep the whole pack.)
+    glow: file(files, 'sky_env.bin').slice(),
   };
 }

@@ -33,10 +33,13 @@ export function paint(
   w: number,
   h: number,
   draw: (c: Ctx, w: number, h: number) => void,
-  opts: { repeat?: boolean; fallback?: number; mips?: boolean } = {},
+  /** `scale`: draw it that much smaller (what sets single pixels takes no notice). */
+  opts: { repeat?: boolean; fallback?: number; mips?: boolean; scale?: number } = {},
 ): THREE.Texture {
-  const cv = canvas(w, h);
+  const { scale = 1 } = opts;
+  const cv = canvas(w * scale, h * scale);
   if (!cv) return blank(opts.fallback);
+  if (scale !== 1) cv.c.scale(scale, scale);
   draw(cv.c, w, h);
   const t = new THREE.CanvasTexture(cv.el);
   t.colorSpace = THREE.SRGBColorSpace;

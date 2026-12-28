@@ -38,9 +38,12 @@ type Bytes = Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>;
 class Growing<T extends TypedArray | Bytes> implements Numbers {
   length = 0;
   constructor(private data: T) {}
+  private sized(n: number): T {
+    return new (this.data.constructor as new (n: number) => T)(n);
+  }
   push(...v: number[]): void {
     if (this.length + v.length > this.data.length) {
-      const more = new (this.data.constructor as new (n: number) => T)(this.data.length * 2);
+      const more = this.sized(Math.max(1024, this.data.length * 2));
       more.set(this.data as never);
       this.data = more;
     }
@@ -52,8 +55,12 @@ class Growing<T extends TypedArray | Bytes> implements Numbers {
   view(): T {
     return this.data.subarray(0, this.length) as T;
   }
+  /** All of them, and starts anew: two copies of a whole town would be too much for a phone. */
   done(): T {
-    return this.data.slice(0, this.length) as T;
+    const all = this.data.slice(0, this.length) as T;
+    this.data = this.sized(0);
+    this.length = 0;
+    return all;
   }
 }
 
@@ -157,6 +164,8 @@ const FINE_TO = 55;
 const NEAR = 62;
 /** (Blocks of flats stand back from the road, and tower over what is before them.) */
 const NEAR_FLATS = 120;
+/** The same on a phone, whose screen shows less of it, and whose memory would not hold it all. */
+const LIGHT = { reliefTo: 70, near: 24, nearFlats: 40 };
 
 /** Which places lie near the lap, and which way it is from there. */
 export function lapFinder(t: Track, reach: number) {
@@ -224,13 +233,19 @@ export class HdMasonry extends Masonry {
   /** Along the feet of the blocks of flats near the lap. */
   readonly yards: Yard[] = [];
 
+  /** How far off relief changes to pictures (m). */
+  readonly reliefTo: number;
+
   constructor(
     t: Track,
     private readonly ground: (x: number, z: number) => number,
+    /** For a phone: relief only right at the road, plainer lamps, roofs without their small things. */
+    readonly light = false,
   ) {
     super();
-    this.find = lapFinder(t, NEAR);
-    this.findFlats = lapFinder(t, NEAR_FLATS);
+    this.reliefTo = light ? LIGHT.reliefTo : RELIEF_TO;
+    this.find = lapFinder(t, light ? LIGHT.near : NEAR);
+    this.findFlats = lapFinder(t, light ? LIGHT.nearFlats : NEAR_FLATS);
     this.fronts = new Fronts();
   }
 
@@ -392,13 +407,27 @@ export class HdMasonry extends Masonry {
 
   /** For what stands in the street: in full close by, and a simpler one for further away. */
   standing(x: number, z: number): { near: Put; far: Put } {
-    return this.aloft(x, z);
+    return this.forms(x, z);
+  }
+
+  private forms(x: number, z: number): { near: Put; far: Put } {
+    const cell = this.cell(x, z);
+    return { near: this.into(cell.relief), far: this.into(cell.flat) };
   }
 
   /** For what is on a roof there. */
   aloft(x: number, z: number): { near: Put; far: Put } {
-    const cell = this.cell(x, z);
-    return { near: this.into(cell.relief), far: this.into(cell.flat) };
+    const forms = this.forms(x, z);
+    if (!this.light) return forms;
+    // (The simpler one close by as well.)
+    const { near, far } = forms;
+    return {
+      near: () => {},
+      far: (...a) => {
+        near(...a);
+        far(...a);
+      },
+    };
   }
 
   /** The same for round things, with a normal of its own at each point. */
@@ -568,10 +597,15 @@ export class HdMasonry extends Masonry {
       const [x, z] = [(i + 0.5) * CELL, (j + 0.5) * CELL];
       lod.position.set(x, this.ground(x, z), z);
       const [near, far] = [relief, flat].map((c) => c.idx.length > 0);
+      if (!near && !far) continue;
+      const square = `${Math.floor(i / SIDE)},${Math.floor(j / SIDE)}`;
+      const s = squares.get(square) ?? { cells: [], far: new BigChunk(false) };
+      s.cells.push(lod);
+      s.far.add(far ? flat : relief);
+      squares.set(square, s);
       const full = near && throwLess(mesh(`relief ${key}`, relief), relief.bold);
       if (full) lod.addLevel(full, 0, 0.04);
-      if (far) lod.addLevel(throwLess(mesh(`walls ${key}`, flat)), RELIEF_TO, 0.04);
-      if (!lod.levels.length) continue;
+      if (far) lod.addLevel(throwLess(mesh(`walls ${key}`, flat)), this.reliefTo, 0.04);
       for (const l of lod.levels) l.object.position.copy(lod.position).negate();
       if (full && fine.idx.length) {
         const carving = new THREE.LOD();
@@ -583,19 +617,28 @@ export class HdMasonry extends Masonry {
         carving.addLevel(new THREE.Object3D(), FINE_TO, 0.04);
         full.add(carving);
       }
-      const square = `${Math.floor(i / SIDE)},${Math.floor(j / SIDE)}`;
-      const s = squares.get(square) ?? { cells: [], far: new BigChunk(false) };
-      s.cells.push(lod);
-      s.far.add(far ? flat : relief);
-      squares.set(square, s);
     }
     this.cells.clear();
     const lods = [...squares].map(
       ([key, { cells, far }]) =>
-        new Square(cells, throwLess(mesh(`walls ${key} far`, far)), RELIEF_TO),
+        new Square(cells, throwLess(mesh(`walls ${key} far`, far)), this.reliefTo),
     );
     return { lods, meshes };
   }
+}
+
+/**
+ * Lets go of a mesh's numbers once the GPU has them, for want of memory on a phone. Should the
+ * browser ever take the GPU away for a while, they can't be sent again: `spent` tells (see app.ts).
+ */
+export function sendOnce(m: THREE.Mesh): void {
+  const g = m.geometry;
+  g.computeBoundingSphere();
+  for (const a of [...Object.values(g.attributes), g.index!] as THREE.BufferAttribute[])
+    a.onUpload(function (this: THREE.BufferAttribute) {
+      (this as { array: unknown }).array = null;
+      m.userData.spent = true;
+    });
 }
 
 /** Narrower than this (m) and it can't be seen in the shadows further off: about a texel there. */

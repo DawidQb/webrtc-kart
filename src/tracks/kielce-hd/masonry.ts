@@ -46,6 +46,9 @@ class Growing<T extends TypedArray | Bytes> implements Numbers {
     }
     for (const x of v) this.data[this.length++] = x;
   }
+  set(i: number, v: number): void {
+    this.data[i] = v;
+  }
   view(): T {
     return this.data.subarray(0, this.length) as T;
   }
@@ -148,6 +151,8 @@ const CELL = 56;
 /** So many of them, each way, are drawn as one from afar. */
 const SIDE = 4;
 export const RELIEF_TO = 120;
+/** And how far off the smallest carvings of the photographed fronts are left out. */
+const FINE_TO = 55;
 /** Walls further from the lap than this never get any relief. */
 const NEAR = 62;
 /** (Blocks of flats stand back from the road, and tower over what is before them.) */
@@ -186,7 +191,7 @@ export function lapFinder(t: Track, reach: number) {
  */
 export class HdMasonry extends Masonry {
   /** Near walls twice: in relief, and flat for further away. */
-  private readonly cells = new Map<string, { relief: BigChunk; flat: BigChunk }>();
+  private readonly cells = new Map<string, { relief: BigChunk; flat: BigChunk; fine: BigChunk }>();
   private readonly find: ReturnType<typeof lapFinder>;
   private readonly findFlats: ReturnType<typeof lapFinder>;
   private readonly blocks = new WeakMap<FlatsWall['ring'], Block>();
@@ -240,13 +245,17 @@ export class HdMasonry extends Masonry {
   private cell(x: number, z: number) {
     const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
     let c = this.cells.get(key);
-    if (!c) this.cells.set(key, (c = { relief: new BigChunk(false), flat: new BigChunk(false) }));
+    if (!c) {
+      const chunk = () => new BigChunk(false);
+      this.cells.set(key, (c = { relief: chunk(), flat: chunk(), fine: chunk() }));
+    }
     return c;
   }
 
   override face(p: number[][], uv: number[][], layer: LayerName, hex: number, shade = 1): void {
     const wall = p.length === 4 && Math.abs(p[0][1] - p[1][1]) < 1e-6 && upright(p);
     if (wall && this.fronts.take(p, layer)) return;
+    if (!wall) p = this.fronts.tuck(p);
     const board = wall && layer === 'plaster' && p[2][1] - p[1][1] < 0.3;
     if (board && this.fronts.hidesBoard(p)) return;
     const relief = wall ? RELIEF[layer] : undefined;
@@ -512,8 +521,12 @@ export class HdMasonry extends Masonry {
 
   /** Lets the relief write into a chunk. */
   into(chunk: Chunk): Put {
-    return (p, uv, code, hex, open = 1) =>
+    return (p, uv, code, hex, open = 1, normals) => {
+      const first = chunk.nor.length;
       this.put(chunk, p, uv, code, hex, 1, (q) => open * this.open(q));
+      if (normals && chunk instanceof BigChunk)
+        normals.forEach((n, i) => n.forEach((v, k) => chunk.nor.set(first + i * 4 + k, v * 127)));
+    };
   }
 
   /** A stretch of wall from its left end to its right one, for the landmarks. */
@@ -530,6 +543,7 @@ export class HdMasonry extends Masonry {
     this.fronts.build(
       (x, z) => this.into(this.cell(x, z).relief),
       (x, z) => this.into(this.cell(x, z).flat),
+      (x, z) => this.into(this.cell(x, z).fine),
     );
     return super.build(material).map((m) => (m.castShadow ? throwLess(m) : m));
   }
@@ -545,17 +559,28 @@ export class HdMasonry extends Masonry {
       return m;
     };
     const squares = new Map<string, { cells: THREE.LOD[]; far: BigChunk }>();
-    for (const [key, { relief, flat }] of this.cells) {
+    for (const [key, { relief, flat, fine }] of this.cells) {
       const [i, j] = key.split(',').map(Number);
       const lod = new THREE.LOD();
       lod.name = `near ${key}`;
       const [x, z] = [(i + 0.5) * CELL, (j + 0.5) * CELL];
       lod.position.set(x, this.ground(x, z), z);
       const [near, far] = [relief, flat].map((c) => c.idx.length > 0);
-      if (near) lod.addLevel(throwLess(mesh(`relief ${key}`, relief), relief.bold), 0, 0.04);
+      const full = near && throwLess(mesh(`relief ${key}`, relief), relief.bold);
+      if (full) lod.addLevel(full, 0, 0.04);
       if (far) lod.addLevel(throwLess(mesh(`walls ${key}`, flat)), RELIEF_TO, 0.04);
       if (!lod.levels.length) continue;
       for (const l of lod.levels) l.object.position.copy(lod.position).negate();
+      if (full && fine.idx.length) {
+        const carving = new THREE.LOD();
+        carving.name = `carving ${key}`;
+        carving.position.copy(lod.position);
+        const all = throwLess(mesh(`relief ${key} fine`, fine));
+        all.position.copy(lod.position).negate();
+        carving.addLevel(all, 0, 0.04);
+        carving.addLevel(new THREE.Object3D(), FINE_TO, 0.04);
+        full.add(carving);
+      }
       const square = `${Math.floor(i / SIDE)},${Math.floor(j / SIDE)}`;
       const s = squares.get(square) ?? { cells: [], far: new BigChunk(false) };
       s.cells.push(lod);
@@ -587,7 +612,7 @@ const SHARP = 120;
  * centimetres wide. (But for the stretches of the index that are `bold`.) The
  * finest of it throws none, nor does it darken the nooks round it.
  */
-function throwLess(m: THREE.Mesh, bold?: [from: number, to: number][]): THREE.Mesh {
+function throwLess(m: THREE.Mesh, bold: [from: number, to: number][] = []): THREE.Mesh {
   const index = m.geometry.index!;
   const at = m.geometry.getAttribute('position').array;
   const normal = m.geometry.getAttribute('normal').array;
@@ -598,8 +623,8 @@ function throwLess(m: THREE.Mesh, bold?: [from: number, to: number][]): THREE.Me
   const dark: number[][] = [[], [], []];
   let next = 0;
   for (let i = 0; i < index.count; i += 3) {
-    while (bold && next < bold.length && bold[next][1] <= i) next++;
-    const kept = !bold || (next < bold.length && bold[next][0] <= i);
+    while (next < bold.length && bold[next][1] <= i) next++;
+    const kept = next < bold.length && bold[next][0] <= i;
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
     const w = width(at, a * 3, b * 3, c * 3);
     const sun = w > SHEET || sunny(a) || sunny(b) || sunny(c);

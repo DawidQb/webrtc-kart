@@ -7,12 +7,14 @@ import { FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { Fronts } from '../src/tracks/kielce-hd/fronts';
 import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
 import { CODE } from '../src/tracks/kielce-hd/materials';
+import { PICTURES } from '../src/tracks/kielce-hd/pictures';
 import { pierced, Wall, type Opening, type Put, type Rain } from '../src/tracks/kielce-hd/relief';
 import { buildRoofs } from '../src/tracks/kielce-hd/roofs';
 import { drawRuns, RUNS } from '../src/tracks/kielce-hd/runs';
 import { Nooks } from '../src/tracks/kielce-hd/shade';
 import { tiles } from '../src/tracks/kielce-hd/tiles';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
+import type { LayerName } from '../src/tracks/real-town/masonry';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
 import { buildTerrain } from '../src/tracks/real-town/terrain';
 import { buildTown } from '../src/tracks/real-town/town';
@@ -21,29 +23,37 @@ const t = getTrack('kielce-hd');
 
 describe('the photographed fronts of Kielce High-Res', () => {
   it('cuts each hole out of the wall once, below the eaves', () => {
-    for (const { parts } of FRONTS)
-      for (const { picture, holes, out, top = 0, gables = [] } of parts) {
-        holes.forEach(([l, o, r, u], i) => {
-          expect(Math.min(l, o), picture).toBeGreaterThanOrEqual(0);
-          expect(Math.max(r, u), picture).toBeLessThanOrEqual(100);
-          expect(u, picture).toBeGreaterThan(top);
-          for (const [l2, o2, r2, u2] of holes.slice(0, i))
-            expect(l < r2 && l2 < r && o < u2 && o2 < u, `${picture} ${[l, o, r, u]}`).toBe(false);
-        });
-        for (const [l, o, r, u, far] of out) {
-          expect(l, picture).toBeLessThan(r);
-          expect(o, picture).toBeLessThan(u);
-          expect(far, picture).toBeGreaterThan(0);
-        }
-        // A gable begins and ends at the eaves, and goes from left to right.
-        for (const { line } of gables) {
-          expect([line[0][1], line.at(-1)![1]], picture).toEqual([top, top]);
-          line.forEach(([x, y], i) => {
-            expect(y, picture).toBeLessThanOrEqual(top);
-            if (i) expect(x, picture).toBeGreaterThanOrEqual(line[i - 1][0]);
-          });
-        }
+    for (const [picture, front] of Object.entries(PICTURES)) {
+      const { holes, joints = [], patches = [], top = 0, gables = [] } = front;
+      holes.forEach(([l, o, r, u], i) => {
+        expect(l, picture).toBeLessThan(r);
+        expect(o, picture).toBeLessThan(u);
+        expect(Math.min(l, o), picture).toBeGreaterThanOrEqual(0);
+        expect(Math.max(r, u), picture).toBeLessThanOrEqual(100);
+        expect(u, picture).toBeGreaterThan(top);
+        for (const [l2, o2, r2, u2] of holes.slice(0, i))
+          expect(l < r2 && l2 < r && o < u2 && o2 < u, `${picture} ${[l, o, r, u]}`).toBe(false);
+      });
+      for (const [l, r, y] of joints) {
+        expect(l, picture).toBeLessThan(r);
+        expect(y, picture).toBeGreaterThan(top);
+        expect(y, picture).toBeLessThan(100);
       }
+      for (const [[l, o, r, u], from] of patches) {
+        expect(l, picture).toBeLessThan(r);
+        expect(o, picture).toBeLessThan(u);
+        expect(Math.min(...from), picture).toBeGreaterThanOrEqual(0);
+        expect(Math.max(...from), picture).toBeLessThanOrEqual(100);
+      }
+      // A gable begins and ends at the eaves, and goes from left to right.
+      for (const { line } of gables) {
+        expect([line[0][1], line.at(-1)![1]], picture).toEqual([top, top]);
+        line.forEach(([x, y], i) => {
+          expect(y, picture).toBeLessThanOrEqual(top);
+          if (i) expect(x, picture).toBeGreaterThanOrEqual(line[i - 1][0]);
+        });
+      }
+    }
   });
 
   /** All that is built of one front on a wall from y = 0 to 10, close by and from afar. */
@@ -60,16 +70,18 @@ describe('the photographed fronts of Kielce High-Res', () => {
       ];
       expect(fronts.take(wall, 'tenement')).toBe(true);
     });
-    const quads = { near: [], far: [] } as Record<
-      'near' | 'far',
-      { p: number[][]; uv: number[][]; code: number }[]
-    >;
+    type Level = 'near' | 'far' | 'fine';
+    const quads: Record<Level, { p: number[][]; uv: number[][]; code: number }[]> = {
+      near: [],
+      far: [],
+      fine: [],
+    };
     const into =
-      (to: 'near' | 'far'): (() => Put) =>
+      (to: Level): (() => Put) =>
       () =>
       (p, uv, code) =>
         quads[to].push({ p, uv, code });
-    fronts.build(into('near'), into('far'));
+    fronts.build(into('near'), into('far'), into('fine'));
     return { ...quads, line, parts };
   };
 
@@ -88,13 +100,58 @@ describe('the photographed fronts of Kielce High-Res', () => {
     expect(Math.max(...built('versal').near.flatMap((q) => q.p.map((v) => v[1])))).toBeCloseTo(10);
   });
 
+  it('carves every front, and not too finely', () => {
+    const triangles = (quads: { p: number[][] }[]) => quads.reduce((s, q) => s + q.p.length - 2, 0);
+    for (const { parts } of FRONTS) {
+      const { near, fine } = built(parts[0].picture);
+      const name = parts.map((p) => p.picture).join();
+      // (The theatre has the most, for it is three pictures wide.)
+      expect(triangles(near), name).toBeGreaterThan(800);
+      expect(triangles(near), name).toBeLessThan(parts.length > 2 ? 26_000 : 12_000);
+      expect(triangles(fine), name).toBeLessThan(13_000);
+    }
+  });
+
+  it('draws the eaves back behind a front with gables only', () => {
+    const wall = (picture: string) => {
+      const [[ax, az], [bx, bz]] = FRONTS.find((f) => f.parts[0].picture === picture)!.line;
+      return [
+        [ax, 0, az],
+        [bx, 0, bz],
+        [bx, 10, bz],
+        [ax, 10, az],
+      ];
+    };
+    const fronts = new Fronts();
+    for (const picture of ['bank', 'versal']) {
+      const [a, b] = wall(picture);
+      fronts.take(wall(picture), 'tenement');
+      const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      const [ex, ez] = [(b[0] - a[0]) / l, (b[2] - a[2]) / l];
+      const over = (out: number) => [
+        (a[0] + b[0]) / 2 - ez * out,
+        10,
+        (a[2] + b[2]) / 2 + ex * out,
+      ];
+      const eaves = [over(0.4), over(0), over(-2)];
+      const at = fronts.tuck(eaves);
+      const out = ([x, , z]: number[]) => (z - a[2]) * ex - (x - a[0]) * ez;
+      if (picture === 'bank') {
+        expect(out(at[0])).toBeCloseTo(-0.12);
+        expect(out(at[1])).toBeCloseTo(-0.12);
+        expect(at[2]).toEqual(eaves[2]);
+      } else expect(at).toEqual(eaves);
+    }
+  });
+
   it('stays within the pictures, and mirrors the right wing of the theatre', () => {
-    for (const { picture } of FRONTS.flatMap((f) => f.parts))
-      for (const { uv } of built(picture).near)
-        for (const v of uv.flat()) {
-          expect(v, picture).toBeGreaterThan(-0.01);
-          expect(v, picture).toBeLessThan(1.01);
-        }
+    for (const { parts } of FRONTS) {
+      const { near, fine } = built(parts[0].picture);
+      const all = [...near, ...fine].flatMap(({ uv }) => uv.flat());
+      const [low, high] = [Math.min, Math.max].map((f) => all.reduce((a, b) => f(a, b)));
+      expect(low, parts[0].picture).toBeGreaterThan(-0.01);
+      expect(high, parts[0].picture).toBeLessThan(1.01);
+    }
     const { far, line } = built('teatr');
     expect(far).toHaveLength(3);
     const from = ({ p }: { p: number[][] }) =>
@@ -109,12 +166,36 @@ describe('the photographed fronts of Kielce High-Res', () => {
 
 describe('the small things of Kielce High-Res', () => {
   let m: HdMasonry;
+  let walls: [number[][], LayerName][];
   beforeAll(() => {
+    const take = vi.spyOn(Fronts.prototype, 'take');
     const terrain = buildTerrain(t, KIELCE_HD);
     m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
     m.common = true;
     buildTown(m, t, KIELCE_HD, terrain);
     m.common = false;
+    walls = take.mock.calls.filter((_, i) => take.mock.results[i].value);
+    take.mockRestore();
+  }, 60_000);
+
+  it('keeps the photographed fronts clear of the barrier along the race', () => {
+    const fronts = new Fronts();
+    for (const wall of walls) expect(fronts.take(...wall)).toBe(true);
+    const near: string[] = [];
+    let n = 0;
+    const put = (): Put => (p) => {
+      for (const [x, y, z] of p) {
+        const { s, d } = t.project(x, y, z);
+        const over = y - t.pointAt(s, 0).y;
+        // (Balconies, lanterns and awnings may reach out over it.)
+        if (over < 0 || over > 2) continue;
+        n++;
+        if (Math.abs(d) < t.wallOffset) near.push(`${s}: ${d}, ${over} up`);
+      }
+    };
+    fronts.build(put, () => () => {}, put);
+    expect(n).toBeGreaterThan(10_000);
+    expect(near).toEqual([]);
   }, 60_000);
 
   it('gives every picture for walls and streets a place of its own', () => {

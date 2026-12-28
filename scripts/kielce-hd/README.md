@@ -27,6 +27,18 @@ House fronts are straightened to the front's corners, evenly lit, and freed of w
 them (lamp posts, flags, people) by copying the neighbouring bay. No person and no number plate is
 left in them.
 
+What stands out of these fronts is modelled by hand in `src/tracks/kielce-hd/carved-rynek.ts` and
+`carved-sienkiewicza.ts`: which mouldings, columns, balconies, brackets and so on, and where they
+are in the picture (in % of it). `carver.ts` and `mouldings.ts` make them, and give each the colours
+the photograph has there. What stood before a wall, or is a body of its own now, such as the bars of a
+balcony, is covered by a clean piece of the same wall (`patches`); the depths are estimated. The
+griffins, the year and the crest of the bank are carved after their brightness in the picture:
+
+```sh
+python scripts/kielce-hd/reliefs.py packs/kielce-hd > src/tracks/kielce-hd/reliefs.ts
+npx prettier --write src/tracks/kielce-hd/reliefs.ts
+```
+
 ## Sources and licences
 
 Materials, sky, leaves and shop rooms are from [Poly Haven](https://polyhaven.com), all

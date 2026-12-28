@@ -211,7 +211,7 @@ export function streetLamps(m: HdMasonry, t: Track, town: Town, free: FreeGround
       const n = Math.floor(((to - from) * t.length) / (GAP / 2));
       return Array.from({ length: n }, (_, i) => {
         const side = i % 2 ? 1 : -1;
-        return [0, 1, -1, 2, -2, 3, -3].flatMap((ds) => {
+        return [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].flatMap((ds) => {
           const s = from * t.length + (i + 0.5) * (GAP / 2) + ds;
           const at = (d: number) => t.pointAt(s, side * (t.wallOffset + d));
           // Well behind the barrier, or in what room there is between it and the houses.
@@ -234,13 +234,18 @@ export function streetLamps(m: HdMasonry, t: Track, town: Town, free: FreeGround
     );
   const hit = m.touches(probes);
   let k = 0;
+  const lit: P3[] = [];
   for (const choices of spots) {
     const clear = choices.filter(() => {
       const i = k++ * REACH.length;
       return !REACH.some((_, j) => hit[i + j]);
     });
-    if (!clear.length) continue;
-    const { at, out } = clear[0];
+    const next = clear.find(({ at }) =>
+      lit.every((o) => Math.hypot(o[0] - at[0], o[2] - at[2]) > GAP / 3),
+    );
+    if (!next) continue;
+    const { at, out } = next;
+    lit.push(at);
     const four = Math.hypot(at[0] - FOUR[0], at[2] - FOUR[1]) < GAP / 2;
     const [a, b] = out;
     const ways: P2[] = four

@@ -255,11 +255,7 @@ describe('Kielce High-Res', () => {
     for (const { line, parts } of FRONTS) {
       for (const p of line) expect(off(p)).toBeLessThan(0.3);
       expect(parts.at(-1)!.to).toBe(1);
-      for (const { holes } of parts)
-        for (const [l, o, r, u] of holes) {
-          expect(l).toBeLessThan(r);
-          expect(o).toBeLessThan(u);
-        }
+      parts.reduce((from, { to }) => (expect(to).toBeGreaterThan(from), to), 0);
     }
   });
 

@@ -9,8 +9,18 @@ import { RUNS } from './runs';
  * (../real-town/textures.ts), which take over in the distance.
  */
 
-/** Takes a polygon: its corners, texture coordinates, material, colour, and how open it lies. */
-export type Put = (p: number[][], uv: number[][], code: number, hex: number, open?: number) => void;
+/**
+ * Takes a polygon: its corners, texture coordinates, material, colour, how open it lies, and which
+ * way it faces at each corner, if it is part of something round.
+ */
+export type Put = (
+  p: number[][],
+  uv: number[][],
+  code: number,
+  hex: number,
+  open?: number,
+  normals?: number[][],
+) => void;
 
 /** A stretch of wall seen from outside: from its left end, in metres along, up and out. */
 export class Wall {

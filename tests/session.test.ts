@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import * as THREE from 'three';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autopilot } from '../src/game/autopilot';
 import { NO_INPUT } from '../src/game/kart-physics';
 import { SIM_DT } from '../src/game/loop';
@@ -347,5 +347,79 @@ describe('shader warm-up', () => {
     });
     expect([...compiled].filter((m) => !sceneMats.has(m)).length).toBeGreaterThanOrEqual(2);
     session.dispose();
+  });
+});
+
+describe('RaceSession on a phone', () => {
+  const portrait = { matches: false };
+  let session: RaceSession;
+  let root: HTMLElement;
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 10; i++) session.frame(0.1);
+  };
+  const start = (timeTrial = false) => {
+    portrait.matches = false;
+    vi.stubGlobal('matchMedia', () => portrait);
+    root = document.createElement('div');
+    session = new RaceSession(root, fakeRender(), {
+      trackId: 'coastal',
+      random: mulberry32(1),
+      timeTrial,
+      touch: true,
+      racers: [
+        { id: 'me', name: 'Me', color: 0xff0000, control: 'player' },
+        { id: 'b1', name: 'Bolek', color: 0x00ff00, control: 'ai' },
+      ],
+      onQuit: () => {},
+    });
+  };
+  afterEach(() => {
+    session.dispose();
+    vi.unstubAllGlobals();
+  });
+
+  it('drives off by itself after the countdown', () => {
+    start();
+    const { x, z } = session.player!.kart;
+    run(6);
+    const k = session.player!.kart;
+    expect(Math.hypot(k.x - x, k.z - z)).toBeGreaterThan(10);
+  });
+
+  it('the countdown waits for the phone to be turned; turned mid-race, the race is paused', () => {
+    start();
+    portrait.matches = true;
+    run(5);
+    expect(session.clock).toBe(0);
+    expect(session.paused).toBe(false);
+    portrait.matches = false;
+    run(5);
+    expect(session.phase).toBe('racing');
+    portrait.matches = true;
+    run(0.1);
+    expect(session.paused).toBe(true);
+    portrait.matches = false;
+    run(0.1);
+    expect(session.paused).toBe(true); // until the player is ready
+    expect(root.querySelector('.screen.pause')).not.toBeNull();
+  });
+
+  it('pauses when the page goes out of sight', () => {
+    start();
+    run(5);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    hidden.mockRestore();
+    expect(session.paused).toBe(true);
+  });
+
+  it('shows the power-up on its button, and no button where there are none', () => {
+    start();
+    run(0.1);
+    expect(root.querySelector('.touch-item .hud-item')).not.toBeNull();
+    session.dispose();
+    start(true);
+    run(0.1);
+    expect(root.querySelector('.touch-controls.no-items')).not.toBeNull();
   });
 });

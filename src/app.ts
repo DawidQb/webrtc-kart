@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { applyView, createRenderContext } from './game/renderer';
 import { startLoop } from './game/loop';
+import { isTouchDevice } from './game/touch';
 import { LAPS } from './game/race';
 import { FreeCam } from './game/free-cam';
 import { Lighting } from './game/lights';
@@ -88,14 +89,18 @@ export function onlineLineup(
 
 /** App entry: mounts everything into `root` (no reliance on page markup). */
 export function bootstrap(root: HTMLElement): void {
-  const rc = createRenderContext(root);
+  const params = new URLSearchParams(location.search);
+  // Played with the fingers (a phone, a tablet, or ?touch=1): on-screen controls, a HUD that leaves
+  // room for the thumbs, lighter graphics.
+  const touch = isTouchDevice(params.get('touch'));
+  root.classList.toggle('touch', touch);
+  const rc = createRenderContext(root, touch);
   setPortraitRenderer((id) => renderPortrait(rc.renderer, id));
   const audio = new AudioEngine();
   audio.unlockOnInteraction();
   const music = new MusicPlayer(audio);
   music.start();
   document.documentElement.lang = getLang();
-  const params = new URLSearchParams(location.search);
 
   // Dev aid: ?track=<id> overrides the track for ?cam and ?race.
   const trackArg = params.get('track');
@@ -183,7 +188,7 @@ export function bootstrap(root: HTMLElement): void {
     backdrop?.dispose();
     const s = getSettings();
     backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color], s.driver);
-    menu ??= new Menu({ startRace, net });
+    menu ??= new Menu({ startRace, net, touch });
     menu.show(page);
     root.appendChild(menu.el);
     music.play('menu');
@@ -246,6 +251,7 @@ export function bootstrap(root: HTMLElement): void {
       powerUps: choice.powerUps,
       timeTrial: choice.mode === 'timeTrial',
       audio,
+      touch,
       laps: online?.laps ?? laps,
       readInput: autoplay
         ? () => ({ ...autopilot(session!.player!.kart, session!.track), pause: false })

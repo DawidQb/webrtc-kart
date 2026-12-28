@@ -38,6 +38,21 @@ describe('AudioEngine', () => {
     a.dispose();
   });
 
+  it('starts again on the next touch after a phone has stopped it (a call, another app)', async () => {
+    const { ctx, factory } = fakeFactory();
+    const a = new AudioEngine(factory);
+    const target = new EventTarget();
+    a.unlockOnInteraction(target);
+    target.dispatchEvent(new Event('pointerdown'));
+    await Promise.resolve();
+    (ctx as { state: string }).state = 'interrupted';
+    expect(a.ready).toBe(false);
+    target.dispatchEvent(new Event('touchend'));
+    await Promise.resolve();
+    expect(a.ready).toBe(true);
+    a.dispose();
+  });
+
   it('survives a browser without WebAudio', () => {
     const a = new AudioEngine(() => {
       throw new Error('no audio');

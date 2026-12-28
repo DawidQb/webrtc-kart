@@ -17,6 +17,7 @@ import { formatTime } from '../game/race';
 import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
 import { MultiplayerPanel, type NetApi } from './multiplayer';
+import { TOUCH_ICONS } from './touch-controls';
 import { trackCredits } from './track-credits';
 
 export type MenuPage = 'main' | 'driver' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
@@ -33,6 +34,8 @@ export interface MenuCallbacks {
   startRace(choice: RaceChoice): void;
   /** Online play; the Multiplayer button is disabled without it. */
   net?: NetApi;
+  /** Played with the fingers. */
+  touch?: boolean;
 }
 
 const TRACKS = TRACK_IDS;
@@ -42,6 +45,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 export class Menu {
   readonly el = h('div', { class: 'overlay menu' });
   private page: MenuPage = 'main';
+  private rendered: MenuPage | null = null;
   private cleanup: (() => void)[] = [];
   private readonly offLang: () => void;
 
@@ -62,6 +66,10 @@ export class Menu {
   private render(): void {
     for (const c of this.cleanup) c();
     this.cleanup = [];
+    // Picking something draws the page anew: stay where it was scrolled to.
+    const same = this.page === this.rendered;
+    const scrolled = same ? this.el.scrollTop : 0;
+    this.rendered = this.page;
     this.el.innerHTML = '';
     const page =
       this.page === 'main'
@@ -76,7 +84,10 @@ export class Menu {
                 ? this.driverPage()
                 : this.settingsPage();
     this.el.appendChild(page);
-    page.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    page
+      .querySelector<HTMLElement>('[data-autofocus]')
+      ?.focus({ preventScroll: same || this.cb.touch });
+    if (same || this.cb.touch) this.el.scrollTop = scrolled;
   }
 
   private picker(): HTMLElement {
@@ -391,13 +402,21 @@ export class Menu {
       input.addEventListener('input', () => onInput(Number(input.value) / 100));
       return h('label', { class: 'slider' }, h('span', {}, label), input);
     };
-    const rows: [MessageKey, string, string][] = [
-      ['controls.accelerate', 'W / ↑', 'A / RT'],
-      ['controls.brake', 'S / ↓', 'B / LT'],
-      ['controls.steer', 'A D / ← →', 'L-stick / D-pad'],
-      ['controls.drift', 'Space', 'RB'],
-      ['controls.item', 'Shift / E', 'X / LB'],
-      ['controls.pause', 'Esc', 'Start'],
+    // How each is done with the keys (or, on a phone, with the thumbs) and with a gamepad.
+    const icon = (name: keyof typeof TOUCH_ICONS) => {
+      const el = h('span', { class: 'touch-icon' });
+      el.innerHTML = TOUCH_ICONS[name];
+      return el;
+    };
+    const kbd = (keys: string) => h('kbd', {}, keys);
+    const { touch } = this.cb;
+    const rows: [MessageKey, Node | string, string][] = [
+      ['controls.accelerate', touch ? t('touch.auto') : kbd('W / ↑'), 'A / RT'],
+      ['controls.brake', touch ? icon('brake') : kbd('S / ↓'), 'B / LT'],
+      ['controls.steer', touch ? t('touch.steer') : kbd('A D / ← →'), 'L-stick / D-pad'],
+      ['controls.drift', touch ? icon('drift') : kbd('Space'), 'RB'],
+      ['controls.item', touch ? icon('item') : kbd('Shift / E'), 'X / LB'],
+      ['controls.pause', touch ? icon('pause') : kbd('Esc'), 'Start'],
     ];
     return h(
       'div',
@@ -425,21 +444,15 @@ export class Menu {
               'tr',
               {},
               h('th', {}, ''),
-              h('th', {}, t('controls.keyboard')),
+              h('th', {}, t(touch ? 'controls.touch' : 'controls.keyboard')),
               h('th', {}, t('controls.gamepad')),
             ),
           ),
           h(
             'tbody',
             {},
-            ...rows.map(([k, kb, pad]) =>
-              h(
-                'tr',
-                {},
-                h('td', {}, t(k)),
-                h('td', {}, h('kbd', {}, kb)),
-                h('td', {}, h('kbd', {}, pad)),
-              ),
+            ...rows.map(([k, own, pad]) =>
+              h('tr', {}, h('td', {}, t(k)), h('td', {}, own), h('td', {}, kbd(pad))),
             ),
           ),
         ),

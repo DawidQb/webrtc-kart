@@ -55,4 +55,15 @@ describe('ResolutionGovernor', () => {
     feed(g, 1 / 30, 1000);
     expect(g.strain).toBe(3);
   });
+
+  it('on a phone, leaves an even 30 fps alone (Low Power Mode), but not an uneven one', () => {
+    const phone = () => new ResolutionGovernor(2, 1, 0.25, true);
+    expect(feed(phone(), 1 / 30, 1000)).toEqual([]);
+    expect(feed(phone(), 1 / 24, 1000)).toEqual([1.75, 1.5, 1.25, 1]);
+    expect(feed(phone(), 1 / 40, 1000)).toEqual([1.75, 1.5, 1.25, 1]);
+    const g = phone();
+    let changes = 0;
+    for (let i = 0; i < 300; i++) if (g.sample(i % 2 ? 1 / 60 : 3 / 60) !== null) changes++;
+    expect(changes).toBeGreaterThan(0);
+  });
 });

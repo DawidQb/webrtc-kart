@@ -44,23 +44,31 @@ export class Hud {
   private readonly center = h('div', { class: 'hud-center' });
   private readonly banner = h('div', { class: 'hud-banner' });
   private readonly minimap: Minimap;
+  private readonly top: HTMLElement;
   private bannerUntil = 0;
   private countdownShown = '';
   private itemShown = '';
 
   constructor(track: Track) {
     this.minimap = new Minimap(track);
+    this.top = h('div', { class: 'hud-tc' }, this.item, this.itemText);
     this.el = h(
       'div',
       { class: 'hud' },
       h('div', { class: 'hud-tl' }, this.pos, this.lap),
-      h('div', { class: 'hud-tc' }, this.item, this.itemText),
+      this.top,
       h('div', { class: 'hud-tr' }, this.time, this.splits),
       this.center,
       this.banner,
       this.alert,
       h('div', { class: 'hud-br' }, this.minimap.el),
     );
+  }
+
+  /** Show the power-up in hand on this button (null: in its usual place at the top). */
+  placeItem(host: HTMLElement | null): void {
+    if (host) host.append(this.item);
+    else this.top.prepend(this.item);
   }
 
   private updateItem(s: HudState): void {

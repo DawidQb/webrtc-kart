@@ -10,11 +10,13 @@ import type { TrackId } from '../tracks/types';
 import { h } from '../ui/dom';
 import { Hud } from '../ui/hud';
 import { leaveOverlay, pauseOverlay, resultsOverlay, type ResultRow } from '../ui/overlays';
+import { TouchControls } from '../ui/touch-controls';
 import type { NetKart } from '../net/protocol';
 import type { RaceEvent, RaceNet } from '../net/race-net';
 import { AiDriver, type AiContext } from './ai';
 import { ChaseCam } from './chase-cam';
 import { InputManager } from './input';
+import { TouchInput } from './touch';
 import {
   bumpKart,
   createKart,
@@ -76,7 +78,7 @@ export interface RacerSetup {
   color: number;
   driver?: DriverId;
   /**
-   * 'player' = this device's keyboard/gamepad; 'ai' = computer driver; 'remote' = simulated
+   * 'player' = this device's keyboard/gamepad/touch screen; 'ai' = computer driver; 'remote' = simulated
    * by the other device in an online race (state arrives over the network).
    */
   control: 'player' | 'ai' | 'remote';
@@ -101,7 +103,9 @@ export interface SessionOptions {
   audio?: AudioEngine;
   /** Time Trial: solo against a ghost of the best lap; records saved per track. */
   timeTrial?: boolean;
-  /** Override the local player's controls (tests). Defaults to keyboard/gamepad. */
+  /** Played with the fingers: on-screen controls (a gamepad, once used, replaces them). */
+  touch?: boolean;
+  /** Override the local player's controls (tests). Defaults to keyboard/gamepad/touch. */
   readInput?: () => KartInput & { pause: boolean };
   /**
    * Online race. Racer i is slot i on both devices; the host simulates its player and the
@@ -158,7 +162,8 @@ export class RaceSession {
   private readonly trackView: TrackView;
   private readonly lights: Lighting;
   private readonly chase: ChaseCam;
-  private readonly input = new InputManager();
+  private readonly input: InputManager;
+  private readonly touch: TouchControls | null = null;
   private readonly stepper: FixedStepper;
   private readonly hud: Hud;
   private readonly overlay: HTMLElement;
@@ -212,11 +217,21 @@ export class RaceSession {
     this.world = worldOf(this.track, this.laps);
     applyView(rc, this.track.def.theme);
     this.trackView = buildTrackView(this.track, rc.scene);
-    this.lights = new Lighting(rc.scene, this.track.def.theme);
+    this.lights = new Lighting(rc.scene, this.track.def.theme, opts.touch ? 1024 : undefined);
     this.chase = new ChaseCam(rc.camera, undefined, undefined, (pos) => this.constrainCamera(pos));
     this.stepper = new FixedStepper((dt) => this.step(dt));
     this.hud = new Hud(this.track);
     this.overlay = h('div', { class: 'overlay session' }, this.hud.el);
+    const thumbs = opts.touch ? new TouchInput() : null;
+    this.input = new InputManager(undefined, thumbs);
+    if (thumbs) {
+      this.touch = new TouchControls(thumbs, {
+        pause: () => this.phase !== 'results' && this.togglePause(),
+        quit: () => this.quit(),
+        hidden: () => this.stopFor('away'),
+      });
+      this.overlay.append(...this.touch.els);
+    }
     root.appendChild(this.overlay);
     if (opts.timeTrial) {
       this.ghostView = new KartView(GHOST_COLOR, this.opts.racers[0]?.driver);
@@ -343,7 +358,7 @@ export class RaceSession {
     const inp = this.opts.readInput?.() ?? this.input.read();
     if (inp.pause && !this.pauseHeld && this.phase !== 'results') this.togglePause();
     this.pauseHeld = inp.pause;
-    if (this.paused) return;
+    if (this.paused || this.upright) return;
 
     this.clock += dt;
     if (this.net && !this.netLost && this.net.lost) this.friendLost();
@@ -832,8 +847,20 @@ export class RaceSession {
     };
   }
 
+  /** Solo, on a phone held upright: the race waits until it is turned. */
+  private get upright(): boolean {
+    return !this.net && !!this.touch?.upright;
+  }
+
+  /** The player has other things to do: pause (solo). A countdown just waits for a turned phone. */
+  private stopFor(what: 'away' | 'upright'): void {
+    if (this.net || this.paused || this.phase === 'results') return;
+    if (what === 'away' || this.phase === 'racing') this.togglePause();
+  }
+
   /** Called once per animation frame. */
   frame(elapsed: number): void {
+    if (this.upright) this.stopFor('upright');
     // Online the race clock follows real time: after a long gap (e.g. the tab was hidden and
     // the browser stopped animating it), the time passes without simulation (the kart stood
     // still), so a hidden tab can't gain time.
@@ -940,6 +967,8 @@ export class RaceSession {
   private updateHud(): void {
     const pl = this.player;
     if (!pl) return;
+    if (this.touch?.show(!this.input.padConnected, this.items.enabled))
+      this.hud.placeItem(this.input.padConnected ? null : this.touch.itemButton);
     const order = standings(
       this.active.map((r) => ({
         id: r.setup.id,
@@ -1138,6 +1167,7 @@ export class RaceSession {
     this.sound?.dispose();
     this.closeScreen();
     this.input.dispose();
+    this.touch?.dispose();
     for (const r of this.racers) {
       r.view.removeFrom(this.rc.scene);
       r.view.dispose();

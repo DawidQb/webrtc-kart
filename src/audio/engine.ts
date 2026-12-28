@@ -29,7 +29,7 @@ export class AudioEngine {
   log: string[] | null = null;
   private noise: AudioBuffer | null = null;
   private readonly offSettings: () => void;
-  private readonly listeners: [string, () => void][] = [];
+  private readonly offs: (() => void)[] = [];
 
   constructor(private readonly factory: ContextFactory = defaultFactory) {
     this.offSettings = onSettingsChange((s) => this.apply(s));
@@ -56,24 +56,22 @@ export class AudioEngine {
       this.master.connect(c.destination);
       this.apply(getSettings(), true);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // (Not running can also mean 'interrupted', on iPhones: a call, or another app's sound.)
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
 
-  /** Unlock on the first pointer/key/touch interaction with `target`. */
+  /**
+   * Unlock on the first pointer/key/touch interaction with `target`, and again on later ones: a
+   * phone stops the sound whenever the player goes to another app or takes a call.
+   */
   unlockOnInteraction(target: EventTarget = window): void {
     const handler = () => {
-      this.unlock();
-      if (this.ready) this.removeListeners(target);
+      if (!this.ready) this.unlock();
     };
     for (const type of ['pointerdown', 'keydown', 'touchend']) {
       target.addEventListener(type, handler);
-      this.listeners.push([type, handler]);
+      this.offs.push(() => target.removeEventListener(type, handler));
     }
-  }
-
-  private removeListeners(target: EventTarget): void {
-    for (const [type, h] of this.listeners) target.removeEventListener(type, h);
-    this.listeners.length = 0;
   }
 
   /** Apply volumes and mute (smoothly, to avoid clicks). */
@@ -111,7 +109,7 @@ export class AudioEngine {
 
   dispose(): void {
     this.offSettings();
-    this.removeListeners(window);
+    for (const off of this.offs.splice(0)) off();
     void this.ctx?.close();
     this.ctx = null;
   }

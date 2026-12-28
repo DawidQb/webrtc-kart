@@ -30,7 +30,12 @@ export class Lighting {
   private readonly offset = new THREE.Vector3(60, 100, 40);
   private strain = 0;
 
-  constructor(scene: THREE.Scene, theme: Pick<TrackTheme, 'night' | 'light'> = { night: false }) {
+  constructor(
+    scene: THREE.Scene,
+    theme: Pick<TrackTheme, 'night' | 'light'> = { night: false },
+    /** Width of the shadow map (phones: half, which is hard to see on their small screens). */
+    mapSize = 2048,
+  ) {
     const { night, light } = theme;
     // At night: a cool moon plus a warm-pink "city glow" from below, bright enough to read karts.
     this.hemi = light
@@ -41,7 +46,7 @@ export class Lighting {
     if (light?.shadows) {
       this.sun = farSun(light, light.shadows);
       this.sun.castShadow = true;
-      this.sun.shadow.mapSize.set(2048, 2048);
+      this.sun.shadow.mapSize.set(mapSize, mapSize);
       scene.add(this.hemi, this.sun);
       return;
     }
@@ -51,7 +56,7 @@ export class Lighting {
     this.sun = sun;
     if (light) this.offset.set(...light.dir).setLength(REACH);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(mapSize, mapSize);
     const c = sun.shadow.camera;
     c.left = c.bottom = -70;
     c.right = c.top = 70;

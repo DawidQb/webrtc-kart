@@ -16,7 +16,6 @@ Status: agreed design, v1 · Date: 2026-12-13
 - Zero hosting cost: GitHub Pages + Supabase free tier.
 
 **Non-goals (v1)**
-- Mobile / touch controls.
 - Local split-screen.
 - More than 2 human players.
 - Reconnecting into a race in progress.
@@ -173,7 +172,7 @@ All tracks are spline-based roads with elevation, procedurally modeled, with a m
 | Use item (hold: throw oil ahead) | Shift / E | X / LB |
 | Pause / menu | Esc | Start |
 
-Desktop only (keyboard + Gamepad API).
+**Touch** (phones and tablets; section added after v1): the kart accelerates by itself. The left thumb steers with a slider that appears where it comes down and whose middle follows it past the end; the right thumb has drift (a drift pressed a moment before the turn waits for it), power-up (the button is the item slot) and brake / reverse. A connected gamepad replaces the thumbs. Phones are held sideways: upright, a solo race waits behind "turn your phone". A solo race pauses when the page goes to the background. The HUD moves to the top, clear of the thumbs, the notch and the home bar. Shadow maps are half as wide, and an even 30 fps (Low Power Mode) doesn't lower the resolution.
 
 ## 14. Internationalization
 

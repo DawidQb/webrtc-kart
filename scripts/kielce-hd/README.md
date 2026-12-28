@@ -79,8 +79,10 @@ More things are built after photographs, none of which is in the game:
   [20130421 Kielce Galeria Korona 3164](https://commons.wikimedia.org/wiki/File:20130421_Kielce_Galeria_Korona_3164.jpg) by Jakub Hałun,
   [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), and
   [Galeria Korona](https://commons.wikimedia.org/wiki/File:Galeria_Korona.jpg) by Jakub T. Jankiewicz,
-  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They don't show how deep it is
-  nor the doors under the bridge: those are guessed;
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The steps
+  on its northern side, the way under the bridge and the lower doors follow a photograph on
+  [Kieleckie Inwestycje](https://inwestycje.kielce.pl/galeria-korona-kielce/), their lines
+  OpenStreetMap. How deep the plaza lies is guessed;
 - the **lamps** of Sienkiewicza and the Rynek (`lamps.ts`): photographs of the street by Radosław
   Drożdżewski and Zala, among them those in the table;
 - the **pyramid** at the corner of Warszawska and aleja Tysiąclecia (`gate.ts`), which is the gate of

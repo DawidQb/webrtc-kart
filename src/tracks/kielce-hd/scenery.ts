@@ -17,7 +17,7 @@ import { kielceAssets } from './assets';
 import { buildBoards } from './boards';
 import { buildEstate, buildShrubs } from './estate';
 import { groundUnder } from './footing';
-import { HOLE, koronaFloor } from './korona';
+import { HOLES, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
 import { HdMasonry, RELIEF_TO } from './masonry';
 import { townMaterial } from './materials';
@@ -84,7 +84,7 @@ export function buildKielceHd(
   const walls = townMaterial(assets);
   const [, colours, normals] = walls.textures;
   const street = streetTextures(assets);
-  const land = hdGround(t, town, street.pairs, { colours, normals }, HOLE);
+  const land = hdGround(t, town, street.pairs, { colours, normals }, HOLES);
   add(groundMesh(terrain, land.material), koronaFloor(terrain, land.floor));
   const water = buildWater(t, town, terrain);
   add(water.mesh);

@@ -14,7 +14,7 @@ import { isNave } from '../src/tracks/kielce-hd/church';
 import { groundUnder } from '../src/tracks/kielce-hd/footing';
 import { Fronts } from '../src/tracks/kielce-hd/fronts';
 import { isGate, politechnikaGate, SQUARE } from '../src/tracks/kielce-hd/gate';
-import { HOLE } from '../src/tracks/kielce-hd/korona';
+import { HOLES } from '../src/tracks/kielce-hd/korona';
 import { HdMasonry, type Net } from '../src/tracks/kielce-hd/masonry';
 import { FRONT_PICTURES, FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { CODE } from '../src/tracks/kielce-hd/materials';
@@ -315,12 +315,16 @@ describe('Kielce High-Res', () => {
   };
 
   it('sinks the plaza of Galeria Korona beside the lap, not under a house or a tree', () => {
-    for (const p of HOLE) expect(offLap(p)).toBeGreaterThan(t.wallOffset + 3);
+    for (const p of HOLES.flat()) expect(offLap(p)).toBeGreaterThan(t.wallOffset + 3);
     const { count, pos } = KIELCE_HD.map.trees();
     const trees = Array.from({ length: count }, (_, i): P2 => [pos[i * 2], pos[i * 2 + 1]]);
-    expect(trees.filter((p) => contains(HOLE, p))).toEqual([]);
-    for (const { ring } of KIELCE_HD.map.buildings())
-      expect(contains(HOLE, middle(ring))).toBe(false);
+    // South of the bridge and north of it.
+    expect(HOLES).toHaveLength(2);
+    for (const hole of HOLES) {
+      expect(trees.filter((p) => contains(hole, p))).toEqual([]);
+      for (const { ring } of KIELCE_HD.map.buildings())
+        expect(contains(hole, middle(ring))).toBe(false);
+    }
   });
 
   it('has the church of Saint Hedwig once', () => {

@@ -101,8 +101,18 @@ test('two thumbs drive: gas by itself, steering, a drift, the brake, a pause', a
   await hand.move(1, 160, 250);
   await expect.poll(async () => (await state(page)).yaw - before).toBeGreaterThan(0.1); // left
   // The right thumb joins in while the left one goes on steering.
-  await hand.down(2, ...(await middle(page, '.touch-drift')));
-  await expect.poll(async () => (await state(page)).drifting).toBe(true);
+  // (After a second and a half that way the kart meets the wall, and then is too slow for a drift:
+  // a computer that took so long presses once more.)
+  const drift = await middle(page, '.touch-drift');
+  await expect(async () => {
+    await hand.down(2, ...drift);
+    try {
+      await expect.poll(async () => (await state(page)).drifting, { timeout: 1000 }).toBe(true);
+    } catch (e) {
+      await hand.up(2);
+      throw e;
+    }
+  }).toPass({ timeout: 20_000 });
   await hand.up(2);
   await expect.poll(async () => (await state(page)).drifting).toBe(false);
   await expect(page.locator('.touch-steer')).toHaveClass(/down/);

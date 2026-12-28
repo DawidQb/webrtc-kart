@@ -57,8 +57,9 @@ export const side = (l: Lane, i: number, d: number, h = 0): number[] => [
 /** Distance from (x, z) to the middle of the lane (m), and the sample there. */
 export function laneTable(lanes: Lane[], reach: number) {
   const CELL = 12;
-  const grid = new Map<string, [Lane, number][]>();
-  for (const l of lanes)
+  // (Numbers in pairs, which lane and which sample: a pair of its own for each takes far more room.)
+  const grid = new Map<string, number[]>();
+  lanes.forEach((l, lane) => {
     for (let i = 0; i < l.n; i++) {
       const [cx, cz] = [Math.floor(l.px[i] / CELL), Math.floor(l.pz[i] / CELL)];
       const r = Math.ceil(reach / CELL);
@@ -66,14 +67,18 @@ export function laneTable(lanes: Lane[], reach: number) {
         for (let b = -r; b <= r; b++) {
           const key = `${cx + a},${cz + b}`;
           const list = grid.get(key);
-          if (list) list.push([l, i]);
-          else grid.set(key, [[l, i]]);
+          if (list) list.push(lane, i);
+          else grid.set(key, [lane, i]);
         }
     }
+  });
   return (x: number, z: number, only?: Lane): { d: number; lane: Lane | null; i: number } => {
     let best = { d: Infinity, lane: null as Lane | null, i: 0 };
-    for (const [lane, i] of grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
+    const here = grid.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? [];
+    for (let k = 0; k < here.length; k += 2) {
+      const lane = lanes[here[k]];
       if (only && lane !== only) continue;
+      const i = here[k + 1];
       const d = Math.hypot(lane.px[i] - x, lane.pz[i] - z);
       if (d < best.d) best = { d, lane, i };
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { compact } from '../util/compact';
 
 /** A 2D outline in a facade's plane (x across, y up). */
 export type Outline = [number, number][];
@@ -229,7 +230,7 @@ export class Kit {
     const merge = (parts: THREE.BufferGeometry[]) => {
       const merged = mergeGeometries(parts) ?? new THREE.BufferGeometry();
       if (!this.smooth) merged.computeVertexNormals();
-      return merged;
+      return compact(merged);
     };
     // (If there is nothing but detail, it is no detail.)
     if (this.fine.every((f) => f)) this.fine.fill(false);

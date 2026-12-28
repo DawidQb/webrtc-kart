@@ -6,13 +6,14 @@ import { freeGround } from '../real-town/place';
 import type { Town } from '../real-town/spec';
 import { buildProps } from '../real-town/props';
 import { buildRoad } from '../real-town/road';
-import { nearOnly } from '../real-town/scenery';
+import { lighter, nearOnly } from '../real-town/scenery';
 import { buildHorizon } from '../real-town/sky';
 import { buildTerrain } from '../real-town/terrain';
 import { buildTown } from '../real-town/town';
 import { buildGrass, buildTrees } from '../real-town/trees';
 import { parkCars } from '../real-town/vehicles';
-import { sendPictureOnce } from '../../util/memory';
+import { squeeze } from '../../util/compact';
+import { sendOnce, sendPictureOnce } from '../../util/memory';
 import type { Track } from '../track';
 import { kielceAssets, spendKielce } from './assets';
 import { buildBoards } from './boards';
@@ -22,7 +23,7 @@ import { buildEstate, buildShrubs } from './estate';
 import { groundUnder } from './footing';
 import { HOLES, koronaFloor } from './korona';
 import { streetLamps } from './lamps';
-import { HdMasonry, sendOnce } from './masonry';
+import { HdMasonry } from './masonry';
 import { townMaterial } from './materials';
 import { buildPavement } from './pavement';
 import { supporter } from './people';
@@ -60,6 +61,20 @@ function glassPanes(panes: HdMasonry['panes']): THREE.Mesh[] {
   return [glass];
 }
 
+/**
+ * Supporters on the ground, but nobody beyond the railing of a bridge. (Not written below: what is
+ * there remembers all that any of it uses, and the masonry holds a lot when the town stands.)
+ */
+const onFoot =
+  (
+    m: HdMasonry,
+    ground: (x: number, z: number) => number,
+  ): NonNullable<Parameters<typeof standPeople>[6]> =>
+  (_, [x, y, z], ...a) => {
+    const foot = ground(x, z);
+    if (y - foot < 0.6) supporter(m, [x, foot, z], ...a);
+  };
+
 /** The real Kielce with photographed materials, sky and leaves, its near walls in relief. */
 export function buildKielceHd(
   t: Track,
@@ -79,12 +94,7 @@ export function buildKielceHd(
   };
   const assets = kielceAssets();
   const light = assets?.light ?? false;
-  // (A phone gets by with a map of the ground half as wide.)
-  const town: Town = !light
-    ? KIELCE_HD
-    : Object.create(KIELCE_HD, {
-        paint: { value: { ...KIELCE_HD.paint, px: KIELCE_HD.paint.px / 2 } },
-      });
+  const town = light ? lighter(KIELCE_HD) : KIELCE_HD;
   // (This track has its own lamps with a crook, its own boards over the shops, and bus stops.)
   const lamps = town.lamps.filter((l) => l.kind !== 'crook');
   const plain = Object.create(town, {
@@ -121,7 +131,7 @@ export function buildKielceHd(
   buildRoofs(masonry);
   buildDomes(masonry);
   mallRoofs(masonry, terrain);
-  const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free);
+  const props = buildProps(masonry, t, plain, terrain, road.extras, fronts, free, light ? 0.5 : 1);
   // (A pavilion's signs hang higher up than those of the town houses.)
   const rows = masonry.parades.map(({ a, b, y }) => ({
     a,
@@ -141,11 +151,7 @@ export function buildKielceHd(
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
-  standPeople(masonry, t, town, terrain, free, streets, (_, [x, y, z], ...a) => {
-    const foot = ground(x, z);
-    // (Nobody beyond the railing of a bridge.)
-    if (y - foot < 0.6) supporter(masonry, [x, foot, z], ...a);
-  });
+  standPeople(masonry, t, town, terrain, free, streets, onFoot(masonry, ground));
   const shrubs = [...masonry.shrubs, ...buildEstate(masonry, t, town, terrain)];
   const built = masonry.build(walls.material);
   add(...built, ...props.meshes);
@@ -157,13 +163,19 @@ export function buildKielceHd(
   disposables.push(pictures.texture);
   add(...glassPanes(masonry.panes));
   const near = masonry.buildNear(walls.material);
+  const { reliefTo } = masonry;
   group.add(...near.lods);
-  if (light) for (const m of [...built, ...near.meshes]) sendOnce(m);
+  if (light)
+    for (const m of [...built, ...near.meshes]) {
+      squeeze(m);
+      sendOnce(m);
+    }
   disposables.push(...near.meshes.map((m) => m.geometry), ...props.textures);
   disposables.push(sky.texture, ...walls.textures, ...street.textures);
 
   const foliage = { ...hdFoliage(assets, colours), clear: traffic.clear };
   const trees = buildTrees(t, town, terrain, free, foliage);
+  const treesTo = foliage.until!;
   // (Not the pictures: their cards would throw streaks of shade on each other.)
   for (const m of trees.meshes) m.receiveShadow = m.material !== foliage.far;
   const cars = buildCars(masonry.cars, ground, light ? 0.5 : 1);
@@ -184,8 +196,8 @@ export function buildKielceHd(
     if (now === strain) return;
     strain = now;
     const share = [1, 0.8, 0.5, 0.25][strain];
-    for (const lod of near.lods) lod.until(masonry.reliefTo * share);
-    for (const lod of trees.lods) lod.until(foliage.until! * share);
+    for (const lod of near.lods) lod.until(reliefTo * share);
+    for (const lod of trees.lods) lod.until(treesTo * share);
     for (const m of grass.meshes) m.visible = strain < 2;
   };
   // Shade in the nooks between all this (but not in the trees: they are nothing but nooks).

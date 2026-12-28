@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTrack } from '../src/tracks';
 import { prepareTrack, trackProgress, trackReady } from '../src/tracks/assets';
 import { kielceAssets, spendKielce, unpackKielce } from '../src/tracks/kielce-hd/assets';
-import { HdMasonry, sendOnce } from '../src/tracks/kielce-hd/masonry';
+import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
 import { CODE } from '../src/tracks/kielce-hd/materials';
-import { drop, moved, sendPictureOnce } from '../src/util/memory';
+import { drop, moved, sendOnce, sendPictureOnce } from '../src/util/memory';
 
 vi.mock('../src/tracks/pack-loader', () => ({
   fetchPack: vi.fn(async () => Object.assign(new Map(), { get: () => new Uint8Array(100) })),
@@ -166,7 +166,8 @@ describe('Kielce High-Res on a phone', () => {
     expect(all.every((a) => a.array.length > 0)).toBe(true);
     expect(m.userData.spent).toBeUndefined();
     for (const a of all) a.onUploadCallback();
-    expect(all.every((a) => a.array === null && a.count > 0)).toBe(true);
+    expect(all.every((a) => a.array.length === 0 && a.count > 0)).toBe(true);
+    expect(index!.array).toBeInstanceOf(Uint16Array);
     expect(m.userData.spent).toBe(true);
   });
 });

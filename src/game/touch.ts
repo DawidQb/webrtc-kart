@@ -81,3 +81,7 @@ export function isTouchDevice(force: string | null = null): boolean {
   if (force === '1' || force === '0') return force === '1';
   return globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
 }
+
+/** Is it a phone or a tablet, whose browser closes a page that takes too much memory? */
+export const isLight = (): boolean =>
+  isTouchDevice(new URLSearchParams(globalThis.location?.search).get('touch'));

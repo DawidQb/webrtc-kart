@@ -491,14 +491,14 @@ diffuseColor.a *= 1.0 + 0.35 * clamp(log2(max(length(dFdx(vMapUv)), length(dFdy(
   return material;
 }
 
-/** Trees painted by the program itself. */
-function paintedFoliage(): Foliage {
+/** Trees painted by the program itself, `scale` times as large as usual. */
+export function paintedFoliage(scale = 1): Foliage {
   const names = [...TREE_KINDS];
   const atlas = paint(
     TILE * names.length,
     TILE * 2,
     (c, _w, h) => names.forEach((k, i) => drawTree(c, i * TILE, TILE, h, SPECIES[k], 300 + i)),
-    { repeat: false, fallback: 0x3f6230 },
+    { repeat: false, fallback: 0x3f6230, scale },
   );
   const sprays = paint(
     TILE * names.length,
@@ -510,7 +510,7 @@ function paintedFoliage(): Foliage {
         // (Narrower than the sprays' margin, or bits of bark would float at their corners.)
         c.fillRect(i * TILE, TILE + 4, TILE * 0.048, TILE * 0.12);
       }),
-    { repeat: false, fallback: 0x3f6230 },
+    { repeat: false, fallback: 0x3f6230, scale },
   );
   const leaves = new THREE.MeshLambertMaterial({
     map: sprays,

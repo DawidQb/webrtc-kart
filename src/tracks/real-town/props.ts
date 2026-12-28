@@ -10,6 +10,11 @@ import type { ShopFront } from './town';
 import { paint } from './textures';
 
 /** Street furniture: lamps, poles and wires, signs, level crossings, the railway, bus stops. */
+/** (On its own out here: a function remembers all that was at hand where it was written.) */
+const running = (trains: { update(time: number): void }[]) => (time: number) => {
+  for (const v of trains) v.update(time);
+};
+
 export function buildProps(
   m: Masonry,
   t: Track,
@@ -18,6 +23,8 @@ export function buildProps(
   extras: RoadExtras,
   fronts: ShopFront[],
   free: FreeGround,
+  /** How large the signs are painted. */
+  scale = 1,
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[]; update(time: number): void } {
   const meshes: THREE.Mesh[] = [];
   const textures: THREE.Texture[] = [];
@@ -174,13 +181,13 @@ export function buildProps(
 
   railway(m, town, terrain);
   for (const f of town.crossings) levelCrossing(m, t, f * len, f === town.crossings[0]);
-  const boards = buildSigns(m, t, terrain, town, fronts, free);
+  const boards = buildSigns(m, t, terrain, town, fronts, free, scale);
   meshes.push(...boards.meshes);
   textures.push(...boards.textures);
   for (const [f, sd] of town.busStops) busStop(m, t, f * len, sd, free);
   const trains = town.trains.map((run) => buildTrain(town, terrain, run));
   meshes.push(...trains.map((v) => v.mesh));
-  return { meshes, textures, update: (time) => trains.forEach((v) => v.update(time)) };
+  return { meshes, textures, update: running(trains) };
 }
 
 export interface PoleSpot {
@@ -446,6 +453,7 @@ function buildSigns(
   town: Town,
   fronts: ShopFront[],
   free: FreeGround,
+  scale: number,
 ): { meshes: THREE.Mesh[]; textures: THREE.Texture[] } {
   const SIGNS = town.signs;
   const letters = town.letters ?? [];
@@ -504,7 +512,7 @@ function buildSigns(
         });
         c.restore();
       }),
-    { repeat: false, fallback: 0x1d4f91 },
+    { repeat: false, fallback: 0x1d4f91, scale },
   );
   const pos: number[] = [];
   const uv: number[] = [];

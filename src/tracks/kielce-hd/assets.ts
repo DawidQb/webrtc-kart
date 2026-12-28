@@ -1,4 +1,4 @@
-import { isTouchDevice } from '../../game/touch';
+import { isLight } from '../../game/touch';
 import { drop } from '../../util/memory';
 import { FRONT_PICTURES } from './front-list';
 import { FONTS, MATERIALS, PICTURES, ROADS, type FontName, type RoadSurface } from './names';
@@ -114,7 +114,7 @@ async function font(files: Files, name: FontName): Promise<void> {
 export async function unpackKielce(files: Files): Promise<void> {
   // Phones and small laptops get by with a quarter of the pixels. (Safari doesn't tell how much
   // memory there is.)
-  const light = isTouchDevice(new URLSearchParams(location.search).get('touch'));
+  const light = isLight();
   const small = light || ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) < 8;
   const px = small ? 512 : 1024;
   const jpg = (names: readonly string[], end = '') => names.map((n) => `${n}${end}.jpg`);

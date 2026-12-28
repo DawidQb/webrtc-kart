@@ -16,7 +16,9 @@ const count = (prefix: string) => prints.filter((f) => f.name.startsWith(prefix)
 const mesh = street.kit.build(new THREE.MeshStandardMaterial({ vertexColors: true }));
 const detail = mesh.getObjectByName('detail') as THREE.Mesh;
 /** Both meshes' triangles, as one position list. */
-const all = [mesh, detail].flatMap((m) => Array.from(m.geometry.getAttribute('position').array));
+const all = [mesh, detail].flatMap((m) =>
+  Array.from(m.geometry.toNonIndexed().getAttribute('position').array),
+);
 const pos = new THREE.BufferAttribute(new Float32Array(all), 3);
 
 /** Distance from (x, z) to the road's centre line, and the lap fraction there. */
@@ -87,9 +89,7 @@ describe('Kielce landmarks', () => {
     // Window frames and mouldings cast no shadow: only the massing goes through the shadow pass.
     expect(mesh.castShadow).toBe(true);
     expect(detail.castShadow).toBe(false);
-    expect(detail.geometry.getAttribute('position').count).toBeGreaterThan(
-      mesh.geometry.getAttribute('position').count,
-    );
+    expect(detail.geometry.index!.count).toBeGreaterThan(mesh.geometry.index!.count);
     expect(tris).toBeGreaterThan(20_000);
     expect(tris).toBeLessThan(250_000);
   });

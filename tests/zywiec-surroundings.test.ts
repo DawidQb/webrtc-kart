@@ -44,7 +44,7 @@ describe('Żywiec town', () => {
 
   it('nothing is built on the road or its shoulders', () => {
     // Every vertex, edge midpoint and face centre of the town's mesh.
-    const pos = town.mesh.geometry.getAttribute('position');
+    const pos = town.mesh.geometry.toNonIndexed().getAttribute('position');
     const a = new THREE.Vector3();
     const b = new THREE.Vector3();
     const c = new THREE.Vector3();

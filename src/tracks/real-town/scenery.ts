@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { isLight } from '../../game/touch';
+import { sendOnce, sendPictureOnce } from '../../util/memory';
 import type { Track } from '../track';
-import { buildGrass, buildTrees } from './trees';
+import { buildGrass, buildTrees, paintedFoliage } from './trees';
 import { buildWater, groundMaterial, groundMesh } from './ground';
 import { fillCarParks, markPitches, sideRoads, standPeople } from './life';
 import { Masonry, masonryMaterial } from './masonry';
@@ -28,9 +30,13 @@ export function nearOnly(o: THREE.Mesh): THREE.LOD {
   return lod;
 }
 
+/** The town for a phone, which gets by with a map of the ground half as wide. */
+export const lighter = (town: Town): Town =>
+  Object.create(town, { paint: { value: { ...town.paint, px: town.paint.px / 2 } } });
+
 /** A whole real town round the lap: land, water, streets, houses, landmarks, trees, sky. */
 export function buildTownScenery(
-  town: Town,
+  whole: Town,
   t: Track,
   group: THREE.Group,
   disposables: { dispose(): void }[],
@@ -43,6 +49,10 @@ export function buildTownScenery(
       if (o instanceof THREE.InstancedMesh) disposables.push(o);
     }
   };
+  // A phone gets smaller pictures, and nothing is kept that the GPU has.
+  const light = isLight();
+  const scale = light ? 0.5 : 1;
+  const town = light ? lighter(whole) : whole;
   const sun = t.def.theme.light!.dir;
   const terrain = buildTerrain(t, town);
   const sky = buildSky(sun);
@@ -59,12 +69,12 @@ export function buildTownScenery(
   add(...road.meshes);
   disposables.push(...Object.values(materials), ...textures, ...ground.textures);
 
-  const walls = masonryMaterial();
+  const walls = masonryMaterial(scale);
   const masonry = new Masonry();
   const free = freeGround(town.map);
   const fronts = buildTown(masonry, t, town, terrain);
   town.landmarks(masonry, t, terrain);
-  const props = buildProps(masonry, t, town, terrain, road.extras, fronts, free);
+  const props = buildProps(masonry, t, town, terrain, road.extras, fronts, free, scale);
   if (town.parked) parkCars(masonry, t, town, free);
   fillCarParks(masonry, t, town, terrain, free);
   markPitches(masonry, t, town, terrain);
@@ -75,9 +85,14 @@ export function buildTownScenery(
   group.add(...built.filter((o) => !o.castShadow).map(nearOnly));
   disposables.push(walls.atlas, ...props.textures);
 
-  for (const v of [buildTrees(t, town, terrain, free), buildGrass(t, town, terrain)]) {
+  const trees = buildTrees(t, town, terrain, free, paintedFoliage(scale));
+  for (const v of [trees, buildGrass(t, town, terrain)]) {
     add(...v.meshes);
     disposables.push(...v.textures);
+  }
+  if (light) {
+    for (const m of built) sendOnce(m);
+    for (const d of disposables) if (d instanceof THREE.Texture) sendPictureOnce(d);
   }
   return {
     update(time) {

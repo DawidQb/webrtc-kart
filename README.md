@@ -32,7 +32,7 @@ Trial, or race a friend online 1v1 (plus 2 AI karts) over a peer-to-peer WebRTC 
   karts, rematch, and graceful handling of a disconnect.
 - **Languages**: Polish (default), English, Esperanto, Ido and Swahili.
 - **Sound**: generated music and sound effects, with separate volume controls.
-- **Controls**: keyboard or gamepad.
+- **Controls**: keyboard, gamepad, or two thumbs on a phone.
 
 The design is described in [PRD.md](PRD.md).
 
@@ -49,6 +49,11 @@ browser remembers the key.
 | Drift (hold)          | Space     | RB                         |
 | Use power-up          | Shift / E | X / LB                     |
 | Pause (online: leave) | Esc       | Start                      |
+
+**On a phone** (held sideways) the kart accelerates by itself. The left thumb steers: put it down
+anywhere on the left and slide it sideways. The right thumb has the drift, power-up and brake
+buttons. A gamepad connected to the phone replaces them. The race pauses when the phone is turned
+upright or the game goes to the background (not online).
 
 **Online**: one player clicks _Multiplayer → Create race_ and sends the 4-letter code or the
 link. The friend opens the link (or types the code). In the lobby the host picks the track,
@@ -98,17 +103,18 @@ when Supabase is configured, add `?signal=local`.
 
 Useful URL parameters (development and tests):
 
-| Parameter                          | Effect                                           |
-| ---------------------------------- | ------------------------------------------------ |
-| `?race=1`, `?race=tt`              | Skip the menu: race vs AI, or Time Trial         |
-| `?track=coastal`, `zywiec-real`, … | Track for `?race` (ids: `src/tracks/types.ts`)   |
-| `?laps=N`                          | Shorter races (also online, on the host)         |
-| `?autoplay=1`                      | The autopilot drives the player                  |
-| `?simspeed=N`                      | Simulate N times faster (slow test machines)     |
-| `?debug=1`                         | Expose `window.__session()` and `window.__audio` |
-| `?signal=local`                    | Same-browser signaling (two tabs)                |
-| `?nobackdrop=1`                    | Don't render the menu's 3D backdrop              |
-| `?cam=x,y,z,yaw,pitch`             | Free camera for looking at a track               |
+| Parameter                          | Effect                                            |
+| ---------------------------------- | ------------------------------------------------- |
+| `?race=1`, `?race=tt`              | Skip the menu: race vs AI, or Time Trial          |
+| `?track=coastal`, `zywiec-real`, … | Track for `?race` (ids: `src/tracks/types.ts`)    |
+| `?laps=N`                          | Shorter races (also online, on the host)          |
+| `?autoplay=1`                      | The autopilot drives the player                   |
+| `?simspeed=N`                      | Simulate N times faster (slow test machines)      |
+| `?debug=1`                         | Expose `window.__session()` and `window.__audio`  |
+| `?touch=1`, `?touch=0`             | On-screen controls on or off, whatever the device |
+| `?signal=local`                    | Same-browser signaling (two tabs)                 |
+| `?nobackdrop=1`                    | Don't render the menu's 3D backdrop               |
+| `?cam=x,y,z,yaw,pitch`             | Free camera for looking at a track                |
 
 ### Tests
 

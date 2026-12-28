@@ -1,10 +1,13 @@
 import type { KartInput } from './kart-physics';
+import type { TouchInput, TouchState } from './touch';
 
 /** Raw device state, mapped to a KartInput. Pure, so the mapping can be unit tested. */
 export interface DeviceState {
   keys: ReadonlySet<string>;
   /** Standard-mapping gamepad snapshot, or null. */
   pad: { axes: readonly number[]; buttons: readonly { pressed: boolean; value: number }[] } | null;
+  /** On-screen controls, or null (no touch screen, or a gamepad is used instead). */
+  touch?: TouchState | null;
 }
 
 const DEADZONE = 0.15;
@@ -34,6 +37,16 @@ export function mapInput(dev: DeviceState): KartInput & { pause: boolean } {
     item = item || b(2).pressed || b(4).pressed;
     pause = pause || b(9).pressed;
   }
+
+  const t = dev.touch;
+  if (t) {
+    if (t.steer !== 0) steer = t.steer;
+    if (t.brake) brake = 1;
+    drift = drift || t.drift;
+    item = item || t.item;
+    // Two thumbs are busy enough: the kart accelerates by itself unless it is braking.
+    throttle = brake > 0 ? 0 : 1;
+  }
   return {
     throttle: clamp01(throttle),
     brake: clamp01(brake),
@@ -52,8 +65,13 @@ export class InputManager {
   /** Keys pressed since the last read: a tap shorter than a frame still counts once. */
   private readonly tapped = new Set<string>();
   private readonly off: () => void;
+  /** A gamepad is connected (as of the last read): it replaces the on-screen controls. */
+  padConnected = false;
 
-  constructor(target: Window = window) {
+  constructor(
+    target: Window = window,
+    private readonly touch: TouchInput | null = null,
+  ) {
     const down = (e: KeyboardEvent) => {
       if (GAME_KEYS.has(e.code)) e.preventDefault();
       this.keys.add(e.code);
@@ -85,7 +103,8 @@ export class InputManager {
         }
     const keys = this.tapped.size ? new Set([...this.keys, ...this.tapped]) : this.keys;
     this.tapped.clear();
-    return mapInput({ keys, pad });
+    this.padConnected = !!pad;
+    return mapInput({ keys, pad, touch: pad ? null : this.touch?.read() });
   }
 
   dispose(): void {

@@ -160,6 +160,30 @@ describe('Menu', () => {
   });
 });
 
+describe('the menu on a phone', () => {
+  it('explains the thumbs instead of the keys', () => {
+    const m = new Menu({ startRace: vi.fn(), touch: true });
+    button(m.el, 'Ustawienia').click();
+    const table = m.el.querySelector('table.controls')!;
+    expect(table.textContent).toContain('Dotyk');
+    expect(table.textContent).toContain('Lewy kciuk');
+    expect(table.textContent).not.toContain('Shift');
+    expect(table.querySelectorAll('.touch-icon svg')).toHaveLength(4);
+    m.dispose();
+  });
+
+  it('stays where it was scrolled to when a track is picked', () => {
+    const m = new Menu({ startRace: vi.fn(), touch: true });
+    m.show('setup');
+    m.el.scrollTop = 200;
+    m.el.querySelector<HTMLButtonElement>('.track-card.neon')!.click();
+    expect(m.el.scrollTop).toBe(200);
+    m.show('main');
+    expect(m.el.scrollTop).toBe(0);
+    m.dispose();
+  });
+});
+
 describe('raceLineup', () => {
   it('player first with profile name, bots are other drivers in other colours', () => {
     localStorage.setItem('wk.settings', JSON.stringify({ name: 'Ola', driver: 'witch', color: 1 }));

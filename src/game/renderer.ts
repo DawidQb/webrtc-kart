@@ -18,6 +18,8 @@ const WINDOW = 1.5;
 const MOST_STRAIN = 3;
 /** Longer gaps are not rendering (hidden tab, loading a track). */
 const GAP = 0.5;
+/** Frames this even (longest to shortest, s) at 30 fps are the browser's doing, not the GPU's. */
+const EVEN = 0.008;
 
 /**
  * Adaptive resolution: if frames stay slow (over a 1.5 s window), drop the pixel ratio a step, down
@@ -27,12 +29,19 @@ const GAP = 0.5;
 export class ResolutionGovernor {
   private time = 0;
   private frames = 0;
+  private shortest = Infinity;
+  private longest = 0;
   /** 0: all is well. */
   strain = 0;
   constructor(
     public ratio: number,
     private readonly min = 1,
     private readonly step = 0.25,
+    /**
+     * Phones: an even 30 fps is fine. In Low Power Mode iOS draws no more than that, and a lower
+     * resolution would only look worse.
+     */
+    private readonly even30 = false,
   ) {}
 
   /** Returns the new pixel ratio when it changes, else null. */
@@ -40,11 +49,17 @@ export class ResolutionGovernor {
     if (elapsed <= 0 || elapsed > GAP || this.strain >= MOST_STRAIN) return null;
     this.time += elapsed;
     this.frames++;
+    this.shortest = Math.min(this.shortest, elapsed);
+    this.longest = Math.max(this.longest, elapsed);
     if (this.time < WINDOW) return null;
     const avg = this.time / this.frames;
+    const capped =
+      this.even30 && avg > 1 / 31 && avg < 1 / 29 && this.longest - this.shortest < EVEN;
     this.time = 0;
     this.frames = 0;
-    if (avg <= SLOW_FRAME) return null;
+    this.shortest = Infinity;
+    this.longest = 0;
+    if (avg <= SLOW_FRAME || capped) return null;
     if (this.ratio <= this.min) {
       this.strain++;
       return null;
@@ -74,11 +89,11 @@ export function applyView(
   camera.updateProjectionMatrix();
 }
 
-export function createRenderContext(container: HTMLElement): RenderContext {
+export function createRenderContext(container: HTMLElement, phone = false): RenderContext {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const dpr = Math.min(window.devicePixelRatio, 2);
   renderer.setPixelRatio(dpr);
-  const governor = new ResolutionGovernor(dpr, Math.min(1, dpr));
+  const governor = new ResolutionGovernor(dpr, Math.min(1, dpr), undefined, phone);
   renderer.shadowMap.enabled = true;
   // (PCFSoftShadowMap is deprecated in current three.js and falls back to this anyway.)
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -88,15 +103,29 @@ export function createRenderContext(container: HTMLElement): RenderContext {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(70, 1, CAMERA_NEAR, CAMERA_FAR);
 
+  let shown = '';
+  const size = () => [
+    container.clientWidth || window.innerWidth,
+    container.clientHeight || window.innerHeight,
+  ];
   const resize = () => {
-    const w = container.clientWidth || window.innerWidth;
-    const h = container.clientHeight || window.innerHeight;
+    const [w, h] = size();
+    shown = `${w}x${h}`;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   resize();
   window.addEventListener('resize', resize);
+  // Safari on a phone may tell of a turned screen, or of its bars coming and going, before the page
+  // has its new size.
+  const watch =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          if (size().join('x') !== shown) resize();
+        });
+  watch?.observe(container);
 
   return {
     renderer,
@@ -111,6 +140,7 @@ export function createRenderContext(container: HTMLElement): RenderContext {
     },
     dispose() {
       window.removeEventListener('resize', resize);
+      watch?.disconnect();
       renderer.dispose();
       renderer.domElement.remove();
     },

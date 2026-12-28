@@ -17,7 +17,7 @@ import { artistsRoof, artistsWall, isArtistsBlock } from './artists-block';
 import type { Shrub } from './estate';
 import { flatsWall, plan, roofHouses, type Block, type Yard } from './flats';
 import { Fronts } from './fronts';
-import { CODE } from './materials';
+import { CODE, CODE_LESS } from './materials';
 import { SUN } from './lap';
 import type { MaterialName } from './names';
 import {
@@ -95,11 +95,25 @@ class BigChunk extends Chunk {
 
   override geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
+    const n = this.pos.length / 3;
+    const [nor, tex] = [this.nor.done(), this.tex.done()];
+    // What it is made of goes where the normals have a byte to spare.
+    for (let i = 0; i < n; i++) {
+      nor[i * 4 + 3] = tex[i * 3 + 2] - CODE_LESS;
+      tex[i * 2] = tex[i * 3];
+      tex[i * 2 + 1] = tex[i * 3 + 1];
+    }
+    const normals = new THREE.BufferAttribute(nor, 4, true);
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 4, true));
+    g.setAttribute('normal', normals);
+    g.setAttribute('made', normals);
     g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 4, true));
-    g.setAttribute('surface', new THREE.BufferAttribute(this.tex.done(), 3));
-    g.setIndex(new THREE.BufferAttribute(this.idx.done(), 1));
+    g.setAttribute(
+      'surface',
+      new THREE.BufferAttribute(new Float32Array(moved(tex.buffer, n * 8)), 2),
+    );
+    const index = this.idx.done();
+    g.setIndex(new THREE.BufferAttribute(n < 65536 ? new Uint16Array(index) : index, 1));
     return g;
   }
 
@@ -628,20 +642,6 @@ export class HdMasonry extends Masonry {
   }
 }
 
-/**
- * Lets go of a mesh's numbers once the GPU has them, for want of memory on a phone. Should the
- * browser ever take the GPU away for a while, they can't be sent again: `spent` tells (see app.ts).
- */
-export function sendOnce(m: THREE.Mesh): void {
-  const g = m.geometry;
-  g.computeBoundingSphere();
-  for (const a of [...Object.values(g.attributes), g.index!] as THREE.BufferAttribute[])
-    a.onUpload(function (this: THREE.BufferAttribute) {
-      (this as { array: unknown }).array = null;
-      m.userData.spent = true;
-    });
-}
-
 /** Narrower than this (m) and it can't be seen in the shadows further off: about a texel there. */
 const THIN = 0.16;
 /** What is narrower than this throws no shadow at all: window bars and the edges of boards (m). */
@@ -676,7 +676,7 @@ function throwLess(m: THREE.Mesh, bold: [from: number, to: number][] = []): THRE
     const sun = w > SHEET || sunny(a) || sunny(b) || sunny(c);
     (sun ? lit : dark)[kept || w >= THIN ? 2 : w >= FINE ? 1 : 0].push(a, b, c);
   }
-  const order = index.array as Uint32Array;
+  const order = index.array as Uint32Array | Uint16Array;
   let end = 0;
   for (const part of [...lit, ...dark.reverse()]) {
     order.set(part, end);

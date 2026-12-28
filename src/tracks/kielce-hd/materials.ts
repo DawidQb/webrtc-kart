@@ -53,6 +53,9 @@ export const CODE = {
   frontGlass: (i: number) => 192 + i,
 } as const;
 
+/** A byte that goes down to -127 holds a code less this. */
+export const CODE_LESS = 100;
+
 /** Shader: noise that changes softly, about 1 from one hill to the next. */
 export const NOISE = `float soft2(vec2 v) {
   vec2 i = floor(v), f = fract(v);
@@ -136,7 +139,8 @@ export function townMaterial(assets: KielceAssets | null): {
       .replace(
         '#include <common>',
         `#include <common>
-attribute vec3 surface;
+attribute vec2 surface;
+attribute vec4 made;
 varying vec2 vSurface;
 flat varying float vCode;
 varying vec3 vWorld;
@@ -145,8 +149,8 @@ varying vec3 vFace;`,
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-vSurface = surface.xy;
-vCode = surface.z;
+vSurface = surface;
+vCode = floor(made.w * 127.0 + ${CODE_LESS.toFixed(1)} + 0.5);
 vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFace = normal;`,
       );

@@ -224,10 +224,11 @@ export class Masonry {
       const p = g?.getAttribute('position');
       const col = g?.getAttribute('color');
       if (!p || !col) return;
-      for (let i = 0; i < p.count; i += 3) {
+      const index = g.index!;
+      for (let i = 0; i < index.count; i += 3) {
         const v = [0, 1, 2].map((k) =>
           q
-            .fromBufferAttribute(p, i + k)
+            .fromBufferAttribute(p, index.getX(i + k))
             .applyMatrix4(place)
             .toArray(),
         );
@@ -246,7 +247,8 @@ export class Masonry {
             ? [(x * tx + z * tz) / metres, (y * Math.hypot(1, ny / (h || 1))) / metres]
             : [x / metres, z / metres],
         );
-        c.setRGB(col.getX(i), col.getY(i), col.getZ(i));
+        const first = index.getX(i);
+        c.setRGB(col.getX(first), col.getY(first), col.getZ(first));
         const hex = c.getHex();
         this.face(v, uv, surface(hex), hex);
       }
@@ -353,8 +355,8 @@ vec3 skyReflection(vec3 dir) {
 }`;
 
 /** The one material of the town: texture array × building colour, with sky in the glass. */
-export function masonryMaterial(): { material: THREE.Material; atlas: THREE.Texture } {
-  const atlas = buildingAtlas();
+export function masonryMaterial(scale = 1): { material: THREE.Material; atlas: THREE.Texture } {
+  const atlas = buildingAtlas(scale);
   const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.surfaces = { value: atlas };

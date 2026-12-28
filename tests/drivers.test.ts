@@ -19,8 +19,9 @@ describe('driver models', () => {
     object.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       meshes++;
-      const pos = (o.geometry as THREE.BufferGeometry).getAttribute('position');
-      triangles += pos.count / 3;
+      const { attributes, index } = o.geometry as THREE.BufferGeometry;
+      const pos = attributes.position;
+      triangles += index!.count / 3;
       expect([...pos.array].every(Number.isFinite)).toBe(true);
     });
     expect(meshes).toBeLessThanOrEqual(2);

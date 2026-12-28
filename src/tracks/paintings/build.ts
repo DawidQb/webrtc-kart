@@ -243,8 +243,10 @@ export function lifted(t: Track, room: Room, g: THREE.BufferGeometry): THREE.Buf
   return g.setAttribute('aLift', new THREE.BufferAttribute(a, 1));
 }
 
-export function buildShell(t: Track, room: Room): Shell {
-  const near = laneTable([t], 48);
+/** What is near the road, for all rooms. */
+export const nearRoad = (t: Track) => laneTable([t], 48);
+
+export function buildShell(t: Track, room: Room, near = nearRoad(t)): Shell {
   const hall = isHall(room.id);
   const land = LAND[room.id];
   const wall = t.wallOffset;

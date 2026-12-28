@@ -115,7 +115,9 @@ describe('Living Paintings: the scenery', () => {
         const still = m.parent === part && !['mover', 'guest'].includes(m.name);
         if (!m.isMesh || ['ground', 'walls', 'road', 'canvas'].includes(m.name)) return;
         if (still && t > 101) return;
-        const pos = m.geometry.getAttribute('position');
+        const pos = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry).getAttribute(
+          'position',
+        );
         for (let i = 0; i < pos.count; i += 3) {
           a.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
           b.fromBufferAttribute(pos, i + 1).applyMatrix4(m.matrixWorld);

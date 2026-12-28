@@ -3,7 +3,7 @@ import { Kit } from '../kit';
 import type { Track, World } from '../track';
 import type { Mood, Passer } from '../track-mesh';
 import { horizon, paint, palette, SUN, type Palette } from './brush';
-import { buildShell, lifted, LOW } from './build';
+import { buildShell, lifted, LOW, nearRoad } from './build';
 import { Night, SCREAM } from './night';
 import { GATE, inside, roomsOf, type Room, type RoomId } from './rooms';
 import { SCENES, type Mover } from './scenes';
@@ -74,10 +74,11 @@ export function buildPaintingsScenery(t: Track, group: THREE.Group, disposables:
   const own = new Night(t);
   const rooms = roomsOf(t);
   const share = palette();
+  const near = nearRoad(t);
   const shown: Shown[] = rooms.map((room) => {
     const g = new THREE.Group();
     g.name = room.id;
-    const shell = buildShell(t, room);
+    const shell = buildShell(t, room, near);
     const { site } = shell;
     const scene = SCENES[room.id](site);
     const at = t.pointAt(room.from + SCREAM.into, SCREAM.d);

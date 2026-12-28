@@ -38,3 +38,18 @@ export function sendPictureOnce(t: THREE.Texture): void {
     if (image?.getContext) empty(image);
   };
 }
+
+/**
+ * Lets go of a mesh's numbers once the GPU has them, for want of memory on a phone. Should the
+ * browser ever take the GPU away for a while, they can't be sent again: `spent` tells (see app.ts).
+ */
+export function sendOnce(m: THREE.Mesh): void {
+  const g = m.geometry;
+  g.computeBoundingSphere();
+  for (const a of [...Object.values(g.attributes), g.index] as (THREE.BufferAttribute | null)[])
+    a?.onUpload(function (this: THREE.BufferAttribute) {
+      // (An empty one: it still tells which kind of numbers they are.)
+      this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0);
+      m.userData.spent = true;
+    });
+}

@@ -38,7 +38,7 @@ interface Parts {
 /** Meshes for what is put down all over the town, one for each square of the map. */
 export class Things {
   private readonly parts = new Map<string, Parts>();
-  private now!: Parts;
+  private now?: Parts;
   private readonly colour = new THREE.Color();
 
   constructor(private readonly cell: number) {}
@@ -52,7 +52,7 @@ export class Things {
 
   /** A flat, convex piece; its corners run anticlockwise for whoever it faces. */
   flat(ring: P3[], hex: number, glow = 0, picture: Picture = 'white', normals?: P3[]): void {
-    const p = this.now;
+    const p = this.now!;
     const base = p.pos.length / 3;
     const [a, b, d] = ring.map((v) => new THREE.Vector3(...v));
     const n = b.clone().sub(a).cross(d.sub(a)).normalize();
@@ -116,8 +116,12 @@ export class Things {
     face([r0, u0, o0], [r1, u0, o0], [r1, u0, o1], [r0, u0, o1]);
   }
 
+  /** All that was put down, and starts anew. */
   build(material: THREE.Material, name: string): THREE.Mesh[] {
-    return [...this.parts].map(([key, p]) => {
+    const parts = [...this.parts];
+    this.parts.clear();
+    this.now = undefined;
+    return parts.map(([key, p]) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3));
@@ -249,6 +253,38 @@ function head(o: Things, at: At, lights: 2 | 3, go: boolean): void {
 const looking =
   ([x, y, z]: P3, [fx, fz]: P2): At =>
   (r, u, out) => [x + fz * r + fx * out, y + u, z - fx * r + fz * out];
+
+/** What all that is made of; on its own, for whatever is at hand here stays as long as it does. */
+function signMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
+  const painted = new THREE.MeshStandardMaterial({
+    map,
+    vertexColors: true,
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+    roughness: 0.5,
+    metalness: 0.1,
+  });
+  painted.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float glow;\nvarying float vGlow;',
+      )
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGlow = glow;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if (vGlow < -0.5 && !gl_FrontFacing) diffuseColor.rgb = vec3(0.3, 0.32, 0.33);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * max(0.0, vGlow);',
+      );
+  };
+  return painted;
+}
 
 /** Signs, poles and lights, and the lines on the neighbouring streets. */
 export function buildTraffic(
@@ -390,33 +426,7 @@ export function buildTraffic(
     }
 
   const map = paint(CELL * PICTURES.length, CELL, drawSigns, { repeat: false, fallback: 0xffffff });
-  const painted = new THREE.MeshStandardMaterial({
-    map,
-    vertexColors: true,
-    alphaTest: 0.5,
-    side: THREE.DoubleSide,
-    roughness: 0.5,
-    metalness: 0.1,
-  });
-  painted.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float glow;\nvarying float vGlow;',
-      )
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGlow = glow;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vGlow;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-if (vGlow < -0.5 && !gl_FrontFacing) diffuseColor.rgb = vec3(0.3, 0.32, 0.33);`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * max(0.0, vGlow);',
-      );
-  };
+  const painted = signMaterial(map);
   const roadside = buildRoadside(m, signs, t, free, ground, street);
   const standing = signs.build(painted, 'traffic');
   for (const o of standing) o.castShadow = true;

@@ -88,7 +88,7 @@ describe('Baltic: the map', () => {
   });
 
   it('has no house on the road, not even with a long wall between two far corners', () => {
-    const g = houses(track).geometry;
+    const g = houses(track).geometry.toNonIndexed();
     const pos = g.getAttribute('position');
     const near = laneTable([track, way], 40);
     const [a, b, c, p] = [0, 1, 2, 3].map(() => new THREE.Vector3());

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { isLight } from '../../game/touch';
+import { sendOnce } from '../../util/memory';
 import { mulberry32 } from '../../util/rng';
 import { pick } from '../paintings/things';
 import { HOLE } from '../reef';
@@ -99,8 +101,7 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   );
 
   // ---------------------------------------------------------------- What is far is not drawn
-  const parts: { o: THREE.Object3D; fine: THREE.Object3D[]; x: number; z: number; r: number }[] =
-    [];
+  const parts: { o: THREE.Mesh; fine: THREE.Mesh[]; x: number; z: number; r: number }[] = [];
   const part = (m: THREE.Mesh, name: string, shadow: boolean) => {
     m.name = name;
     m.receiveShadow = true;
@@ -981,6 +982,8 @@ export function buildReefScenery(t: Track, group: THREE.Group, disposables: { di
   });
   group.add(helmets);
 
+  // (All this stands still: a phone need not keep what the GPU has.)
+  if (isLight()) for (const { o, fine } of parts) for (const m of [o, ...fine]) sendOnce(m);
   group.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.geometry) return;

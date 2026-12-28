@@ -16,7 +16,7 @@ describe('Żywiec landmarks', () => {
     expect(kit.footprints.map((f) => f.name)).toEqual(
       expect.arrayContaining(Object.keys(LANDMARKS)),
     );
-    const tris = mesh.geometry.getAttribute('position').count / 3;
+    const tris = mesh.geometry.index!.count / 3;
     expect(tris).toBeGreaterThan(5_000); // detailed...
     expect(tris).toBeLessThan(120_000); // ...but not heavy
   });

@@ -771,6 +771,8 @@ describe('Kielce High-Res', () => {
     expect(lods.length).toBeGreaterThan(50);
     expect(batches).toHaveLength(1);
     expect(batches[0].instanceCount).toBeGreaterThan(300);
+    // (Their bodies have no floor: the sun must not shine through the roof.)
+    expect((batches[0].material as THREE.Material).shadowSide).toBe(THREE.DoubleSide);
     // Every wheel is on the ground, but for a few cars that stand across a step.
     const place = new THREE.Matrix4();
     let adrift = 0;

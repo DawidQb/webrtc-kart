@@ -22,6 +22,7 @@ const GAP = 0.5;
 /**
  * Adaptive resolution: if frames stay slow (over a 1.5 s window), drop the pixel ratio a step, down
  * to `min`. Still slow there, `strain` goes up step by step: rich tracks then leave things out.
+ * A track may have something `extra` to leave out before any of that.
  * Nothing ever goes back up, so it can't oscillate. Long gaps (hidden tab, loading) are ignored.
  */
 export class ResolutionGovernor {
@@ -29,6 +30,8 @@ export class ResolutionGovernor {
   private frames = 0;
   /** 0: all is well. */
   strain = 0;
+  /** Has the extra been left out? */
+  spared = false;
   constructor(
     public ratio: number,
     private readonly min = 1,
@@ -36,7 +39,7 @@ export class ResolutionGovernor {
   ) {}
 
   /** Returns the new pixel ratio when it changes, else null. */
-  sample(elapsed: number): number | null {
+  sample(elapsed: number, extra = false): number | null {
     if (elapsed <= 0 || elapsed > GAP || this.strain >= MOST_STRAIN) return null;
     this.time += elapsed;
     this.frames++;
@@ -45,6 +48,10 @@ export class ResolutionGovernor {
     this.time = 0;
     this.frames = 0;
     if (avg <= SLOW_FRAME) return null;
+    if (extra && !this.spared) {
+      this.spared = true;
+      return null;
+    }
     if (this.ratio <= this.min) {
       this.strain++;
       return null;
@@ -103,8 +110,9 @@ export function createRenderContext(container: HTMLElement): RenderContext {
     scene,
     camera,
     adapt(elapsed) {
-      const r = governor.sample(elapsed);
+      const r = governor.sample(elapsed, scene.userData.extra === true);
       scene.userData.strain = governor.strain;
+      scene.userData.spared = governor.spared;
       if (r === null) return;
       renderer.setPixelRatio(r);
       resize();

@@ -27,6 +27,7 @@ import { buildPavement } from './pavement';
 import { supporter } from './people';
 import { buildDomes } from './domes';
 import { buildRoofs, mallRoofs } from './roofs';
+import { Nooks } from './shade';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
 import { hdGround, hdRoadMaterials, streetTextures } from './street';
 import { KIELCE_HD } from './town';
@@ -178,6 +179,20 @@ export function buildKielceHd(
     for (const lod of trees.lods) lod.until(foliage.until! * share);
     for (const m of grass.meshes) m.visible = strain < 2;
   };
+  // Shade in the nooks between all this (but not in the trees: they are nothing but nooks).
+  const nooks = new Nooks(group);
+  group.traverse((o) => {
+    if (
+      !(o instanceof THREE.Mesh) ||
+      !/^(ground|korona|road|town|relief|walls|cars|traffic|shop)/.test(o.name)
+    )
+      return;
+    nooks.casts(o);
+    for (const m of [o.material].flat() as THREE.Material[])
+      if (m instanceof THREE.MeshStandardMaterial && !m.transparent) nooks.on(m);
+  });
+  add(nooks.mesh);
+  disposables.push(nooks);
   const map = hdLight(assets);
   if (map) disposables.push(map);
   return {

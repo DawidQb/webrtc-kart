@@ -1,0 +1,236 @@
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { getTrack } from '../src/tracks';
+import { PLACES, SIZE } from '../src/tracks/kielce-hd/decals';
+import { buildDomes } from '../src/tracks/kielce-hd/domes';
+import { FRONTS } from '../src/tracks/kielce-hd/front-list';
+import { Fronts } from '../src/tracks/kielce-hd/fronts';
+import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
+import { CODE } from '../src/tracks/kielce-hd/materials';
+import type { Put } from '../src/tracks/kielce-hd/relief';
+import { buildRoofs } from '../src/tracks/kielce-hd/roofs';
+import { Nooks } from '../src/tracks/kielce-hd/shade';
+import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
+import { contains, type P2 } from '../src/tracks/real-town/roof';
+import { buildTerrain } from '../src/tracks/real-town/terrain';
+import { buildTown } from '../src/tracks/real-town/town';
+
+const t = getTrack('kielce-hd');
+
+describe('the photographed fronts of Kielce High-Res', () => {
+  it('cuts each hole out of the wall once, below the eaves', () => {
+    for (const { parts } of FRONTS)
+      for (const { picture, holes, out, top = 0, gables = [] } of parts) {
+        holes.forEach(([l, o, r, u], i) => {
+          expect(Math.min(l, o), picture).toBeGreaterThanOrEqual(0);
+          expect(Math.max(r, u), picture).toBeLessThanOrEqual(100);
+          expect(u, picture).toBeGreaterThan(top);
+          for (const [l2, o2, r2, u2] of holes.slice(0, i))
+            expect(l < r2 && l2 < r && o < u2 && o2 < u, `${picture} ${[l, o, r, u]}`).toBe(false);
+        });
+        for (const [l, o, r, u, far] of out) {
+          expect(l, picture).toBeLessThan(r);
+          expect(o, picture).toBeLessThan(u);
+          expect(far, picture).toBeGreaterThan(0);
+        }
+        // A gable begins and ends at the eaves, and goes from left to right.
+        for (const { line } of gables) {
+          expect([line[0][1], line.at(-1)![1]], picture).toEqual([top, top]);
+          line.forEach(([x, y], i) => {
+            expect(y, picture).toBeLessThanOrEqual(top);
+            if (i) expect(x, picture).toBeGreaterThanOrEqual(line[i - 1][0]);
+          });
+        }
+      }
+  });
+
+  /** All that is built of one front on a wall from y = 0 to 10, close by and from afar. */
+  const built = (picture: string) => {
+    const fronts = new Fronts();
+    const { line, parts } = FRONTS.find((f) => f.parts.some((p) => p.picture === picture))!;
+    line.slice(1).forEach(([bx, bz], i) => {
+      const [ax, az] = line[i];
+      const wall = [
+        [ax, 0, az],
+        [bx, 0, bz],
+        [bx, 10, bz],
+        [ax, 10, az],
+      ];
+      expect(fronts.take(wall, 'tenement')).toBe(true);
+    });
+    const quads = { near: [], far: [] } as Record<
+      'near' | 'far',
+      { p: number[][]; uv: number[][]; code: number }[]
+    >;
+    const into =
+      (to: 'near' | 'far'): (() => Put) =>
+      () =>
+      (p, uv, code) =>
+        quads[to].push({ p, uv, code });
+    fronts.build(into('near'), into('far'));
+    return { ...quads, line, parts };
+  };
+
+  it('builds the gables above the eaves, close by and from afar', () => {
+    for (const [picture, high] of [
+      ['sienkiewicza40', 11],
+      ['bank', 13],
+    ] as const) {
+      const { near, far } = built(picture);
+      for (const quads of [near, far]) {
+        const top = Math.max(...quads.flatMap((q) => q.p.map((v) => v[1])));
+        expect(top, picture).toBeGreaterThan(high);
+        expect(top, picture).toBeLessThan(16);
+      }
+    }
+    expect(Math.max(...built('versal').near.flatMap((q) => q.p.map((v) => v[1])))).toBeCloseTo(10);
+  });
+
+  it('stays within the pictures, and mirrors the right wing of the theatre', () => {
+    for (const { picture } of FRONTS.flatMap((f) => f.parts))
+      for (const { uv } of built(picture).near)
+        for (const v of uv.flat()) {
+          expect(v, picture).toBeGreaterThan(-0.01);
+          expect(v, picture).toBeLessThan(1.01);
+        }
+    const { far, line } = built('teatr');
+    expect(far).toHaveLength(3);
+    const from = ({ p }: { p: number[][] }) =>
+      Math.hypot(p[0][0] - line[0][0], p[0][2] - line[0][1]);
+    const [left, middle, right] = [...far].sort((a, b) => from(a) - from(b));
+    expect(left.code).toBe(right.code);
+    expect(left.code).not.toBe(middle.code);
+    expect(left.uv.map(([u]) => u)).toEqual([0, 1, 1, 0]);
+    expect(right.uv.map(([u]) => Math.round(u))).toEqual([1, 0, 0, 1]);
+  });
+});
+
+describe('the small things of Kielce High-Res', () => {
+  let m: HdMasonry;
+  beforeAll(() => {
+    const terrain = buildTerrain(t, KIELCE_HD);
+    m = new HdMasonry(t, (x, z) => terrain.heightAt(x, z));
+    m.common = true;
+    buildTown(m, t, KIELCE_HD, terrain);
+    m.common = false;
+  }, 60_000);
+
+  it('gives every picture for walls and streets a place of its own', () => {
+    const all = [...PLACES];
+    all.forEach(([name, [x, y, w, h]], i) => {
+      expect(Math.min(x, y), name).toBeGreaterThanOrEqual(0);
+      expect(Math.max(x + w, y + h), name).toBeLessThanOrEqual(SIZE);
+      for (const [other, [x2, y2, w2, h2]] of all.slice(0, i))
+        expect(x < x2 + w2 && x2 < x + w && y < y2 + h2 && y2 < y + h, `${name} ${other}`).toBe(
+          false,
+        );
+    });
+  });
+
+  it('puts chimneys and domes on roofs, not beside the houses', () => {
+    const aloft = vi.spyOn(HdMasonry.prototype, 'aloft');
+    const rings = m.roofs.map((r) => r.ring);
+    const inside = (p: P2) => rings.some((r) => contains(r, p));
+    buildRoofs(m);
+    expect(aloft.mock.calls.length).toBeGreaterThan(1000);
+    expect(aloft.mock.calls.filter((p) => !inside(p))).toEqual([]);
+    aloft.mockClear();
+    buildDomes(m);
+    // Hotel Versal and Sienkiewicza 19.
+    expect(aloft.mock.calls).toHaveLength(2);
+    expect(aloft.mock.calls.every(inside)).toBe(true);
+    aloft.mockRestore();
+  }, 60_000);
+
+  it('knows which walls are bare, and that a garage has a door', () => {
+    expect(m.blank.length).toBeGreaterThan(200);
+    for (const { from, to, high } of m.blank) {
+      expect(high).toBeGreaterThan(2);
+      expect(Math.hypot(to[0] - from[0], to[1] - from[2])).toBeGreaterThan(2);
+    }
+    // (Garages along Pocieszka: one of their fronts is all doors.)
+    const doors = m.holes.filter((h) => h.r > 1 && h.y1 - h.y0 > 1.8);
+    expect(doors.length).toBeGreaterThan(50);
+  });
+});
+
+describe('Nooks', () => {
+  const shader = (material: THREE.Material) => {
+    const s = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader: '',
+      fragmentShader: '#include <common>\nvoid main() {\n#include <aomap_fragment>\n}',
+    };
+    material.onBeforeCompile(s as THREE.WebGLProgramParametersWithUniforms, null!);
+    return s;
+  };
+
+  it('shades a material once, and keeps programs apart', () => {
+    const nooks = new Nooks(new THREE.Group());
+    const [a, b, c] = [0, 1, 2].map(() => new THREE.MeshStandardMaterial());
+    a.onBeforeCompile = (s) => void (s.uniforms.mine = { value: 1 });
+    b.customProgramCacheKey = () => 'its own';
+    for (const m of [a, a, b, c]) nooks.on(m);
+    const s = shader(a);
+    expect(s.uniforms.mine.value).toBe(1);
+    expect(s.fragmentShader.split('uniform sampler2D nooks;')).toHaveLength(2);
+    expect(s.fragmentShader).toContain('indirectDiffuse *= open');
+    expect(new Set([a, b, c].map((m) => m.customProgramCacheKey())).size).toBe(3);
+    // One look for all: the uniforms are the same objects.
+    expect(shader(b).uniforms.nooks).toBe(s.uniforms.nooks);
+    nooks.dispose();
+  });
+
+  it('works only while the computer keeps up, and leaves the renderer as it was', () => {
+    const nooks = new Nooks(new THREE.Group());
+    const material = new THREE.MeshStandardMaterial();
+    nooks.on(material);
+    const { nookShade } = shader(material).uniforms;
+    const canvas = null;
+    let target: THREE.WebGLRenderTarget | null = canvas;
+    const drawn: (THREE.WebGLRenderTarget | null)[] = [];
+    const renderer = {
+      autoClear: true,
+      shadowMap: { autoUpdate: true },
+      info: { autoReset: true },
+      getCurrentViewport: (v: THREE.Vector4) => v.set(0, 0, 1280, 720),
+      getRenderTarget: () => target,
+      setRenderTarget: (to: THREE.WebGLRenderTarget | null) => void (target = to),
+      render: () => {
+        expect(renderer.shadowMap.autoUpdate).toBe(false);
+        drawn.push(target);
+      },
+    };
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 2000);
+    const frame = () =>
+      nooks.mesh.onBeforeRender(
+        renderer as unknown as THREE.WebGLRenderer,
+        scene,
+        camera,
+        null!,
+        null!,
+        null!,
+      );
+    frame();
+    expect(drawn).toHaveLength(3);
+    expect(drawn.every((d) => d!.width === 640 && d!.height === 360)).toBe(true);
+    expect(nookShade.value).toBe(1);
+    expect(scene.userData.extra).toBe(true);
+    expect([target, renderer.autoClear, renderer.shadowMap.autoUpdate]).toEqual([null, true, true]);
+    for (const slow of [{ spared: true }, { spared: false, strain: 1 }]) {
+      Object.assign(scene.userData, slow);
+      frame();
+      expect(drawn).toHaveLength(3);
+      expect(nookShade.value).toBe(0);
+    }
+    nooks.dispose();
+    expect(scene.userData.extra).toBe(false);
+  });
+});
+
+it('has codes for the materials that do not collide', () => {
+  const fixed = [CODE.stained, CODE.paint];
+  expect(new Set(fixed).size).toBe(fixed.length);
+  expect(CODE.stained).toBeLessThan(CODE.front(0));
+});

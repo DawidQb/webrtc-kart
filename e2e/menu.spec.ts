@@ -108,3 +108,58 @@ test('the track list scrolls by itself: its title and Start stay on a low screen
   await expect(title).toBeInViewport({ ratio: 1 });
   await expect(start).toBeInViewport({ ratio: 1 });
 });
+
+test('light graphics: chosen in the settings, they draw less from the first frame on', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./?debug=1');
+  await page.getByRole('button', { name: 'Ustawienia' }).click();
+  await page.getByRole('radio', { name: 'Lekka' }).click();
+  await expect(page.getByRole('radio', { name: 'Lekka' })).toBeChecked();
+  await page.getByRole('button', { name: 'Wstecz' }).click();
+  await page.getByRole('button', { name: 'Wyścig z AI' }).click();
+  await page.getByRole('button', { name: 'Start!' }).click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  type Session = {
+    rc: { scene: { userData: { strain: number } } };
+    lights: { sun: { shadow: { mapSize: { x: number } } } };
+    trackView: { group: { traverse(f: (o: { castShadow: boolean }) => void): void } };
+  };
+  const drawn = await page.evaluate(() => {
+    const s = (window as unknown as { __session: () => Session }).__session();
+    let casting = 0;
+    s.trackView.group.traverse((o) => (casting += Number(o.castShadow)));
+    return [s.rc.scene.userData.strain, s.lights.sun.shadow.mapSize.x, casting];
+  });
+  expect(drawn).toEqual([3, 1024, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('without a GPU the menu says what to do, until told not to', async ({ page }) => {
+  // (Whatever draws this test may well be one: so the browser is made to say it has none.)
+  await page.addInitScript(() => {
+    const G = WebGL2RenderingContext.prototype;
+    const { getParameter } = G;
+    G.getParameter = function (p: number) {
+      return p === 0x1f01 || p === 0x9246 ? 'llvmpipe' : (getParameter.call(this, p) as unknown);
+    };
+  });
+  await page.goto('./');
+  await expect(page.locator('.gpu-note')).toContainText('bez karty graficznej');
+  await page.getByRole('button', { name: 'Nie pokazuj więcej' }).click();
+  await expect(page.locator('.gpu-note')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('h1.logo')).toBeVisible();
+  await expect(page.locator('.gpu-note')).toHaveCount(0);
+});
+
+test('where the browser cannot draw at all, it says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto('./');
+  await expect(page.locator('.no-drawing')).toContainText('nie może narysować gry');
+});

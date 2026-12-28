@@ -981,6 +981,37 @@ table.results tr.me td {
 .segmented button.active {
   background: #ff5533;
 }
+.graphics-hint {
+  width: 100%;
+  margin: -0.35rem 0 0;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+/* The browser draws without the GPU, or not at all */
+.gpu-note {
+  width: min(92vw, 420px);
+  box-sizing: border-box;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  background: #fff3c4;
+  color: #222;
+  text-align: left;
+  font-size: 0.95rem;
+}
+.gpu-note p {
+  margin: 0.35rem 0 0;
+}
+.gpu-note .btn {
+  margin-top: 0.6rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+}
+.no-drawing {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
 .row {
   display: flex;
   gap: 0.75rem;

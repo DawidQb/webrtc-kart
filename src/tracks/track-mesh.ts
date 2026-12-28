@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MOST_STRAIN, strainOf } from '../game/renderer';
 import { mulberry32 } from '../util/rng';
 import { buildBalticScenery } from './baltic/scenery';
 import { buildMaltaScenery } from './malta/scenery';
@@ -409,12 +410,22 @@ export function buildTrackView(t: Track, scene: THREE.Scene): TrackView {
     scene.environment = view.environment.map;
     scene.environmentIntensity = view.environment.intensity;
   }
+  group.userData.pictures = disposables.filter((d) => d instanceof THREE.Texture);
   let shown: Mood | null = null;
+  // Where the GPU can't keep up at all, only the karts and what they drop throw shadows: those of a
+  // whole town take up to half of the time of a frame.
+  let bare = false;
+  const spare = () => {
+    if (bare || strainOf(scene) < MOST_STRAIN) return;
+    bare = true;
+    group.traverse((o) => (o.castShadow = false));
+  };
 
   scene.add(group);
   return {
     group,
     update(time, passers, world, at) {
+      spare();
       view.update(time, passers, world, at);
       const mood = view.mood?.() ?? null;
       if (!mood || mood === shown) return;

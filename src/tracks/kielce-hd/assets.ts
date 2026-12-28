@@ -37,8 +37,11 @@ let assets: KielceAssets | null = null;
 export const kielceAssets = () => assets;
 
 let spent = false;
-/** Have the pictures been let go of? Then the track needs unpacking again before it is built. */
-export const kielceSpent = () => spent;
+/**
+ * Have the pictures been let go of, or are they too large or too small for the graphics chosen
+ * since? Then the track needs unpacking again before it is built.
+ */
+export const kielceSpent = () => spent || (!!assets && assets.light !== isLight());
 /** On a phone they are, as soon as a track has been built of them. */
 export function spendKielce(): void {
   assets = null;

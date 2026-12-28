@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { applyView, createRenderContext } from './game/renderer';
+import { applyView, createRenderContext, type RenderContext } from './game/renderer';
+import { drawsWithoutGpu } from './game/gpu';
 import { startLoop } from './game/loop';
 import { isTouchDevice } from './game/touch';
 import { LAPS } from './game/race';
@@ -18,6 +19,7 @@ import { isTrackId, type TrackId } from './tracks/types';
 import { getLang, t, type MessageKey } from './i18n';
 import { getSettings, onSettingsChange } from './settings';
 import { setPortraitRenderer } from './ui/driver-portrait';
+import { noDrawing } from './ui/gpu-advice';
 import { afterPaint, loadingScreen, showFailure, showProgress } from './ui/loading';
 import { Menu, type MenuPage, type RaceChoice } from './ui/menu';
 import { AudioEngine } from './audio/engine';
@@ -94,7 +96,18 @@ export function bootstrap(root: HTMLElement): void {
   // room for the thumbs, lighter graphics.
   const touch = isTouchDevice(params.get('touch'));
   root.classList.toggle('touch', touch);
-  const rc = createRenderContext(root, touch);
+  let rc: RenderContext;
+  try {
+    rc = createRenderContext(root, touch, () => getSettings().graphics);
+  } catch (e) {
+    // Without a GPU some browsers don't draw at all.
+    console.error(e);
+    document.documentElement.lang = getLang();
+    root.append(noDrawing());
+    root.dataset.ready = 'true';
+    return;
+  }
+  const noGpu = !touch && drawsWithoutGpu(rc.renderer.getContext());
   setPortraitRenderer((id) => renderPortrait(rc.renderer, id));
   const audio = new AudioEngine();
   audio.unlockOnInteraction();
@@ -187,8 +200,9 @@ export function bootstrap(root: HTMLElement): void {
     session = null;
     backdrop?.dispose();
     const s = getSettings();
+    rc.begin?.('menu');
     backdrop = new MenuBackdrop(rc, 'coastal', KART_COLORS[s.color], s.driver);
-    menu ??= new Menu({ startRace, net, touch });
+    menu ??= new Menu({ startRace, net, touch, noGpu });
     menu.show(page);
     root.appendChild(menu.el);
     music.play('menu');
@@ -245,6 +259,7 @@ export function bootstrap(root: HTMLElement): void {
     },
   ) => {
     session?.dispose();
+    rc.begin?.(choice.track);
     session = new RaceSession(root, rc, {
       trackId: choice.track,
       difficulty: choice.difficulty,
@@ -277,6 +292,7 @@ export function bootstrap(root: HTMLElement): void {
   onSettingsChange((s) => {
     if (s.color !== shown.color || s.driver !== shown.driver)
       backdrop?.setKart(KART_COLORS[s.color], s.driver);
+    if (s.graphics !== shown.graphics) rc.begin?.('menu');
     shown = s;
   });
 
@@ -318,11 +334,7 @@ export function bootstrap(root: HTMLElement): void {
   root.dataset.ready = 'true';
 }
 
-function freeViewer(
-  rc: ReturnType<typeof createRenderContext>,
-  camParam: string,
-  trackId: TrackId | null,
-): void {
+function freeViewer(rc: RenderContext, camParam: string, trackId: TrackId | null): void {
   const track = getTrack(trackId ?? 'coastal');
   const view = buildTrackView(track, rc.scene);
   applyView(rc, track.def.theme);

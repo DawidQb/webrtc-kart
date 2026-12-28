@@ -7,11 +7,13 @@ import {
   cleanName,
   DIFFICULTIES,
   getSettings,
+  GRAPHICS,
   NAME_MAX,
   updateSettings,
   type Difficulty,
 } from '../settings';
 import { h } from './dom';
+import { gpuAdvice } from './gpu-advice';
 import { driverPortrait } from './driver-portrait';
 import { formatTime } from '../game/race';
 import { recordFor } from '../game/time-trial';
@@ -36,6 +38,8 @@ export interface MenuCallbacks {
   net?: NetApi;
   /** Played with the fingers. */
   touch?: boolean;
+  /** The browser draws without the GPU: tell the player how to change that. */
+  noGpu?: boolean;
 }
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -122,6 +126,43 @@ export class Menu {
     return b;
   }
 
+  /** One of a few, side by side. */
+  private segmented<T extends string>(
+    label: string,
+    options: readonly T[],
+    value: T,
+    text: (o: T) => string,
+    onPick: (o: T) => void,
+  ): HTMLElement {
+    return h(
+      'div',
+      { class: 'segmented', role: 'radiogroup', 'aria-label': label },
+      ...options.map((o) => {
+        const on = o === value;
+        const b = h(
+          'button',
+          { type: 'button', role: 'radio', class: on ? 'active' : '', 'aria-checked': String(on) },
+          text(o),
+        );
+        b.addEventListener('click', () => {
+          onPick(o);
+          this.render();
+        });
+        return b;
+      }),
+    );
+  }
+
+  /** The browser draws without the GPU: what to do about it. */
+  private gpuNote(): HTMLElement[] {
+    if (!this.cb.noGpu || getSettings().gpuNoteSeen) return [];
+    const hide = this.button(t('gpu.hide'), () => {
+      updateSettings({ gpuNoteSeen: true });
+      this.render();
+    });
+    return [h('div', { class: 'gpu-note', role: 'note' }, ...gpuAdvice('gpu.slow'), hide)];
+  }
+
   private mainPage(): HTMLElement {
     const s = getSettings();
     const name = h('input', {
@@ -149,6 +190,7 @@ export class Menu {
       { class: 'menu-page main' },
       h('h1', { class: 'logo' }, t('app.title')),
       this.picker(),
+      ...this.gpuNote(),
       h(
         'div',
         { class: 'panel menu-panel' },
@@ -316,26 +358,12 @@ export class Menu {
 
   private setupPage(): HTMLElement {
     const s = getSettings();
-    const diff = h(
-      'div',
-      { class: 'segmented', role: 'radiogroup', 'aria-label': t('setup.difficulty') },
-      ...DIFFICULTIES.map((d) => {
-        const b = h(
-          'button',
-          {
-            type: 'button',
-            role: 'radio',
-            class: s.difficulty === d ? 'active' : '',
-            'aria-checked': String(s.difficulty === d),
-          },
-          t(`difficulty.${d}` as MessageKey),
-        );
-        b.addEventListener('click', () => {
-          updateSettings({ difficulty: d });
-          this.render();
-        });
-        return b;
-      }),
+    const diff = this.segmented(
+      t('setup.difficulty'),
+      DIFFICULTIES,
+      s.difficulty,
+      (d) => t(`difficulty.${d}` as MessageKey),
+      (difficulty) => updateSettings({ difficulty }),
     );
     const track = TRACK_DEFS[s.track] ? s.track : 'coastal';
     return h(
@@ -415,6 +443,15 @@ export class Menu {
           updateSettings({ muted: v });
           this.render();
         }),
+        h('h3', {}, t('settings.graphics')),
+        this.segmented(
+          t('settings.graphics'),
+          GRAPHICS,
+          s.graphics,
+          (g) => t(`graphics.${g}`),
+          (graphics) => updateSettings({ graphics }),
+        ),
+        h('p', { class: 'graphics-hint' }, t(`graphics.${s.graphics}.hint`)),
         h('h3', {}, t('settings.controls')),
         h(
           'table',

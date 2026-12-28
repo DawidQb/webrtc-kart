@@ -145,6 +145,35 @@ describe('Menu', () => {
     m.dispose();
   });
 
+  it('settings: the graphics can be chosen, and are remembered', () => {
+    const m = new Menu({ startRace: vi.fn() });
+    button(m.el, 'Ustawienia').click();
+    const on = () => m.el.querySelector('.segmented [aria-checked="true"]')?.textContent;
+    const hint = () => m.el.querySelector('.graphics-hint')?.textContent;
+    expect(on()).toBe('Automatyczna');
+    button(m.el, 'Lekka').click();
+    expect(getSettings().graphics).toBe('light');
+    expect([on(), hint()]).toEqual(['Lekka', MESSAGES.pl['graphics.light.hint']]);
+    reloadSettings();
+    expect(getSettings().graphics).toBe('light');
+    m.dispose();
+  });
+
+  it('says what to do where the browser draws without the GPU, until told not to', () => {
+    const fast = new Menu({ startRace: vi.fn() });
+    expect(fast.el.querySelector('.gpu-note')).toBeNull();
+    fast.dispose();
+    const m = new Menu({ startRace: vi.fn(), noGpu: true });
+    expect(m.el.querySelector('.gpu-note')?.textContent).toContain('akcelerację graficzną');
+    button(m.el, 'Nie pokazuj').click();
+    expect(m.el.querySelector('.gpu-note')).toBeNull();
+    m.dispose();
+    reloadSettings();
+    const later = new Menu({ startRace: vi.fn(), noGpu: true });
+    expect(later.el.querySelector('.gpu-note')).toBeNull();
+    later.dispose();
+  });
+
   it('settings: volume sliders and mute persist; back returns to main', () => {
     const m = new Menu({ startRace: vi.fn() });
     button(m.el, 'Ustawienia').click();

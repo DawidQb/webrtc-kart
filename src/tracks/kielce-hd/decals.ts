@@ -534,7 +534,7 @@ export class Decals {
     return this.idx.length / 6;
   }
 
-  build(): { mesh: THREE.Mesh; texture: THREE.Texture } {
+  build(scale = 1): { mesh: THREE.Mesh; texture: THREE.Texture } {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
@@ -556,7 +556,7 @@ export class Decals {
           c.restore();
         }
       },
-      { repeat: false },
+      { repeat: false, scale },
     );
     const mesh = new THREE.Mesh(
       g,

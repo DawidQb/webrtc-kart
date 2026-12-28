@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { empty } from '../../util/memory';
 import { TREE_KINDS, type TreeKind } from '../real-town/map';
 import { canvas, paint } from '../real-town/textures';
 import { SPECIES, TILE, treePictures, type Foliage } from '../real-town/trees';
@@ -337,8 +338,8 @@ else {
   const names = [...TREE_KINDS];
   const wholes = names.map((k) => (assets ? wholeTree(assets.leaves, k) : []));
   const drawn = (turned: boolean) => {
-    // (Which way the leaves are turned doesn't take as fine a picture.)
-    const scale = turned ? 0.5 : 1;
+    // (Which way the leaves are turned doesn't take as fine a picture, nor does a phone.)
+    const scale = (turned ? 0.5 : 1) * (assets?.light ? 0.5 : 1);
     const t = paint(
       TILE * names.length * scale,
       TILE * 2 * scale,
@@ -419,6 +420,7 @@ function fillGaps(t: THREE.Texture, tile: number): THREE.Texture {
   const c = el.getContext('2d')!;
   const [w, h] = [el.width, el.height];
   const from = c.getImageData(0, 0, w, h).data;
+  empty(el);
   const data = new Uint8Array(from.length);
   const n = w / tile;
   for (let i = 0; i < n; i++) {
@@ -477,7 +479,8 @@ function wholeTree(sprays: ImageBitmap, kind: TreeKind): Stroke[] {
   const wash = (cv: ReturnType<typeof canvas>, colour: string) => {
     if (!cv) return null;
     cv.c.globalCompositeOperation = 'copy';
-    cv.c.drawImage(sprays, tx * 512 + 5, ty * 512 + 5, 502, 502, 0, 0, SIZE, SIZE);
+    const [x, y, size] = [tx * 512 + 5, ty * 512 + 5, 502].map((v) => (v * sprays.width) / 2048);
+    cv.c.drawImage(sprays, x, y, size, size, 0, 0, SIZE, SIZE);
     cv.c.globalCompositeOperation = 'source-atop';
     cv.c.fillStyle = colour;
     cv.c.fillRect(0, 0, SIZE, SIZE);

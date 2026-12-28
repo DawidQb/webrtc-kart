@@ -265,6 +265,14 @@ export function bootstrap(root: HTMLElement): void {
     session.simSpeed = simSpeed;
   };
 
+  // The browser may take the GPU from a page for a while, above all on a phone. three.js then sends
+  // everything there again, but for what a big track has let go of: that race is over.
+  rc.renderer.domElement.addEventListener('webglcontextrestored', () => {
+    let spent = false;
+    rc.scene.traverse((o) => (spent ||= o.userData.spent === true));
+    if (spent) showMenu();
+  });
+
   let shown = getSettings();
   onSettingsChange((s) => {
     if (s.color !== shown.color || s.driver !== shown.driver)

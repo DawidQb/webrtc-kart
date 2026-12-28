@@ -56,14 +56,14 @@ export function hdLight(assets: KielceAssets | null): THREE.DataTexture | null {
   if (!assets) return null;
   const [w, h] = [256, 128];
   const data = new Uint16Array(w * h * 4);
-  const { light } = assets;
+  const { glow } = assets;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       // (Pictures start at the top, textures at the bottom.)
       const i = ((h - 1 - y) * w + x) * 4;
-      const k = 2 ** (light[i + 3] - 128) / 255;
+      const k = 2 ** (glow[i + 3] - 128) / 255;
       const o = (y * w + x) * 4;
-      for (let c = 0; c < 3; c++) data[o + c] = THREE.DataUtils.toHalfFloat(light[i + c] * k);
+      for (let c = 0; c < 3; c++) data[o + c] = THREE.DataUtils.toHalfFloat(glow[i + c] * k);
       data[o + 3] = THREE.DataUtils.toHalfFloat(1);
     }
   const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);

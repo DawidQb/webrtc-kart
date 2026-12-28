@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drop, empty } from '../../util/memory';
 import { mulberry32 } from '../../util/rng';
 
 /**
@@ -33,10 +34,13 @@ export function paint(
   w: number,
   h: number,
   draw: (c: Ctx, w: number, h: number) => void,
-  opts: { repeat?: boolean; fallback?: number; mips?: boolean } = {},
+  /** `scale`: draw it that much smaller (what sets single pixels takes no notice). */
+  opts: { repeat?: boolean; fallback?: number; mips?: boolean; scale?: number } = {},
 ): THREE.Texture {
-  const cv = canvas(w, h);
+  const { scale = 1 } = opts;
+  const cv = canvas(w * scale, h * scale);
   if (!cv) return blank(opts.fallback);
+  if (scale !== 1) cv.c.scale(scale, scale);
   draw(cv.c, w, h);
   const t = new THREE.CanvasTexture(cv.el);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -645,31 +649,45 @@ const PAINTERS: Record<keyof typeof LAYER, (l: Layer) => void> = {
   },
 };
 
-/** The building texture array: colour in RGB, the tint/glass mask in alpha. */
-export function buildingAtlas(): THREE.DataArrayTexture {
+/**
+ * The building texture array: colour in RGB, the tint/glass mask in alpha. (With `scale`, it is
+ * painted as large as ever, and made smaller afterwards.)
+ */
+export function buildingAtlas(scale = 1): THREE.DataArrayTexture {
   const names = Object.keys(LAYER) as (keyof typeof LAYER)[];
   const colour = canvas(SIZE, SIZE);
   const mask = canvas(SIZE, SIZE);
-  const size = colour && mask ? SIZE : 1;
+  const small = scale === 1 ? null : canvas(SIZE * scale, SIZE * scale);
+  const size = colour && mask ? SIZE * scale : 1;
+  const pixels = ({ c, el }: NonNullable<typeof colour>) => {
+    if (!small) return c.getImageData(0, 0, size, size).data;
+    small.c.globalCompositeOperation = 'copy';
+    small.c.imageSmoothingQuality = 'high';
+    small.c.drawImage(el, 0, 0, size, size);
+    return small.c.getImageData(0, 0, size, size).data;
+  };
   const data = new Uint8Array(size * size * 4 * names.length).fill(255);
   if (colour && mask) {
     for (const name of names) {
       PAINTERS[name](new Layer(colour.c, mask.c, mulberry32(77 + LAYER[name])));
-      const a = colour.c.getImageData(0, 0, SIZE, SIZE).data;
-      const b = mask.c.getImageData(0, 0, SIZE, SIZE).data;
+      const a = pixels(colour);
+      const b = pixels(mask);
       // Flip rows: texture v runs up, canvas y runs down.
-      const at = LAYER[name] * SIZE * SIZE * 4;
-      for (let y = 0; y < SIZE; y++) {
-        const src = (SIZE - 1 - y) * SIZE * 4;
-        const dst = at + y * SIZE * 4;
-        for (let x = 0; x < SIZE * 4; x += 4) {
+      const at = LAYER[name] * size * size * 4;
+      for (let y = 0; y < size; y++) {
+        const src = (size - 1 - y) * size * 4;
+        const dst = at + y * size * 4;
+        for (let x = 0; x < size * 4; x += 4) {
           data[dst + x] = a[src + x];
           data[dst + x + 1] = a[src + x + 1];
           data[dst + x + 2] = a[src + x + 2];
           data[dst + x + 3] = b[src + x];
         }
       }
+      drop(a.buffer);
+      drop(b.buffer);
     }
+    for (const cv of [colour, mask, small]) if (cv) empty(cv.el);
   }
   const t = new THREE.DataArrayTexture(data, size, size, names.length);
   t.format = THREE.RGBAFormat;

@@ -286,7 +286,7 @@ export function streetLamps(m: HdMasonry, t: Track, town: Town, free: FreeGround
         ]
       : [out];
     const { near, far } = m.standing(at[0], at[2]);
-    spiralLamp(near, at, ways, true, foot);
+    spiralLamp(near, at, ways, !m.light, foot);
     spiralLamp(far, at, ways, false, foot);
     m.busy.push([at[0], at[2], 0.25]);
   });

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { strainOf } from '../../game/renderer';
 import type { ParkedCar } from '../real-town/masonry';
+import { drop, empty } from '../../util/memory';
 import { canvas } from '../real-town/textures';
 
 /**
@@ -351,24 +352,27 @@ function carGeometry(m: Model, layer: number, near: boolean): THREE.BufferGeomet
 }
 
 /** The cars from all sides: their colours in RGB, in alpha where they are the car's own paint. */
-function pictures(): THREE.DataArrayTexture {
-  const colour = canvas(PIC, PIC);
-  const mask = canvas(PIC, PIC);
-  const size = colour && mask ? PIC : 1;
+function pictures(scale: number): THREE.DataArrayTexture {
+  const [colour, mask] = [0, 1].map(() => canvas(PIC * scale, PIC * scale));
+  const size = colour && mask ? PIC * scale : 1;
   const data = new Uint8Array(size * size * 4 * MODELS.length).fill(255);
-  if (colour && mask)
+  if (colour && mask) {
+    for (const { c } of [colour, mask]) c.scale(scale, scale);
     MODELS.forEach((m, layer) => {
       draw(m, colour.c, mask.c);
-      const a = colour.c.getImageData(0, 0, PIC, PIC).data;
-      const b = mask.c.getImageData(0, 0, PIC, PIC).data;
-      for (let y = 0; y < PIC; y++)
-        for (let x = 0; x < PIC; x++) {
-          const from = ((PIC - 1 - y) * PIC + x) * 4;
-          const to = ((layer * PIC + y) * PIC + x) * 4;
+      const [a, b] = [colour, mask].map(({ c }) => c.getImageData(0, 0, size, size).data);
+      for (let y = 0; y < size; y++)
+        for (let x = 0; x < size; x++) {
+          const from = ((size - 1 - y) * size + x) * 4;
+          const to = ((layer * size + y) * size + x) * 4;
           for (let k = 0; k < 3; k++) data[to + k] = a[from + k];
           data[to + 3] = b[from];
         }
+      drop(a.buffer);
+      drop(b.buffer);
     });
+    for (const { el } of [colour, mask]) empty(el);
+  }
   const t = new THREE.DataArrayTexture(data, size, size, MODELS.length);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;
@@ -692,12 +696,14 @@ export function onWheels(
 export function buildCars(
   parked: readonly ParkedCar[],
   ground: (x: number, z: number) => number,
+  /** Of their pictures. */
+  scale = 1,
 ): {
   meshes: THREE.Mesh[];
   textures: THREE.Texture[];
 } {
   if (!parked.length) return { meshes: [], textures: [] };
-  const map = pictures();
+  const map = pictures(scale);
   const shapes = MODELS.map((m, i) => [carGeometry(m, i, true), carGeometry(m, i, false)]);
   const count = (f: (g: THREE.BufferGeometry) => number) =>
     shapes.flat().reduce((sum, g) => sum + f(g), 0);

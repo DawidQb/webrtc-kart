@@ -257,8 +257,6 @@ export function hdRoadMaterials(
   { setts, fans, paving, asphalt, old }: Record<RoadSurface, Pair>,
   stone: THREE.Texture,
 ): { materials: Record<RoadMaterial, THREE.Material>; textures: THREE.Texture[] } {
-  const painted = roadMaterials(ground, town.banners);
-  legibleBehind(painted.materials.banner, town.banners.length);
   const sienkiewicza = town.sections.find((s) => s.name === 'sienkiewicza')!;
   const bodzentynska = town.sections.find((s) => s.name === 'bodzentynska')!;
   // Along the road one unit of the texture is 3 m of setts.
@@ -292,14 +290,14 @@ export function hdRoadMaterials(
     concrete: streetMaterial(old, { repeat: 1, bump: 0.6, tint: 0xfffaf2 }),
     ballast: streetMaterial(asphalt, { repeat: 1, tint: 0xfff0dd }),
   } satisfies Partial<Record<RoadMaterial, THREE.Material>>;
-  for (const k of Object.keys(photographed) as (keyof typeof photographed)[])
-    painted.materials[k].dispose();
   // (Sun and tyres have bleached the tarmac since.)
   photographed.asphalt.color.multiplyScalar(1.35);
   photographed.kerb.color.multiplyScalar(2.6);
   photographed.concrete.color.multiplyScalar(2.2);
   photographed.ballast.color.multiplyScalar(2);
-  return { materials: { ...painted.materials, ...photographed }, textures: painted.textures };
+  const all = roadMaterials(ground, town.banners, photographed);
+  legibleBehind(all.materials.banner, town.banners.length);
+  return all;
 }
 
 /** Shader: no ground inside this outline. */

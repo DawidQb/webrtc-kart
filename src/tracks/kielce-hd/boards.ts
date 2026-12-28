@@ -839,7 +839,7 @@ function blade(c: Ctx, [shape, bg, fg, what]: NonNullable<Design['blade']>): voi
   if (shape !== 'cross') icon(c, what, 0, 0, shape === 'oval' ? 0.5 : 0.6, fg, bg);
 }
 
-function picture(): THREE.Texture {
+function picture(scale: number): THREE.Texture {
   return paint(
     WIDE,
     HIGH,
@@ -882,7 +882,7 @@ function picture(): THREE.Texture {
         }),
       );
     },
-    { repeat: false, fallback: 0x8a8378 },
+    { repeat: false, fallback: 0x8a8378, scale },
   );
 }
 
@@ -904,6 +904,8 @@ export function buildBoards(
   fronts: ShopFront[],
   parades: ShopFront[],
   free: FreeGround,
+  /** How sharp their picture is. */
+  scale = 1,
 ): { mesh: THREE.Mesh; textures: THREE.Texture[] } {
   const [pos, uv, col, idx]: number[][] = [[], [], [], []];
   /** A picture between four corners: bottom left, bottom right, top right, top left. */
@@ -1033,7 +1035,7 @@ export function buildBoards(
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const map = picture();
+  const map = picture(scale);
   // (See-through at the edges of the letters, or they would crumble from afar.)
   const mesh = new THREE.Mesh(
     g,

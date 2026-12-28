@@ -10,6 +10,7 @@ import { CODE } from '../src/tracks/kielce-hd/materials';
 import type { Put } from '../src/tracks/kielce-hd/relief';
 import { buildRoofs } from '../src/tracks/kielce-hd/roofs';
 import { Nooks } from '../src/tracks/kielce-hd/shade';
+import { tiles } from '../src/tracks/kielce-hd/tiles';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
 import { contains, type P2 } from '../src/tracks/real-town/roof';
 import { buildTerrain } from '../src/tracks/real-town/terrain';
@@ -227,6 +228,84 @@ describe('Nooks', () => {
     nooks.dispose();
     expect(scene.userData.extra).toBe(false);
   });
+});
+
+it('cuts the ground into squares, without losing or doubling any of it', () => {
+  const plane = new THREE.PlaneGeometry(100, 60, 10, 6).rotateX(-Math.PI / 2);
+  const whole = new THREE.Mesh(plane, new THREE.MeshStandardMaterial());
+  whole.name = 'ground';
+  whole.receiveShadow = true;
+  const cut = tiles(whole, 30);
+  expect(cut).toHaveLength(8);
+  const corners = (m: THREE.Mesh) => {
+    const all = [...m.geometry.index!.array];
+    return all.flatMap((_, i) => (i % 3 ? [] : [all.slice(i, i + 3).join()]));
+  };
+  expect(cut.flatMap(corners).sort()).toEqual(corners(whole).sort());
+  for (const m of cut) {
+    expect([m.name, m.receiveShadow, m.material]).toEqual(['ground', true, whole.material]);
+    expect(m.geometry.getAttribute('position')).toBe(plane.getAttribute('position'));
+    expect(m.geometry.boundingSphere!.radius).toBeLessThan(30);
+  }
+});
+
+it('draws of the walls only what a shadow map, or the look for nooks, has a use for', () => {
+  const m = new HdMasonry(t, () => 0);
+  const p = t.pointAt(1000, 12);
+  const { near } = m.standing(p.x, p.z);
+  // Upright boards of these widths (m), each looking both ways.
+  for (const w of [0.03, 0.1, 0.3, 2])
+    for (const side of [1, -1]) {
+      const [a, b] = [p.x - (w / 2) * side, p.x + (w / 2) * side];
+      const board = [
+        [a, 0, p.z],
+        [b, 0, p.z],
+        [b, 3, p.z],
+        [a, 3, p.z],
+      ];
+      near(board, [[0, 0], [1, 0], [1, 1], [0, 1]], CODE.paint, 0xffffff, 1); // prettier-ignore
+    }
+  const { meshes } = m.buildNear(new THREE.MeshStandardMaterial());
+  const relief = meshes.find((o) => o.name.startsWith('relief'))!;
+  const { drawRange, index } = relief.geometry;
+  const at = relief.geometry.getAttribute('position');
+  /** The widths of what is drawn, and the whole of it afterwards. */
+  const drawn = (before: () => void, after: () => void) => {
+    before();
+    const { start } = relief.geometry.drawRange;
+    const count = Math.min(relief.geometry.drawRange.count, index!.count);
+    const widths = new Set<number>();
+    for (let i = start; i < start + count; i += 3) {
+      const xs = [0, 1, 2].map((k) => at.getX(index!.getX(i + k)));
+      widths.add(Math.round((Math.max(...xs) - Math.min(...xs)) * 100));
+    }
+    after();
+    expect(relief.geometry.drawRange).toEqual({ start: 0, count: Infinity });
+    return { widths: [...widths].sort((a, b) => a - b), count };
+  };
+  expect(drawRange).toEqual({ start: 0, count: Infinity });
+  const sun = (half: number) => {
+    const c = new THREE.OrthographicCamera(-half, half, half, -half);
+    const rest = [null!, null!, null!, c, relief.geometry, null!, null!] as const;
+    return drawn(
+      () => relief.onBeforeShadow(...rest),
+      () => relief.onAfterShadow(...rest),
+    );
+  };
+  // (In its shadow only the sides towards the sun, and sheets from both sides.)
+  expect(sun(34)).toEqual({ widths: [10, 30, 200], count: 24 });
+  expect(sun(220)).toEqual({ widths: [30, 200], count: 18 });
+  const eye = (layer: number) => {
+    const c = new THREE.PerspectiveCamera();
+    c.layers.set(layer);
+    const rest = [null!, null!, c, relief.geometry, null!, null!] as const;
+    return drawn(
+      () => relief.onBeforeRender(...rest),
+      () => relief.onAfterRender(...rest),
+    );
+  };
+  expect(eye(7)).toEqual({ widths: [10, 30, 200], count: 36 });
+  expect(eye(0)).toEqual({ widths: [3, 10, 30, 200], count: 48 });
 });
 
 it('has codes for the materials that do not collide', () => {

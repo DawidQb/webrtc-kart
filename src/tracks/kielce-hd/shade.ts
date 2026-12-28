@@ -11,7 +11,7 @@ import { strainOf } from '../../game/renderer';
  */
 
 /** How far from the camera there is such shade (m); it fades out over the last part. */
-const REACH = 60;
+const REACH = 50;
 /** What stands further away than this from a spot doesn't darken it (m). */
 const RADIUS = 1.5;
 /** On a layer of its own: what takes away light, seen by the camera that looks for it. */
@@ -165,6 +165,11 @@ export class Nooks {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
     this.mesh.onBeforeRender = (renderer, scene, camera) => this.work(renderer, scene, camera);
+  }
+
+  /** Is this the camera that looks for what takes away light? */
+  static sees(camera: THREE.Camera): boolean {
+    return camera.layers.isEnabled(LAYER);
   }
 
   /** These stand in the light's way. */

@@ -30,6 +30,7 @@ import { buildRoofs, mallRoofs } from './roofs';
 import { Nooks } from './shade';
 import { hdLight, hdSky, SKYLIGHT } from './sky';
 import { hdGround, hdRoadMaterials, streetTextures } from './street';
+import { tiles } from './tiles';
 import { KIELCE_HD } from './town';
 import { buildTraffic } from './traffic';
 import { hdFoliage } from './trees';
@@ -93,7 +94,7 @@ export function buildKielceHd(
   const [, colours, normals] = walls.textures;
   const street = streetTextures(assets);
   const land = hdGround(t, town, street.pairs, { colours, normals }, HOLES);
-  add(groundMesh(terrain, land.material), koronaFloor(terrain, land.floor));
+  add(...tiles(groundMesh(terrain, land.material), 1000), koronaFloor(terrain, land.floor));
   const water = buildWater(t, town, terrain);
   add(water.mesh);
 

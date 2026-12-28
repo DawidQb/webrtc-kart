@@ -29,6 +29,7 @@ import {
   pavilion,
   pavilionFar,
 } from './relief';
+import { Nooks } from './shade';
 
 type TypedArray = Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>;
 type Bytes = Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>;
@@ -572,14 +573,19 @@ export class HdMasonry extends Masonry {
 
 /** Narrower than this (m) and it can't be seen in the shadows further off: about a texel there. */
 const THIN = 0.16;
+/** What is narrower than this throws no shadow at all: window bars and the edges of boards (m). */
+const FINE = 0.07;
 /** From this width on a piece may be a wall with nothing behind it, such as a parapet (m). */
 const SHEET = 0.4;
+/** A shadow map up to this wide shows relief (m); the other one is some 440 m wide. */
+const SHARP = 120;
 
 /**
  * Where a body does not face the sun it throws no shadow that its other side does not throw. And
  * relief throws its whole shadow only close by: in the wide shadow map behind that, only what is
  * broad enough to show is drawn, for most of a front is mouldings and window bars a few
- * centimetres wide. (But for the stretches of the index that are `bold`.)
+ * centimetres wide. (But for the stretches of the index that are `bold`.) The
+ * finest of it throws none, nor does it darken the nooks round it.
  */
 function throwLess(m: THREE.Mesh, bold?: [from: number, to: number][]): THREE.Mesh {
   const index = m.geometry.index!;
@@ -587,28 +593,39 @@ function throwLess(m: THREE.Mesh, bold?: [from: number, to: number][]): THREE.Me
   const normal = m.geometry.getAttribute('normal').array;
   const sunny = (i: number) =>
     normal[i * 4] * SUN[0] + normal[i * 4 + 1] * SUN[1] + normal[i * 4 + 2] * SUN[2] > 0;
-  const [broad, thin, dark]: number[][] = [[], [], []];
+  // (In an order in which all that is drawn at a time lies together.)
+  const lit: number[][] = [[], [], []];
+  const dark: number[][] = [[], [], []];
   let next = 0;
   for (let i = 0; i < index.count; i += 3) {
     while (bold && next < bold.length && bold[next][1] <= i) next++;
     const kept = !bold || (next < bold.length && bold[next][0] <= i);
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
     const w = width(at, a * 3, b * 3, c * 3);
-    const lit = w > SHEET || sunny(a) || sunny(b) || sunny(c);
-    const to = !lit ? dark : kept || w >= THIN ? broad : thin;
-    to.push(a, b, c);
+    const sun = w > SHEET || sunny(a) || sunny(b) || sunny(c);
+    (sun ? lit : dark)[kept || w >= THIN ? 2 : w >= FINE ? 1 : 0].push(a, b, c);
   }
   const order = index.array as Uint32Array;
-  order.set(broad);
-  order.set(thin, broad.length);
-  order.set(dark, broad.length + thin.length);
+  let end = 0;
+  for (const part of [...lit, ...dark.reverse()]) {
+    order.set(part, end);
+    end += part.length;
+  }
+  const fine = lit[0].length;
+  const thin = fine + lit[1].length;
+  const sunlit = thin + lit[2].length;
+  const coarse = end - dark[2].length - fine;
+  const all = (geometry: THREE.BufferGeometry) => geometry.setDrawRange(0, Infinity);
   m.onBeforeShadow = (_renderer, _object, _camera, sun, geometry) => {
     const { left, right } = sun as THREE.OrthographicCamera;
-    geometry.setDrawRange(0, broad.length + (right - left > 120 ? 0 : thin.length));
+    const from = right - left > SHARP ? thin : fine;
+    geometry.setDrawRange(from, sunlit - from);
   };
-  m.onAfterShadow = (_renderer, _object, _camera, _sun, geometry) => {
-    geometry.setDrawRange(0, Infinity);
+  m.onAfterShadow = (_renderer, _object, _camera, _sun, geometry) => all(geometry);
+  m.onBeforeRender = (_renderer, _scene, camera, geometry) => {
+    if (Nooks.sees(camera)) geometry.setDrawRange(fine, coarse);
   };
+  m.onAfterRender = (_renderer, _scene, _camera, geometry) => all(geometry);
   return m;
 }
 

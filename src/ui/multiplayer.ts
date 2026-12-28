@@ -5,13 +5,12 @@ import { GameLink, type PlayerInfo } from '../net/link';
 import { Lobby, type LobbyStart } from '../net/lobby';
 import type { RaceSettings } from '../net/protocol';
 import { DIFFICULTIES, updateSettings } from '../settings';
-import { TRACK_DEFS } from '../tracks';
 import { prepareTrack, trackProgress, trackReady } from '../tracks/assets';
-import { TRACK_IDS, type TrackId } from '../tracks/types';
+import type { TrackId } from '../tracks/types';
 import { parseRoomCode, roomLink } from '../net/signaling';
 import { h } from './dom';
 import { driverPortrait } from './driver-portrait';
-import { trackCredits } from './track-credits';
+import { trackPicker } from './track-picker';
 
 export interface NetApi {
   create(): Connection;
@@ -26,7 +25,6 @@ export interface NetApi {
   onStart(start: LobbyStart, lobby: Lobby, rtt: number | null): void;
 }
 
-const TRACKS = TRACK_IDS;
 const hex = (c: number) => `#${KART_COLORS[c].toString(16).padStart(6, '0')}`;
 
 type ButtonFn = (label: string, onClick: () => void, primary?: boolean) => HTMLElement;
@@ -264,29 +262,15 @@ export class MultiplayerPanel {
     );
 
     const st = lobby.settings;
-    const tracks = h(
-      'div',
-      { class: 'track-cards' },
-      ...TRACKS.map((id) => {
-        const b = h(
-          'button',
-          {
-            type: 'button',
-            class: `track-card ${id}${st.track === id ? ' active' : ''}`,
-            'aria-pressed': String(st.track === id),
-          },
-          h('span', { class: 'track-name' }, t(`track.${id}` as MessageKey)),
-        ) as HTMLButtonElement;
-        b.disabled = !host || !TRACK_DEFS[id];
-        b.addEventListener('click', () => {
-          this.failed = null;
-          updateSettings({ track: id });
-          // (Each track has its own number of laps.)
-          lobby.setSettings({ track: id, laps: this.net.settings().laps });
-        });
-        return b;
-      }),
-      trackCredits(st.track),
+    const tracks = trackPicker(
+      st.track,
+      (id) => {
+        this.failed = null;
+        updateSettings({ track: id });
+        // (Each track has its own number of laps.)
+        lobby.setSettings({ track: id, laps: this.net.settings().laps });
+      },
+      host,
     );
     const diff = h(
       'div',
@@ -352,24 +336,27 @@ export class MultiplayerPanel {
     }
     return h(
       'div',
-      { class: 'menu-page multiplayer lobby' },
+      { class: 'menu-page picker multiplayer lobby' },
       h(
         'div',
         { class: 'panel menu-panel wide' },
         h('h2', {}, t('mp.lobby')),
         players,
-        h('h3', {}, t('setup.track')),
         tracks,
-        h('h3', {}, t('setup.difficulty')),
-        diff,
-        power,
-        download ?? (hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : ''),
-        this.rtt !== null ? this.pingLine(this.rtt) : '',
         h(
           'div',
-          { class: 'row' },
-          button(t('mp.leave'), () => this.leave()),
-          ...actions,
+          { class: 'picker-side' },
+          h('h3', {}, t('setup.difficulty')),
+          diff,
+          power,
+          download ?? (hint ? h('p', { class: 'mp-hint', role: 'status' }, hint) : ''),
+          this.rtt !== null ? this.pingLine(this.rtt) : '',
+          h(
+            'div',
+            { class: 'row' },
+            button(t('mp.leave'), () => this.leave()),
+            ...actions,
+          ),
         ),
       ),
     );

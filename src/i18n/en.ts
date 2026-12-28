@@ -74,6 +74,8 @@ export const en: Messages = {
   'driver.sienkiewicz.about':
     'Oblęgorek near Kielce. Nobel laureate, author of the Trilogy and Quo Vadis.',
   'setup.track': 'Track',
+  'setup.tracksUp': 'Earlier tracks',
+  'setup.tracksDown': 'More tracks',
   'setup.difficulty': 'Difficulty',
   'setup.start': 'Start!',
   'difficulty.easy': 'Easy',

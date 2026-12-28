@@ -132,6 +132,53 @@ for (const [name, width, height] of [
   ['upright', 393, 660],
   ['sideways', 852, 345],
 ] as const) {
+  test(`every track can be reached with a finger on a phone held ${name}`, async ({
+    page,
+    browserName,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('./?nobackdrop=1&touch=1');
+    // Safari on iOS doesn't scroll what has `pointer-events: none`, even over children that have
+    // not; no engine here is like that, so look for it.
+    const deaf = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.menu, .menu *')]
+          .filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY))
+          .filter((e) => getComputedStyle(e).pointerEvents === 'none')
+          .map((e) => e.className),
+      );
+    expect(await deaf()).toEqual([]);
+    await page.locator('.menu-buttons .btn').first().tap();
+    expect(await deaf()).toEqual([]);
+    const list = page.locator('.track-cards');
+    const last = page.locator('.track-card').last();
+    await expect(last).not.toBeInViewport();
+    const top = () => list.evaluate((e) => e.scrollTop);
+    if (browserName === 'chromium') {
+      const b = (await list.boundingBox())!;
+      const hand = await fingers(page, browserName);
+      const [x, y] = [b.x + b.width / 4, b.y + b.height * 0.9];
+      await hand.down(1, x, y);
+      for (let i = 1; i <= 8; i++) await hand.move(1, x, y - i * 20);
+      await hand.up(1);
+      await expect.poll(top).toBeGreaterThan(80);
+    }
+    // The button at the end of the list goes on, until there is no more.
+    const down = page.locator('.track-more.down');
+    await expect(async () => {
+      if (await down.isVisible()) await down.tap();
+      await expect(last).toBeInViewport({ ratio: 0.99, timeout: 1000 });
+    }).toPass();
+    await expect(down).toBeHidden();
+    await last.tap();
+    await expect(last).toHaveClass(/active/);
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    // It is where one finds it the next time.
+    await page.getByRole('button', { name: 'Wstecz' }).tap();
+    await page.locator('.menu-buttons .btn').first().tap();
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+  });
+
   test(`the menu fits a phone held ${name}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('./?nobackdrop=1&touch=1');

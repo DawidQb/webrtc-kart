@@ -201,6 +201,15 @@ export function buildRoadside(
         }
       };
       band(low - 0.5, foot + 0.35, 0xa8a69f);
+      for (const k of [1, -1]) {
+        const [a, b] = k > 0 ? [p, q] : [q, p];
+        m.blank.push({
+          from: [a[0] + ox * k, foot, a[1] + oz * k],
+          to: [b[0] + ox * k, b[1] + oz * k],
+          high: 4.2,
+          kind: 'fence',
+        });
+      }
       for (let k = 0; k < 8; k++)
         band(foot + 0.35 + k * 0.48, foot + 0.83 + k * 0.48, bands[k >> 1]);
     });

@@ -61,6 +61,9 @@ interface Design {
 
 const GOLD = 'gold';
 
+/** The seed by which the shops get their signs: one that uses all of them, none too often. */
+export const DEAL = 9;
+
 export const DESIGNS: Design[] = [
   {
     trade: 'apteka',
@@ -932,7 +935,7 @@ export function buildBoards(
   // On the coloured bands of a pavilion single letters would be lost, and there is a roof already.
   const boards = DESIGNS.filter((d) => d.kind === 'box' || d.kind === 'board');
   for (const { name, at, d: off, roofed } of [
-    ...places(fronts, DESIGNS, 97).map((p) => ({ ...p, roofed: false })),
+    ...places(fronts, DESIGNS, DEAL).map((p) => ({ ...p, roofed: false })),
     ...places(parades, boards, 98).map((p) => ({ ...p, roofed: true })),
   ]) {
     const design = DESIGNS[name];

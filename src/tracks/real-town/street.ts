@@ -82,6 +82,7 @@ function blossom(m: Masonry, x: number, y: number, z: number, r: number, hex: nu
 /** A café table under a parasol. */
 export function parasol(m: Masonry, x: number, g: number, z: number, hex = 0xf6f1e4): void {
   m.busy.push([x, z, 1.25]);
+  if (m.cafe) return m.cafe(x, g, z, hex);
   m.box(x, g, z, [0.08, 2.5, 0.08], 0, 'wood', 0x8a6a4a);
   // A round table on one leg, and four chairs round it.
   revolve(

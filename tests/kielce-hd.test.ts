@@ -7,7 +7,7 @@ import { makePack } from '../scripts/packs';
 import { getTrack } from '../src/tracks';
 import { estateTrees } from '../src/tracks/kielce-hd/estate';
 import { hostel, HOSTELS, KNOWN, middle, plan } from '../src/tracks/kielce-hd/flats';
-import { buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
+import { DEAL, buildBoards, DESIGNS } from '../src/tracks/kielce-hd/boards';
 import { isCampus } from '../src/tracks/kielce-hd/campus';
 import { onWheels } from '../src/tracks/kielce-hd/cars';
 import { isNave } from '../src/tracks/kielce-hd/church';
@@ -406,7 +406,7 @@ describe('Kielce High-Res', () => {
     const fronts = buildTown(m, t, KIELCE_HD, terrain);
     const names = DESIGNS.map((d): [string, string, string] => ['', '', d.trade]);
     const signs = KIELCE_HD.signs.map((s) => signPlace(t, s, free));
-    const shops = shopPlaces(t, { on: [0, 1], names }, fronts, free, signs, 97);
+    const shops = shopPlaces(t, { on: [0, 1], names }, fronts, free, signs, DEAL);
     expect(shops.length).toBeGreaterThan(150);
     expect(new Set(shops.map((s) => s.name)).size).toBe(DESIGNS.length);
     // Two of a trade are never in sight of each other.

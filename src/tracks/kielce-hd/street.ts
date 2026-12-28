@@ -12,6 +12,7 @@ import type { P2 } from '../real-town/roof';
 import type { Town } from '../real-town/spec';
 import type { Track } from '../track';
 import type { KielceAssets } from './assets';
+import { NOISE } from './materials';
 import { MATERIALS, type RoadSurface } from './names';
 import { SLABS, SQUARE_ON_LAND } from './slabs';
 
@@ -74,6 +75,82 @@ const BUMPS = `{
   normal = normalize(T * (b.x * s) - B * (b.y * s) + normal * sqrt(max(0.05, 1.0 - dot(b, b))));
 }`;
 
+/**
+ * What years of use have left on a surface: tarmac has been dug up and patched, its cracks are
+ * filled and cars have dripped oil on it; setts were taken up and laid again; and there is
+ * chewing gum on the slabs. (All of it flat: nothing one would steer round.)
+ */
+const WEAR = {
+  tar: `{
+  // (One unit of the texture is six metres of tarmac, or three of setts.)
+  vec2 q = vStreet * 6.0;
+  float fine = fwidth(q.x) + fwidth(q.y);
+  // Every eleven metres of a lane one patch in six, with a seam of tar round it.
+  vec2 cell = vec2(floor(q.x / 5.5), floor(q.y / 11.0));
+  vec4 r = dice(cell);
+  vec2 half2 = vec2(0.5 + 1.1 * r.y, 0.7 + 2.6 * r.z);
+  vec2 mid = vec2((cell.x + 0.5) * 5.5 + (r.w - 0.5) * 1.8, (cell.y + 0.5) * 11.0);
+  vec2 d2 = abs(q - mid) - half2;
+  float edge = max(d2.x, d2.y) + 0.03 * soft2(q * 5.0);
+  float has = step(r.x, 0.17);
+  // And now and then a trench right across it.
+  float block = floor(q.y / 67.0);
+  vec4 b = dice(vec2(block, 77.0));
+  float over = abs(q.y - (block + 0.2 + 0.6 * b.y) * 67.0 + (q.x - 5.0) * (b.z - 0.5) * 0.3) - 0.45 - 0.3 * b.w;
+  over += 0.03 * soft2(q * 5.0);
+  if (b.x < 0.45 && over < edge * has + 9.0 * (1.0 - has)) { edge = over; has = 1.0; }
+  float soft = 0.012 + fine * 0.6;
+  float patch_ = has * (1.0 - smoothstep(-soft, soft, edge));
+  float seam = has * (1.0 - smoothstep(0.02, 0.03 + fine, abs(edge))) * min(1.0, 0.05 / (0.02 + fine));
+  diffuseColor.rgb *= mix(1.0, mix(0.6, 0.84, r.w), patch_);
+  streetBump *= mix(1.0, 0.7, patch_);
+  // Cracks wander along it, and have been poured out with tar.
+  float part = floor(q.y / 23.0);
+  vec4 c = dice(vec2(part, 13.0));
+  float v = fract(q.y / 23.0);
+  float way = 1.2 + 8.6 * c.y + 1.3 * soft2(vec2(q.y * 0.35, part)) + 0.35 * soft2(vec2(q.y * 1.9, part + 5.0));
+  float wide = 0.028 * step(c.x, 0.5) * smoothstep(0.0, 0.06, v - 0.1 * c.z) * smoothstep(0.0, 0.06, 0.95 - 0.4 * c.w - v);
+  float crack = min(1.0, wide / (0.01 + fine * 0.7)) * (1.0 - smoothstep(wide, wide + 0.012 + fine * 0.7, abs(q.x - way)));
+  float tar_ = max(seam * 0.8, crack * step(0.001, wide));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.016), tar_ * 0.85);
+  streetRough = mix(streetRough, 0.45, tar_);
+  // Oil in the middle of the lanes, most of it dried up.
+  vec2 lane = vec2(floor(q.x / 5.5), floor(q.y / 4.3));
+  vec4 o = dice(lane + 31.0);
+  vec2 to = q - vec2((lane.x + 0.5) * 5.5 + (o.y - 0.5) * 1.1, (lane.y + 0.2 + 0.6 * o.z) * 4.3);
+  float drop = length(to * vec2(1.0, 0.7)) + 0.18 * soft2(q * 6.0);
+  float oil = step(o.x, 0.42) * smoothstep(0.2 + 0.32 * o.w, 0.05, drop);
+  diffuseColor.rgb *= 1.0 - 0.42 * oil;
+}`,
+  setts: `{
+  vec2 q = vStreet * 3.0;
+  vec2 cell = floor(q / vec2(4.0, 9.0));
+  vec4 r = dice(cell);
+  // (The stones laid again are cleaner than those round them, or were turned over.)
+  vec2 d2 = abs(q - (cell + 0.5) * vec2(4.0, 9.0) - (r.zw - 0.5) * 1.4) - vec2(0.6 + r.y, 0.8 + 2.2 * r.z);
+  float edge = max(d2.x, d2.y) + 0.24 * (soft2(q * 6.0) - 0.5);
+  float again = step(r.x, 0.2) * (1.0 - smoothstep(-0.05, 0.05 + fwidth(q.x), edge));
+  diffuseColor.rgb *= mix(1.0, r.w < 0.5 ? 1.24 : 0.8, again);
+  float dark = smoothstep(0.62, 0.9, soft2(q * 0.55) * 0.7 + soft2(q * 2.7) * 0.3);
+  diffuseColor.rgb *= 1.0 - 0.3 * dark;
+}`,
+  slabs: `{
+  vec2 q = vPlace.xz;
+  float fine = fwidth(q.x) + fwidth(q.y);
+  vec2 cell = floor(q / 0.42);
+  vec4 r = dice(cell);
+  float spot = length(q - (cell + 0.2 + 0.6 * r.yz) * 0.42);
+  float gum = step(r.x, 0.3) * (1.0 - smoothstep(0.012 + 0.014 * r.w, 0.02 + 0.014 * r.w + fine, spot));
+  diffuseColor.rgb *= 1.0 - 0.42 * gum * (1.0 - smoothstep(0.01, 0.05, fine));
+  float stain = smoothstep(0.66, 0.92, soft2(q * 0.45) * 0.65 + soft2(q * 2.1) * 0.35);
+  diffuseColor.rgb *= 1.0 - 0.3 * stain;
+}`,
+};
+const DICE = `${NOISE}
+vec4 dice(vec2 v) {
+  return fract(sin(vec4(0.0, 1.7, 3.1, 4.9) + dot(mod(v, 811.0), vec2(12.9898, 78.233))) * 43758.5453);
+}`;
+
 function streetMaterial(
   { colour, normal }: Pair,
   o: {
@@ -87,6 +164,7 @@ function streetMaterial(
     where?: string;
     /** The pictures of all materials, where the floor of Plac Artystów takes its place. */
     stone?: THREE.Texture;
+    wear?: keyof typeof WEAR;
   },
 ): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({
@@ -97,7 +175,7 @@ function streetMaterial(
   material.defines = { ...material.defines, USE_UV: '' };
   // (Three.js tells programs apart by the source of the function below, the same for all.)
   material.customProgramCacheKey = () =>
-    ['street', o.repeat, o.bump, o.shine, o.calm, o.where, !!stone].join();
+    ['street', o.repeat, o.bump, o.shine, o.calm, o.where, !!stone, o.wear].join();
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       colourMap: { value: colour },
@@ -138,13 +216,14 @@ if (slabsHere(square)) {
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${PARS}${other ? '\nuniform sampler2D otherMap;\nuniform sampler2D otherBump;' : ''}${stone ? `\nuniform mediump sampler2DArray matColour;${SLABS}` : ''}`,
+        `#include <common>\n${PARS}${other ? '\nuniform sampler2D otherMap;\nuniform sampler2D otherBump;' : ''}${stone ? `\nuniform mediump sampler2DArray matColour;${SLABS}` : ''}${o.wear ? `\n${DICE}` : ''}`,
       )
       .replace(
         '#include <color_fragment>',
         (other
           ? `if (${o.where}) ${read('otherMap', 'otherBump', 1.6)} else ${read('colourMap', 'bumpMap2', o.repeat)}`
-          : read('colourMap', 'bumpMap2', o.repeat)) + `\nbumpAt = vStreet;${stone ? floor : ''}`,
+          : read('colourMap', 'bumpMap2', o.repeat)) +
+          `\nbumpAt = vStreet;${o.wear ? WEAR[o.wear] : ''}${stone ? floor : ''}`,
       )
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = streetRough;')
       .replace('#include <normal_fragment_maps>', BUMPS);
@@ -191,10 +270,23 @@ export function hdRoadMaterials(
       other: fans,
       where: `vStreet.y < ${at(sienkiewicza.from)} || vStreet.y > ${at(bodzentynska.from)}`,
       stone,
+      wear: 'setts',
     }),
-    paving: streetMaterial(paving, { repeat: 0.56, shine: 0.92, bump: 0.8, stone }),
-    asphalt: streetMaterial(asphalt, { repeat: 4, bump: 0.7, calm: 0.55, tint: 0xf2f6ff }),
-    asphaltOld: streetMaterial(old, { repeat: 2, bump: 0.8, calm: 0.3, tint: 0xf4f7ff }),
+    paving: streetMaterial(paving, { repeat: 0.56, shine: 0.92, bump: 0.8, stone, wear: 'slabs' }),
+    asphalt: streetMaterial(asphalt, {
+      repeat: 4,
+      bump: 0.7,
+      calm: 0.55,
+      tint: 0xf2f6ff,
+      wear: 'tar',
+    }),
+    asphaltOld: streetMaterial(old, {
+      repeat: 2,
+      bump: 0.8,
+      calm: 0.3,
+      tint: 0xf4f7ff,
+      wear: 'tar',
+    }),
     kerb: streetMaterial(old, { repeat: 0.5, bump: 0.5, tint: 0xfff8ee, stone }),
     concrete: streetMaterial(old, { repeat: 1, bump: 0.6, tint: 0xfffaf2 }),
     ballast: streetMaterial(asphalt, { repeat: 1, tint: 0xfff0dd }),
@@ -275,6 +367,7 @@ uniform sampler2D tarMap;
 uniform sampler2D tarBump;
 float groundRough;
 vec2 groundBump;
+${NOISE}
 ${SLABS}`,
       )
       .replace(
@@ -291,12 +384,19 @@ vec3 lawn = texture(matColour, vec3(g / 2.0, ${layer})).rgb / 0.19;
 lawn *= mix(1.0, texture(matColour, vec3(g / 13.7, ${layer})).g / 0.19, 0.6);
 // (The photograph's autumn leaves would be out of season.)
 lawn = mix(vec3(dot(lawn, vec3(0.33))), lawn, 0.35);
+// Trodden down to the soil in places, and dry in others.
+float trodden = soft2(g / 6.1) * 0.6 + soft2(g / 1.9 + 9.0) * 0.28 + soft2(g / 0.6) * 0.12;
+float bare = smoothstep(0.68, 0.78, trodden) * near;
+float dry = smoothstep(0.45, 0.85, soft2(g / 17.0) * 0.7 + soft2(g / 3.3) * 0.3);
 vec3 slab = texture2D(slabMap, g / 3.2).rgb / vec3(0.36, 0.327, 0.294);
 vec3 tar = texture2D(tarMap, g / 3.0).rgb / 0.132;
 tar *= mix(1.0, texture2D(tarMap, g / 19.0).g / 0.132, 0.5);
 vec3 look = mix(mix(tar, slab, slabs), lawn, green);
 // (The map is painted lighter than granite is.)
 ground *= mix(1.0, 0.62, slabs);
+ground = mix(ground, ground * vec3(1.35, 1.08, 0.8), dry * 0.5 * green);
+ground = mix(ground, vec3(0.2, 0.15, 0.1), bare * green * 0.85);
+look = mix(look, tar * 0.7 + 0.3, bare * green * 0.85);
 diffuseColor.rgb = ground * mix(vec3(1.0 + (bladed - 0.5) * mix(0.3, 0.9, green)), look, near * 0.85) * (0.8 + broad * 0.4);
 vec3 nGrass = texture(matNormal, vec3(g / 2.0, ${layer})).rgb;
 vec3 nHard = mix(texture2D(tarBump, g / 3.0).rgb, texture2D(slabBump, g / 3.2).rgb, slabs);

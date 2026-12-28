@@ -145,22 +145,33 @@ export function pierced(
   const wall = ([a, b, c, d]: Rect) => w.panel([a - HAIR, b - HAIR, c + HAIR, d + HAIR], 0, code);
   const hs = [...holes].sort((a, b) => a.u - b.u);
   if (!hs.length) return wall([0, y0, w.length, y1]);
-  const lo = Math.min(...hs.map((h) => h.y0));
   const hi = Math.max(...hs.map((h) => h.y1));
-  wall([0, y0, w.length, lo]);
-  wall([0, hi, w.length, y1]);
-  let at = 0;
-  for (const h of hs) {
+  const plaster = code === CODE.material('plaster');
+  /** The same where rain runs down it from `top`, a sill `half` metres either side of `u`. */
+  const under = ([a, b, c, d]: Rect, top: number, u?: number, half = 1) => {
+    if (!plaster) return wall([a, b, c, d]);
+    const [l, r] = u === undefined ? [5, 5] : [(a - HAIR - u) / half, (c + HAIR - u) / half];
+    const at: Rect = [l, top - d - HAIR, r, top - b + HAIR];
+    w.panel([a - HAIR, b - HAIR, c + HAIR, d + HAIR], 0, CODE.stained, w.hex, 1, at);
+  };
+  if (y1 > w.height - 0.01) under([0, hi, w.length, y1], w.height - 0.3);
+  else wall([0, hi, w.length, y1]);
+  // Half way to its neighbours the wall is each window's: its sill drips on what is below it.
+  let left = 0;
+  hs.forEach((h, k) => {
     const [a, b] = [h.u - h.w / 2, h.u + h.w / 2];
-    wall([at, lo, a, hi]);
-    wall([a, lo, b, h.y0]);
+    const right = k + 1 < hs.length ? (b + hs[k + 1].u - hs[k + 1].w / 2) / 2 : w.length;
+    if (h.way || h.window === 'balcony') wall([left, y0, right, h.y0]);
+    else under([left, y0, right, h.y0], h.y0, h.u, h.w / 2 + 0.1);
+    wall([left, h.y0, a, hi]);
+    wall([b, h.y0, right, hi]);
     wall([a, h.y1, b, hi]);
-    at = b;
+    left = right;
     const deep = h.deep ?? 0.16;
     w.panel([a, h.y0, b, h.y1], -deep, picture(h.window), 0xffffff, 0.8);
     if (!h.arch) {
       w.reveal([a, h.y0, b, h.y1], deep);
-      continue;
+      return;
     }
     // A round head: the spandrels over it, and the curve's own depth.
     const spring = h.y1 - (h.y1 - h.y0) * h.arch;
@@ -186,8 +197,7 @@ export function pierced(
         0.5,
       );
     }
-  }
-  wall([at, lo, w.length, hi]);
+  });
 }
 
 /** Bands round an opening, a sill under it. */

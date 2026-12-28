@@ -17,6 +17,11 @@ import {
  */
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
+  /**
+   * Plaster that water runs down: how far to the side of the middle of the sill over it (in half
+   * widths of that; 5 for the eaves), and how many metres below it.
+   */
+  stained: 50,
   /** Carved sandstone: how many strands of hair across, and metres along them. */
   carved: 52,
   /** Coloured glass, in slabs like the granite below. */
@@ -43,6 +48,14 @@ export const CODE = {
   /** The same picture, where it shows glass. */
   frontGlass: (i: number) => 192 + i,
 } as const;
+
+/** Shader: noise that changes softly, about 1 from one hill to the next. */
+export const NOISE = `float soft2(vec2 v) {
+  vec2 i = floor(v), f = fract(v);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(mod(i, 289.0), vec2(1.0, 57.0))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}`;
 
 /** How much of the lit rooms comes through the panes on a sunny day. */
 const BY_DAY = { mall: '0.05', shop: '0.2' };
@@ -147,6 +160,7 @@ varying vec3 vWorld;
 varying vec3 vFace;
 const float SIZES[${MATERIALS.length}] = ${floats(MATERIAL_SIZES)};
 const float MEANS[${MATERIALS.length}] = ${floats(MATERIAL_MEANS)};
+${NOISE}
 float luck(vec2 v) { return fract(sin(dot(v, vec2(12.9898, 78.233))) * 43758.5453); }
 /** 1 on lines of this half width along the edges of unit squares, soft from afar. */
 float bars(float x, float half_) {
@@ -186,6 +200,8 @@ vec3 inside(vec2 pane, float wide, float floor_, vec2 slide) {
       .replace(
         '#include <color_fragment>',
         `int code = int(vCode + 0.5);
+bool stained = code == 50;
+if (stained) code = 32;
 vec3 faceN = normalize(vFace) * (gl_FrontFacing ? 1.0 : -1.0);
 vec3 faceT = abs(faceN.y) > 0.995 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(faceN.z, 0.0, -faceN.x));
 vec3 faceB = cross(faceN, faceT);
@@ -379,6 +395,22 @@ if (code < 32) {
   tone = texture(fronts, vec3(vSurface, float(code - (pane ? 192 : 128)))).rgb * tone;
   glass = pane ? 0.8 : 0.0;
   bump = (texture(matNormal, vec3(flatAt / 1.8, 0.0)).xy * 2.0 - 1.0) * (1.0 - glass) * 0.7;
+}
+// Near the ground rain splashes dirt up the walls. (The corners know how high they are.)
+float above = (vColor.a - 0.55) * 20.0;
+if ((code < 34 || code == 55 || code == 38) && abs(faceN.y) < 0.3 && above > -0.1 && above < 2.0) {
+  float along = flatAt.x;
+  float wet = above + 0.55 * soft2(vec2(along * 2.3, above * 1.1)) + 0.35 * soft2(vec2(along * 0.5, 7.0));
+  tone *= mix(vec3(1.0), vec3(0.66, 0.63, 0.57), smoothstep(1.15, 0.2, wet) * (1.0 - glass));
+}
+if (stained) {
+  // Black runs from both ends of the sill, fewer from its middle; and all along the eaves.
+  float side = abs(vSurface.x);
+  float where = side > 4.0 ? 0.7 : exp(-pow((side - 0.98) * 5.0, 2.0)) + 0.35 * step(side, 1.0);
+  float run = soft2(vec2(flatAt.x * 15.0, flatAt.y * 0.35)) * 0.7 + soft2(vec2(flatAt.x * 41.0, 3.0)) * 0.3;
+  float far = (side > 4.0 ? 0.8 : 0.35) + 1.5 * soft2(vec2(flatAt.x * 7.0, 11.0));
+  float dirt = smoothstep(0.3, 0.68, run) * where * smoothstep(far, 0.0, vSurface.y);
+  tone *= mix(vec3(1.0), vec3(0.42, 0.4, 0.36), min(1.0, dirt));
 }
 rough = mix(rough, 0.06, glass);
 metal = max(metal, coat);

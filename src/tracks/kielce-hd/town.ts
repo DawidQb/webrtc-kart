@@ -43,6 +43,16 @@ const HOUSES: {
   { at: [-160, 98], floors: 3.8, hex: 0xe8d3bd, photo: true }, // Sienkiewicza 21, Hotel Bristol
   { at: [-355, -33], floors: 3.7, hex: 0xd8c0a4, photo: true }, // Sienkiewicza 44
   { at: [-131, 110], floors: 4, hex: 0xecdcbb }, // Sienkiewicza 19
+  { at: [-35.3, 160.4], floors: 2.5, hex: 0xdcc598, photo: true }, // Sienkiewicza 15
+  { at: [-127, 85.7], floors: 3.45, hex: 0xe0bd98, photo: true }, // Sienkiewicza 30
+  { at: [-165.8, 64.4], floors: 3.6, hex: 0xe4e0d4, photo: true }, // the theatre
+  { at: [-249.7, 18.6], floors: 3.55, hex: 0xdcbfa8, photo: true }, // Sienkiewicza 36
+  { at: [-242, 10], floors: 3.55, hex: 0xdcbfa8, photo: true }, // and its wing in Leśna
+  { at: [-245.5, -11.6], floors: 3.55, hex: 0xdcbfa8 },
+  { at: [-268.5, 12.2], floors: 3.6, hex: 0xe6e0cc, photo: true }, // Sienkiewicza 38
+  { at: [-285.6, 3.3], floors: 3.8, hex: 0xc9a288, photo: true }, // Sienkiewicza 40
+  { at: [-305.2, 29.2], floors: 3.65, hex: 0xe8e6e0, photo: true }, // Hotel Versal
+  { at: [-495, -62.1], floors: 3.1, hex: 0xe8c3a8, photo: true }, // the bank at Sienkiewicza 47
   { at: ARTISTS_BLOCK, floors: STOREYS, hex: OFF_WHITE }, // the west side of Plac Artystów
   { at: [-250, 124], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // Kapitulna 2, the gallery
   { at: [-240, 111], floors: 2.2, hex: 0xcdc5b8, photo: true, roof: 'hip' }, // and its wing

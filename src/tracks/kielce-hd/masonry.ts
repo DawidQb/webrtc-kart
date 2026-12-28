@@ -3,6 +3,7 @@ import {
   Chunk,
   Masonry,
   type FlatsWall,
+  type HouseRoof,
   type LayerName,
   type Numbers,
   type ParkedCar,
@@ -197,6 +198,21 @@ export class HdMasonry extends Masonry {
   readonly panes: { at: number[]; size: number[]; a: number }[] = [];
   /** Rows of shops in pavilions: a wall from a to b, on the left of which is the street. */
   readonly parades: { a: [number, number]; b: [number, number]; y: number }[] = [];
+  /** Tables under parasols (see ./cafe): where, and the parasol's colour. */
+  readonly cafes: { at: [x: number, y: number, z: number]; hex: number }[] = [];
+  /** Walls near the street without windows, from left to right: from where, to where, how high. */
+  readonly blank: {
+    from: [x: number, y: number, z: number];
+    to: [x: number, z: number];
+    high: number;
+    kind: 'plaster' | 'shop' | 'fence';
+  }[] = [];
+  /** The windows such walls have after all: how high they reach, and how wide they are. */
+  readonly holes: { x: number; z: number; r: number; y0: number; y1: number }[] = [];
+  /** Are the walls that come now those of common houses? */
+  common = false;
+  /** The roofs of all houses (see ./roofs). */
+  readonly roofs: HouseRoof[] = [];
   /** How high the block with the painted kite is. */
   kiteTop = 0;
   /** Along the feet of the blocks of flats near the lap. */
@@ -276,7 +292,21 @@ export class HdMasonry extends Masonry {
       return;
     }
     if (wall && layer === 'retail' && this.parade(p, uv, hex, shade)) return;
+    if (wall && this.common && (layer === 'plaster' || layer === 'retail'))
+      this.note(p, layer === 'retail' ? 'shop' : 'plaster');
     this.put(this.chunk, p, uv, this.code(p, layer, hex), hex, shade, this.open);
+  }
+
+  private note([[ax, y, az], [bx, , bz], [, top]]: number[][], kind: 'plaster' | 'shop'): void {
+    const long = Math.hypot(bx - ax, bz - az);
+    const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+    if (long < 2.6 || top - y < 2.4) {
+      if (long > 0.4 && top - y > 0.4) this.holes.push({ x, z, r: long / 2, y0: y, y1: top });
+      return;
+    }
+    const lap = this.find(x, z);
+    if (!lap || lap.d > 46 || lap.dz * (bx - ax) - lap.dx * (bz - az) < 0.25 * lap.d * long) return;
+    this.blank.push({ from: [ax, y, az], to: [bx, bz], high: top - y, kind });
   }
 
   /** A pavilion's wall right at the street has shops in it, if there is room for them. */
@@ -306,8 +336,24 @@ export class HdMasonry extends Masonry {
     return true;
   }
 
+  override box(...a: Parameters<Masonry['box']>): void {
+    const [x, y, z, [w, h], , layer] = a;
+    // The door of a garage: nothing is to be sprayed under it.
+    if (this.common && layer === 'sheet' && w > 1.2 && h > 1.8)
+      this.holes.push({ x, z, r: w / 2 + 0.12, y0: y, y1: y + h });
+    super.box(...a);
+  }
+
   override pane(at: number[], size: [number, number, number], a: number): void {
     this.panes.push({ at, size, a });
+  }
+
+  override roof(r: HouseRoof): void {
+    this.roofs.push(r);
+  }
+
+  override cafe(x: number, y: number, z: number, hex: number): void {
+    this.cafes.push({ at: [x, y, z], hex });
   }
 
   override flats(w: FlatsWall): void {
@@ -336,6 +382,11 @@ export class HdMasonry extends Masonry {
 
   /** For what stands in the street: in full close by, and a simpler one for further away. */
   standing(x: number, z: number): { near: Put; far: Put } {
+    return this.aloft(x, z);
+  }
+
+  /** For what is on a roof there. */
+  aloft(x: number, z: number): { near: Put; far: Put } {
     const cell = this.cell(x, z);
     return { near: this.into(cell.relief), far: this.into(cell.flat) };
   }

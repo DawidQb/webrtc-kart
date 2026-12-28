@@ -48,7 +48,8 @@ const POSES = [
   'pockets',
   'down',
 ] as const;
-export type Pose = (typeof POSES)[number];
+/** The last one: sitting at a table, on a chair 0.46 m high. */
+export type Pose = (typeof POSES)[number] | 'table';
 /** How often each is struck. */
 const ODDS = [0.14, 0.13, 0.13, 0.12, 0.09, 0.1, 0.08, 0.11, 0.1];
 
@@ -98,6 +99,11 @@ const ARMS: Record<Pose, [elbow: P3, wrist: P3, hand: P3]> = {
     [0.25, 1.12, -0.03],
     [0.262, 0.87, 0.05],
     [0, -1, 0.15],
+  ],
+  table: [
+    [0.235, 1.14, 0.09],
+    [0.09, 1.2, 0.33],
+    [-0.35, 0.05, 1],
   ],
 };
 /** These need one hand only. */
@@ -191,8 +197,11 @@ export function supporter(
       )
     ];
   const [s, c] = [Math.sin(yaw) * tall, Math.cos(yaw) * tall];
+  const seated = pose === 'table';
+  /** Whoever sits is this much lower, but for the feet. */
+  const drop = seated ? 0.93 - 0.53 / tall : 0;
   /** `u` to the person's left, `h` up, `f` forwards. */
-  const at = ([u, h, f]: P3) => [x + u * c + f * s, y + h * tall, z + f * c - u * s];
+  const at = ([u, h, f]: P3) => [x + u * c + f * s, y + (h - drop) * tall, z + f * c - u * s];
   // A child's head is larger for its size.
   const big = child ? 1.22 : 1;
   const head = ([u, h, f]: P3): P3 => [u * big, 1.5 + (h - 1.5) * big, f * big];
@@ -203,7 +212,9 @@ export function supporter(
   const shirt = fan ? pick([YELLOW, YELLOW, RED]) : pick(SHIRTS);
   const wear = pick(
     woman
-      ? (['tee', 'tee', 'dress', 'hood'] as const)
+      ? ((seated ? ['tee', 'tee', 'tee', 'hood'] : ['tee', 'tee', 'dress', 'hood']) as (
+          'tee' | 'dress' | 'hood'
+        )[])
       : (['tee', 'tee', 'jacket', 'hood'] as const),
   );
   const top = wear === 'jacket' && !fan ? pick(JACKETS) : shirt;
@@ -227,10 +238,15 @@ export function supporter(
   // From afar: a trunk, a head, and arms that are up.
   const simple: [rows: [number, number, number, number][], hex: number][] = [
     [
-      [
-        [0, 0.13, 0.09, -0.07],
-        [0.88, 0.16, 0.1, -0.1],
-      ],
+      seated
+        ? [
+            [0.82, 0.17, 0.48, -0.1],
+            [0.95, 0.17, 0.46, -0.1],
+          ]
+        : [
+            [0, 0.13, 0.09, -0.07],
+            [0.88, 0.16, 0.1, -0.1],
+          ],
       wear === 'dress' ? skin : legs,
     ],
     [
@@ -255,8 +271,12 @@ export function supporter(
   for (const sd of [1, -1]) {
     const free = sd !== rest;
     const hip: P3 = [sd * 0.085 + sway, 0.93, -0.005];
-    const knee: P3 = [sd * 0.098 + sway * 0.6, 0.5, free ? 0.055 : 0.015];
-    const ankle: P3 = [sd * (free ? 0.125 : 0.1), 0.085, free ? 0.03 : -0.015];
+    const knee: P3 = seated
+      ? [sd * 0.105, 0.95, 0.43]
+      : [sd * 0.098 + sway * 0.6, 0.5, free ? 0.055 : 0.015];
+    const ankle: P3 = seated
+      ? [sd * 0.1, drop + 0.085, free ? 0.36 : 0.47]
+      : [sd * (free ? 0.125 : 0.1), 0.085, free ? 0.03 : -0.015];
     const thigh = between(hip, knee, 0.45);
     const calf = add(between(knee, ankle, 0.35), [0, 0, -0.014]);
     if (bare) {
@@ -319,7 +339,7 @@ export function supporter(
     const turn = sd * (free ? 0.32 : 0.14);
     const along = (f: number, h: number): P3 => [
       ankle[0] + f * Math.sin(turn),
-      h,
+      drop + h,
       ankle[2] + f * Math.cos(turn),
     ];
     const last = tube(
@@ -333,7 +353,7 @@ export function supporter(
       ],
       [0.004, [0.034, 0.04], [0.041, 0.05], [0.045, 0.034], [0.034, 0.022], 0.004],
       6,
-    ).map((q) => q.map(([u, h, f]): P3 => [u, Math.max(0.006, h), f]));
+    ).map((q) => q.map(([u, h, f]): P3 => [u, Math.max(drop + 0.006, h), f]));
     near(
       last.map((q) => q.map(at)),
       (_, k) => (k > 3 ? 0xd9d6cf : shoe),

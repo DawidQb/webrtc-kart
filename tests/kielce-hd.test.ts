@@ -746,8 +746,19 @@ describe('Kielce High-Res', () => {
         Array.from({ length: ring.length / 2 }, (_, i): P2 => [ring[i * 2], ring[i * 2 + 1]]),
       );
     for (const p of at) {
-      expect(offLap(p)).toBeGreaterThan(t.wallOffset + 0.15);
+      // (In the row of the barrier where the houses leave no room behind it.)
+      expect(offLap(p)).toBeGreaterThan(t.wallOffset);
       expect(houses.some((h) => contains(h, p))).toBe(false);
+    }
+    // The balconies and cornices of the photographed fronts leave no long stretch without them.
+    for (const side of [1, -1]) {
+      const row = at
+        .map(([x, z]) => t.project(x, 0, z))
+        .filter(({ s, d }) => d * side > 0 && s > 320 && s < 430)
+        .map(({ s }) => s)
+        .sort((a, b) => a - b);
+      const gaps = [320, ...row].map((s, i) => (row[i] ?? 430) - s);
+      expect(Math.max(...gaps)).toBeLessThan(32);
     }
     lamps.mockRestore();
     // Nobody hangs in the air beyond the railing of a bridge (the statues are further off).

@@ -170,10 +170,11 @@ function tube(put: Put, line: P3[], [sx, sz]: P2, r: number, n: number): void {
 const sparse = <T>(line: T[], n: number) =>
   line.filter((_, i) => i % n === 0 || i === line.length - 1);
 
-/** One lamp, its arms reaching out `ways` (level, of length 1). */
-export function spiralLamp(put: Put, at: P3, ways: P2[], near: boolean): void {
+/** One lamp, its arms reaching out `ways` (level, of length 1), its foot no wider than `foot`. */
+export function spiralLamp(put: Put, at: P3, ways: P2[], near: boolean, foot = 1): void {
   const [x, y, z] = at;
-  turned(put, at, near ? FOOT : FAR_FOOT, near ? 8 : 4, GREY);
+  const base = (near ? FOOT : FAR_FOOT).map(([r, h]): [number, number] => [Math.min(r, foot), h]);
+  turned(put, at, base, near ? 8 : 4, GREY);
   turned(put, at, near ? POST : FAR_POST, near ? 8 : 3, GREY);
   for (const [ox, oz] of ways) {
     const place = ([u, v]: [number, number]): P3 => [x + ox * u, y + v, z + oz * u];
@@ -202,49 +203,77 @@ const GAP = 12;
 /** Before the bank at the corner of Paderewskiego stands one with four arms. */
 const FOUR: P2 = [-496, -79];
 
+/** How far behind the barrier: well behind it, or in what room there is before the houses. */
+const BACK = [0.55, 0.4, 0.3, 0.22];
+/** Where the houses leave none, it stands in the row of the barrier, on a slim foot. */
+const TIGHT = [0.05];
+const SLIM = 0.12;
+
+interface Spot {
+  at: P3;
+  out: P2;
+  /** The widest its foot may be. */
+  foot: number;
+}
+
 /** The lamps along the stretches of `town.lamps` with a crook. */
 export function streetLamps(m: HdMasonry, t: Track, town: Town, free: FreeGround): void {
   const signs = town.signs.map((s) => signPlace(t, s, free));
-  const spots = town.lamps
+  const places = town.lamps
     .filter((l) => l.kind === 'crook')
     .flatMap(({ from, to }) => {
       const n = Math.floor(((to - from) * t.length) / (GAP / 2));
-      return Array.from({ length: n }, (_, i) => {
-        const side = i % 2 ? 1 : -1;
-        return [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].flatMap((ds) => {
-          const s = from * t.length + (i + 0.5) * (GAP / 2) + ds;
-          const at = (d: number) => t.pointAt(s, side * (t.wallOffset + d));
-          // Well behind the barrier, or in what room there is between it and the houses.
-          const back = [0.55, 0.4, 0.3, 0.22].find((d) => free(at(d).x, at(d).z, 0.23));
-          if (back === undefined) return [];
-          const [p, q] = [at(back), at(back - 1)];
-          const spot = { at: [p.x, p.y, p.z] as P3, out: [q.x - p.x, q.z - p.z] as P2 };
-          const near = (r: number) => (o: { x: number; z: number }) =>
-            Math.hypot(o.x - p.x, o.z - p.z) < r;
-          const taken = m.busy.some(([x, z, r]) => near(r + 0.25)({ x, z }));
-          return taken || signs.some(near(2.4)) ? [] : [spot];
-        });
-      });
+      return Array.from({ length: n }, (_, i) => ({
+        s: from * t.length + (i + 0.5) * (GAP / 2),
+        side: i % 2 ? 1 : -1,
+      }));
     });
-  // Not through a balcony, an awning or the eaves.
-  const probes = spots
-    .flat()
-    .flatMap(({ at: [x, y, z], out: [ox, oz] }) =>
-      REACH.map(([u, r, y0, y1]) => ({ x: x + ox * u, z: z + oz * u, r, y0: y + y0, y1: y + y1 })),
+  /** Where one could stand near there, the best first. */
+  const spots = ({ s, side }: (typeof places)[number], reach: number, backs: number[]): Spot[] =>
+    Array.from({ length: reach * 2 + 1 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2)).flatMap(
+      (ds) => {
+        const at = (d: number) => t.pointAt(s + ds, side * (t.wallOffset + d));
+        const foot = backs === TIGHT ? SLIM : 0.23;
+        const back = backs.find((d) => free(at(d).x, at(d).z, foot));
+        if (back === undefined) return [];
+        const [p, q] = [at(back), at(back - 1)];
+        const near = (r: number) => (o: { x: number; z: number }) =>
+          Math.hypot(o.x - p.x, o.z - p.z) < r;
+        const taken = m.busy.some(([x, z, r]) => near(r + 0.25)({ x, z }));
+        if (taken || signs.some(near(2.4))) return [];
+        return [{ at: [p.x, p.y, p.z], out: [q.x - p.x, q.z - p.z], foot }];
+      },
     );
-  const hit = m.touches(probes);
-  let k = 0;
+  /** Those of them where it does not go through a balcony, an awning or the eaves. */
+  const clear = (choices: Spot[][]): Spot[][] => {
+    const hit = m.touches(
+      choices.flat().flatMap(({ at: [x, y, z], out: [ox, oz] }) =>
+        REACH.map(([u, r, y0, y1]) => ({
+          x: x + ox * u,
+          z: z + oz * u,
+          r,
+          y0: y + y0,
+          y1: y + y1,
+        })),
+      ),
+    );
+    let k = 0;
+    return choices.map((l) =>
+      l.filter(() => {
+        const i = k++ * REACH.length;
+        return !REACH.some((_, j) => hit[i + j]);
+      }),
+    );
+  };
+  const roomy = clear(places.map((p) => spots(p, 3, BACK)));
+  const tight = clear(places.map((p, i) => (roomy[i].length ? [] : spots(p, 5, TIGHT))));
   const lit: P3[] = [];
-  for (const choices of spots) {
-    const clear = choices.filter(() => {
-      const i = k++ * REACH.length;
-      return !REACH.some((_, j) => hit[i + j]);
-    });
-    const next = clear.find(({ at }) =>
+  places.forEach((_, i) => {
+    const next = [...roomy[i], ...tight[i]].find(({ at }) =>
       lit.every((o) => Math.hypot(o[0] - at[0], o[2] - at[2]) > GAP / 3),
     );
-    if (!next) continue;
-    const { at, out } = next;
+    if (!next) return;
+    const { at, out, foot } = next;
     lit.push(at);
     const four = Math.hypot(at[0] - FOUR[0], at[2] - FOUR[1]) < GAP / 2;
     const [a, b] = out;
@@ -257,8 +286,8 @@ export function streetLamps(m: HdMasonry, t: Track, town: Town, free: FreeGround
         ]
       : [out];
     const { near, far } = m.standing(at[0], at[2]);
-    spiralLamp(near, at, ways, true);
-    spiralLamp(far, at, ways, false);
+    spiralLamp(near, at, ways, true, foot);
+    spiralLamp(far, at, ways, false, foot);
     m.busy.push([at[0], at[2], 0.25]);
-  }
+  });
 }

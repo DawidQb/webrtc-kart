@@ -485,7 +485,9 @@ export class HdMasonry extends Masonry {
             const y1 = Math.max(at[a + 1], at[b + 1], at[d + 1]);
             for (const n of here) {
               const q = posts[n];
-              if (!hit[n] && y1 > q.y0 && y0 < q.y1 && overlaps(at, [a, b, d], q)) hit[n] = true;
+              if (hit[n] || y1 <= q.y0 || y0 >= q.y1) continue;
+              const p = [a, b, d].map((i) => [at[i], at[i + 1], at[i + 2]]);
+              if (overlaps(between(p, q.y0, q.y1), q)) hit[n] = true;
             }
           }
       }
@@ -666,13 +668,25 @@ function width(p: ArrayLike<number>, a: number, b: number, c: number) {
   return Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / (longest || 1);
 }
 
-/** Does a triangle, seen from above, come within a circle? */
-function overlaps(at: ArrayLike<number>, p: number[], o: { x: number; z: number; r: number }) {
+/** What of a polygon is between two heights. */
+function between(p: number[][], y0: number, y1: number): number[][] {
+  const above = (q: number[][], up: number, y: number) =>
+    q.flatMap((v, i) => {
+      const w = q[(i + 1) % q.length];
+      const [a, b] = [up * (v[1] - y), up * (w[1] - y)];
+      const cut = a * b < 0 ? [v.map((c, k) => c + ((w[k] - c) * a) / (a - b))] : [];
+      return a >= 0 ? [v, ...cut] : cut;
+    });
+  return above(above(p, 1, y0), -1, y1);
+}
+
+/** Does a polygon without dents, seen from above, come within a circle? */
+function overlaps(p: number[][], o: { x: number; z: number; r: number }): boolean {
   let [left, right] = [false, false];
-  for (let i = 0; i < 3; i++) {
-    const [a, b] = [p[i], p[(i + 1) % 3]];
-    const [dx, dz] = [at[b] - at[a], at[b + 2] - at[a + 2]];
-    const [ux, uz] = [o.x - at[a], o.z - at[a + 2]];
+  for (let i = 0; i < p.length; i++) {
+    const [a, b] = [p[i], p[(i + 1) % p.length]];
+    const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+    const [ux, uz] = [o.x - a[0], o.z - a[2]];
     const f = Math.min(1, Math.max(0, (ux * dx + uz * dz) / (dx * dx + dz * dz || 1)));
     if (Math.hypot(ux - f * dx, uz - f * dz) < o.r) return true;
     if (dx * uz - dz * ux > 0) left = true;

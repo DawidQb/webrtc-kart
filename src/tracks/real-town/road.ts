@@ -626,9 +626,11 @@ const banners = (items: Town['banners']) => (c: Ctx, w: number, h: number) => {
   });
 };
 
+/** All materials of a road, but for those that are `given`: these need no painting. */
 export function roadMaterials(
   ground: THREE.Material,
   words: Town['banners'],
+  given: Partial<Record<RoadMaterial, THREE.Material>> = {},
 ): {
   materials: Record<RoadMaterial, THREE.Material>;
   textures: THREE.Texture[];
@@ -681,8 +683,8 @@ export function roadMaterials(
     textures,
     materials: {
       ground,
-      asphalt: solid(asphalt(98, 31, 3), 1024, 0x5b5c5e),
-      asphaltOld: solid(asphalt(122, 41, 9), 1024, 0x747474),
+      asphalt: given.asphalt ?? solid(asphalt(98, 31, 3), 1024, 0x5b5c5e),
+      asphaltOld: given.asphaltOld ?? solid(asphalt(122, 41, 9), 1024, 0x747474),
       alley: solid(
         (c, w, h) => {
           asphalt(158, 51, 0)(c, w, h);
@@ -692,9 +694,12 @@ export function roadMaterials(
         1024,
         0x9f9684,
       ),
-      setts: solid(stones(24, 24, [150, 146, 141], '#6b665f', 0.34, 61), 1024, 0x8f8b85),
-      paving: solid(stones(10, 20, [182, 177, 168], '#8d887e', 0.14, 71), 1024, 0xb0aba2),
-      kerb: solid(stones(1, 1, [196, 194, 189], '#7d7a74', 0.05, 81, 0), 128, 0xc4c2bd),
+      setts:
+        given.setts ?? solid(stones(24, 24, [150, 146, 141], '#6b665f', 0.34, 61), 1024, 0x8f8b85),
+      paving:
+        given.paving ?? solid(stones(10, 20, [182, 177, 168], '#8d887e', 0.14, 71), 1024, 0xb0aba2),
+      kerb:
+        given.kerb ?? solid(stones(1, 1, [196, 194, 189], '#7d7a74', 0.05, 81, 0), 128, 0xc4c2bd),
       planks: solid(
         (c, w, h) => {
           const rnd = mulberry32(91);
@@ -721,33 +726,37 @@ export function roadMaterials(
         polygonOffsetUnits: -4,
         side: THREE.DoubleSide,
       }),
-      concrete: solid(
-        (c, w, h) => {
-          c.fillStyle = grey(178);
-          c.fillRect(0, 0, w, h);
-          blotches(c, w, h, 60, [10, 90], (r) => grey(r() < 0.6 ? 90 : 240, 0.13), 101);
-          c.fillStyle = 'rgba(0,0,0,0.2)';
-          c.fillRect(0, 0, w, 3);
-          c.fillRect(0, 0, 3, h);
-          grain(c, w, h, 12, 102);
-        },
-        512,
-        0xb2b2b0,
-      ),
-      ballast: solid(
-        (c, w, h) => {
-          c.fillStyle = '#7d766b';
-          c.fillRect(0, 0, w, h);
-          const rnd = mulberry32(111);
-          for (let k = 0; k < 5000; k++) {
-            c.fillStyle = grey(70 + rnd() * 120, 0.8);
-            c.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 5, 2 + rnd() * 4);
-          }
-          grain(c, w, h, 14, 112);
-        },
-        512,
-        0x7d766b,
-      ),
+      concrete:
+        given.concrete ??
+        solid(
+          (c, w, h) => {
+            c.fillStyle = grey(178);
+            c.fillRect(0, 0, w, h);
+            blotches(c, w, h, 60, [10, 90], (r) => grey(r() < 0.6 ? 90 : 240, 0.13), 101);
+            c.fillStyle = 'rgba(0,0,0,0.2)';
+            c.fillRect(0, 0, w, 3);
+            c.fillRect(0, 0, 3, h);
+            grain(c, w, h, 12, 102);
+          },
+          512,
+          0xb2b2b0,
+        ),
+      ballast:
+        given.ballast ??
+        solid(
+          (c, w, h) => {
+            c.fillStyle = '#7d766b';
+            c.fillRect(0, 0, w, h);
+            const rnd = mulberry32(111);
+            for (let k = 0; k < 5000; k++) {
+              c.fillStyle = grey(70 + rnd() * 120, 0.8);
+              c.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 5, 2 + rnd() * 4);
+            }
+            grain(c, w, h, 14, 112);
+          },
+          512,
+          0x7d766b,
+        ),
       metal: new THREE.MeshStandardMaterial({
         color: 0xb4babd,
         roughness: 0.45,

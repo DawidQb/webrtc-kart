@@ -9,6 +9,7 @@ import {
   type ParkedCar,
 } from '../real-town/masonry';
 import { Square } from '../real-town/square';
+import { moved } from '../../util/memory';
 import { LAYER } from '../real-town/textures';
 import type { Track } from '../track';
 import { contains } from '../real-town/roof';
@@ -38,14 +39,14 @@ type Bytes = Uint8Array<ArrayBuffer> | Int8Array<ArrayBuffer>;
 class Growing<T extends TypedArray | Bytes> implements Numbers {
   length = 0;
   constructor(private data: T) {}
+  /** The same numbers, with room for `n`. */
   private sized(n: number): T {
-    return new (this.data.constructor as new (n: number) => T)(n);
+    const { buffer, constructor, BYTES_PER_ELEMENT: size } = this.data;
+    return new (constructor as new (b: ArrayBuffer) => T)(moved(buffer, n * size));
   }
   push(...v: number[]): void {
     if (this.length + v.length > this.data.length) {
-      const more = this.sized(Math.max(1024, this.data.length * 2));
-      more.set(this.data as never);
-      this.data = more;
+      this.data = this.sized(Math.max(1024, this.data.length * 2));
     }
     for (const x of v) this.data[this.length++] = x;
   }
@@ -57,8 +58,8 @@ class Growing<T extends TypedArray | Bytes> implements Numbers {
   }
   /** All of them, and starts anew: two copies of a whole town would be too much for a phone. */
   done(): T {
-    const all = this.data.slice(0, this.length) as T;
-    this.data = this.sized(0);
+    const all = this.sized(this.length);
+    this.data = new (all.constructor as new (n: number) => T)(0);
     this.length = 0;
     return all;
   }

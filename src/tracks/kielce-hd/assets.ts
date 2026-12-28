@@ -1,4 +1,5 @@
 import { isTouchDevice } from '../../game/touch';
+import { drop } from '../../util/memory';
 import { FRONT_PICTURES } from './front-list';
 import { FONTS, MATERIALS, PICTURES, ROADS, type FontName, type RoadSurface } from './names';
 
@@ -35,6 +36,15 @@ let assets: KielceAssets | null = null;
 /** The pictures, or null where there are none (tests without a browser). */
 export const kielceAssets = () => assets;
 
+let spent = false;
+/** Have the pictures been let go of? Then the track needs unpacking again before it is built. */
+export const kielceSpent = () => spent;
+/** On a phone they are, as soon as a track has been built of them. */
+export function spendKielce(): void {
+  assets = null;
+  spent = true;
+}
+
 type Files = Map<string, Uint8Array<ArrayBuffer>>;
 
 function file(files: Files, name: string) {
@@ -43,11 +53,11 @@ function file(files: Files, name: string) {
   return f;
 }
 
-const bitmap = (files: Files, name: string, size?: number) =>
+const bitmap = (files: Files, name: string, width?: number, height = width) =>
   createImageBitmap(new Blob([file(files, name)]), {
     premultiplyAlpha: 'none',
     colorSpaceConversion: 'none',
-    ...(size && { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' as const }),
+    ...(width && { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' as const }),
   });
 
 /** So many pictures of a kind are decoded at a time: all at once they would fill the memory. */
@@ -68,7 +78,9 @@ async function layers(files: Files, names: string[], size: number, per = 1): Pro
       for (let k = 0; k < per; k++) {
         c.clearRect(0, 0, size, size);
         c.drawImage(p, 0, k * w, w, w, 0, 0, size, size);
-        data.set(c.getImageData(0, 0, size, size).data, (i * per + k) * bytes);
+        const pixels = c.getImageData(0, 0, size, size).data;
+        data.set(pixels, (i * per + k) * bytes);
+        drop(pixels.buffer);
       }
       p.close();
     }
@@ -107,7 +119,8 @@ export async function unpackKielce(files: Files): Promise<void> {
   const px = small ? 512 : 1024;
   const jpg = (names: readonly string[], end = '') => names.map((n) => `${n}${end}.jpg`);
   const road = async (name: RoadSurface) => {
-    const size = small ? 1024 : undefined;
+    // (Tarmac's picture is as wide as a lane, the others half of that.)
+    const size = light && !/asphalt|old/.test(name) ? 512 : small ? 1024 : undefined;
     const [colour, normal] = await Promise.all([
       bitmap(files, `${name}.jpg`, size),
       bitmap(files, `${name}_n.jpg`, small ? 512 : 1024),
@@ -116,14 +129,15 @@ export async function unpackKielce(files: Files): Promise<void> {
   };
   const [colours, normals, pictures, fronts, roads, leaves, sky] = await Promise.all([
     layers(files, jpg(MATERIALS), px),
-    layers(files, jpg(MATERIALS, '_n'), px),
+    layers(files, jpg(MATERIALS, '_n'), light ? px / 2 : px),
     layers(files, ['pictures.webp'], light ? 256 : 512, PICTURES.length),
     layers(files, jpg(FRONT_PICTURES), px),
     Promise.all(ROADS.map(road)),
-    bitmap(files, 'leaves.webp'),
-    bitmap(files, 'sky.jpg'),
+    light ? bitmap(files, 'leaves.webp', 1024, 512) : bitmap(files, 'leaves.webp'),
+    light ? bitmap(files, 'sky.jpg', 2048, 512) : bitmap(files, 'sky.jpg'),
     ...FONTS.map((f) => font(files, f)),
   ]);
+  spent = false;
   assets = {
     light,
     colours,

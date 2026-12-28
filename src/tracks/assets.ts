@@ -1,12 +1,15 @@
 import { TRACK_DEFS } from './index';
 import { fetchPack, type Progress } from './pack-loader';
-import { unpackKielce } from './kielce-hd/assets';
+import { kielceSpent, unpackKielce } from './kielce-hd/assets';
 import type { TrackId } from './types';
 
 /** Makes a pack's files ready to build a track from them (decoded, but not yet on the GPU). */
 const UNPACK: Record<string, (files: Map<string, Uint8Array<ArrayBuffer>>) => Promise<void>> = {
   'kielce-hd': unpackKielce,
 };
+
+/** Packs whose files have been let go of since: they are fetched again (out of the browser's cache). */
+const SPENT: Record<string, () => boolean> = { 'kielce-hd': kielceSpent };
 
 interface Loading {
   done: Promise<void>;
@@ -19,16 +22,23 @@ const packs = new Map<string, Loading>();
 
 const packOf = (id: TrackId) => TRACK_DEFS[id]?.pack;
 
+function loading(pack: string): Loading | undefined {
+  const p = packs.get(pack);
+  if (!p?.ready || !SPENT[pack]?.()) return p;
+  packs.delete(pack);
+  return undefined;
+}
+
 /** Has the track everything it needs (most need nothing)? */
 export function trackReady(id: TrackId): boolean {
   const pack = packOf(id);
-  return !pack || (packs.get(pack)?.ready ?? false);
+  return !pack || (loading(pack)?.ready ?? false);
 }
 
 /** How much of the track's pack has come, 0..1. */
 export function trackProgress(id: TrackId): number {
   const pack = packOf(id);
-  const p = pack && packs.get(pack);
+  const p = pack && loading(pack);
   if (!p) return trackReady(id) ? 1 : 0;
   return p.ready ? 1 : p.total ? p.loaded / p.total : 0;
 }
@@ -40,7 +50,7 @@ export function trackProgress(id: TrackId): number {
 export function prepareTrack(id: TrackId, progress?: Progress): Promise<void> {
   const pack = packOf(id);
   if (!pack) return Promise.resolve();
-  let p = packs.get(pack);
+  let p = loading(pack);
   if (!p) {
     const made: Loading = {
       done: Promise.resolve(),

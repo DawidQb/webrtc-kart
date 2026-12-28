@@ -71,7 +71,7 @@ test('Kielce High-Res starts on a phone, and is light enough for one', async ({
     .not.toBeNull();
   test.info().annotations.push({ type: 'MB', description: JSON.stringify(size) });
   expect(size!.textures).toBeGreaterThan(100);
-  expect(size!.textures).toBeLessThan(330);
+  expect(size!.textures).toBeLessThan(200);
   expect(size!.geometry).toBeGreaterThan(100);
   expect(size!.geometry).toBeLessThan(290);
   expect(errors).toEqual([]);

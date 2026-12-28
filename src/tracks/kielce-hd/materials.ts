@@ -114,7 +114,7 @@ export function townMaterial(assets: KielceAssets | null): {
   kiteTop: { value: number };
 } {
   const kiteTop = { value: 0 };
-  const atlas = buildingAtlas();
+  const atlas = buildingAtlas(assets?.light ? 0.5 : 1);
   const colours = arrayTexture(assets?.colours ?? null, true);
   const normals = arrayTexture(assets?.normals ?? null, false);
   const pictures = arrayTexture(assets?.pictures ?? null, true);

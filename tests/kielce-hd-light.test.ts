@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getTrack } from '../src/tracks';
-import { kielceAssets, unpackKielce } from '../src/tracks/kielce-hd/assets';
+import { prepareTrack, trackProgress, trackReady } from '../src/tracks/assets';
+import { kielceAssets, spendKielce, unpackKielce } from '../src/tracks/kielce-hd/assets';
 import { HdMasonry, sendOnce } from '../src/tracks/kielce-hd/masonry';
 import { CODE } from '../src/tracks/kielce-hd/materials';
+import { drop, moved, sendPictureOnce } from '../src/util/memory';
+
+vi.mock('../src/tracks/pack-loader', () => ({
+  fetchPack: vi.fn(async () => Object.assign(new Map(), { get: () => new Uint8Array(100) })),
+}));
 
 const t = getTrack('kielce-hd');
 const corners = (n: THREE.Object3D, name: RegExp) => {
@@ -18,9 +24,9 @@ const corners = (n: THREE.Object3D, name: RegExp) => {
 describe('Kielce High-Res on a phone', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  /** Opens a pack without any real pictures in it, on some device. */
-  const open = async (device: { touch: boolean; deviceMemory?: number }) => {
-    let [now, most] = [0, 0];
+  /** Some device, on which pictures are but empty. */
+  const on = (device: { touch: boolean; deviceMemory?: number }) => {
+    const count = { now: 0, most: 0 };
     vi.stubGlobal('location', { search: '' });
     vi.stubGlobal('navigator', { deviceMemory: device.deviceMemory });
     vi.stubGlobal('matchMedia', () => ({ matches: device.touch }));
@@ -32,9 +38,9 @@ describe('Kielce High-Res on a phone', () => {
       },
     );
     vi.stubGlobal('createImageBitmap', async () => {
-      most = Math.max(most, ++now);
+      count.most = Math.max(count.most, ++count.now);
       await new Promise((r) => setTimeout(r));
-      now--;
+      count.now--;
       return { width: 1024, height: 1024, close() {} };
     });
     vi.stubGlobal(
@@ -50,18 +56,24 @@ describe('Kielce High-Res on a phone', () => {
         });
       },
     );
+    return count;
+  };
+
+  /** Opens a pack without any real pictures in it, on some device. */
+  const open = async (device: Parameters<typeof on>[0]) => {
+    const count = on(device);
     const pack = new Uint8Array(1000);
     const files = new Map<string, Uint8Array<ArrayBuffer>>();
     files.get = () => pack.subarray(100, 200);
     await unpackKielce(files);
-    return { ...kielceAssets()!, most, pack };
+    return { ...kielceAssets()!, most: count.most, pack };
   };
 
   it('has smaller pictures, though Safari does not say how little memory there is', async () => {
     const phone = await open({ touch: true });
     expect(phone.light).toBe(true);
     expect([phone.colours, phone.normals, phone.fronts].map((l) => l.width)).toEqual([
-      512, 512, 512,
+      512, 256, 512,
     ]);
     // (Neither does it on a Mac, which has enough.)
     const mac = await open({ touch: false });
@@ -77,6 +89,51 @@ describe('Kielce High-Res on a phone', () => {
     expect(most).toBeLessThan(35);
     expect(glow.buffer).not.toBe(pack.buffer);
     expect(glow).toHaveLength(100);
+  });
+
+  it('fetches its pack anew once its pictures have been let go of', async () => {
+    on({ touch: true });
+    await prepareTrack('kielce-hd');
+    expect(trackReady('kielce-hd')).toBe(true);
+    const first = kielceAssets();
+    await prepareTrack('kielce-hd');
+    expect(kielceAssets()).toBe(first);
+    spendKielce();
+    expect(kielceAssets()).toBeNull();
+    expect(trackReady('kielce-hd')).toBe(false);
+    expect(trackProgress('kielce-hd')).toBe(0);
+    await prepareTrack('kielce-hd');
+    expect(trackReady('kielce-hd')).toBe(true);
+    expect(kielceAssets()?.light).toBe(true);
+  });
+
+  it('lets go of a picture once the GPU has it', () => {
+    const close = vi.fn();
+    const bitmap = new THREE.Texture({ close } as unknown as ImageBitmap);
+    const canvas = { width: 8, height: 4, getContext() {} };
+    const painted = new THREE.Texture(canvas as unknown as HTMLCanvasElement);
+    const numbers = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+    for (const t of [bitmap, painted, numbers]) {
+      sendPictureOnce(t);
+      expect(t.source.data).not.toBeNull();
+      t.onUpdate!(t);
+      expect([t.source.data, t.onUpdate]).toEqual([null, null]);
+    }
+    expect(close).toHaveBeenCalledOnce();
+    expect([canvas.width, canvas.height]).toEqual([0, 0]);
+  });
+
+  it('moves numbers to where there is more or less room, in old browsers as well', () => {
+    for (const old of [false, true]) {
+      const from = new Uint32Array([1, 2, 3]).buffer;
+      if (old) Object.defineProperty(from, 'transfer', { value: undefined });
+      const more = moved(from, 20);
+      expect([...new Uint32Array(more)]).toEqual([1, 2, 3, 0, 0]);
+      const less = moved(more, 8);
+      expect([...new Uint32Array(less)]).toEqual([1, 2]);
+      drop(old ? from : less);
+      expect(less.byteLength).toBe(old ? 8 : 0);
+    }
   });
 
   it('shows relief less far, and the simple form of what is on the roofs', () => {

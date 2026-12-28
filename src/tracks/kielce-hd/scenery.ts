@@ -12,8 +12,9 @@ import { buildTerrain } from '../real-town/terrain';
 import { buildTown } from '../real-town/town';
 import { buildGrass, buildTrees } from '../real-town/trees';
 import { parkCars } from '../real-town/vehicles';
+import { sendPictureOnce } from '../../util/memory';
 import type { Track } from '../track';
-import { kielceAssets } from './assets';
+import { kielceAssets, spendKielce } from './assets';
 import { buildBoards } from './boards';
 import { buildCafes } from './cafe';
 import { Decals } from './decals';
@@ -165,7 +166,7 @@ export function buildKielceHd(
   const trees = buildTrees(t, town, terrain, free, foliage);
   // (Not the pictures: their cards would throw streaks of shade on each other.)
   for (const m of trees.meshes) m.receiveShadow = m.material !== foliage.far;
-  const cars = buildCars(masonry.cars, ground);
+  const cars = buildCars(masonry.cars, ground, light ? 0.5 : 1);
   const beds = buildShrubs(shrubs, foliage.leaves);
   add(...beds.meshes);
   group.add(...beds.lods);
@@ -203,6 +204,10 @@ export function buildKielceHd(
   });
   add(nooks.mesh);
   disposables.push(nooks);
+  if (light) {
+    for (const d of disposables) if (d instanceof THREE.Texture) sendPictureOnce(d);
+    spendKielce();
+  }
   const map = hdLight(assets);
   if (map) disposables.push(map);
   return {

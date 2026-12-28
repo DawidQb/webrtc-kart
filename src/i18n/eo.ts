@@ -77,6 +77,8 @@ export const eo: Messages = {
   'driver.sienkiewicz.about':
     'Oblęgorek apud Kielce. Nobel-premiito, aŭtoro de la Trilogio kaj Quo Vadis.',
   'setup.track': 'Vetkurejo',
+  'setup.tracksUp': 'Antaŭaj vetkurejoj',
+  'setup.tracksDown': 'Pliaj vetkurejoj',
   'setup.difficulty': 'Malfacileco',
   'setup.start': 'Ek!',
   'difficulty.easy': 'Facila',

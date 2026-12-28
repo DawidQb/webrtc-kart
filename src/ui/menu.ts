@@ -2,7 +2,7 @@ import { onLangChange, t, type MessageKey } from '../i18n';
 import { DRIVER_IDS } from '../game/drivers';
 import { KART_COLORS } from '../game/kart-view';
 import { TRACK_DEFS } from '../tracks';
-import { TRACK_IDS, type TrackId } from '../tracks/types';
+import type { TrackId } from '../tracks/types';
 import {
   cleanName,
   DIFFICULTIES,
@@ -18,7 +18,7 @@ import { recordFor } from '../game/time-trial';
 import { createLanguagePicker } from './language-picker';
 import { MultiplayerPanel, type NetApi } from './multiplayer';
 import { TOUCH_ICONS } from './touch-controls';
-import { trackCredits } from './track-credits';
+import { backToPlace, placeOf, trackPicker } from './track-picker';
 
 export type MenuPage = 'main' | 'driver' | 'setup' | 'timeTrial' | 'settings' | 'multiplayer';
 
@@ -38,7 +38,6 @@ export interface MenuCallbacks {
   touch?: boolean;
 }
 
-const TRACKS = TRACK_IDS;
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Main menu, driver choice, race setup and settings, rendered into one overlay. Re-renders on language change. */
@@ -69,6 +68,7 @@ export class Menu {
     // Picking something draws the page anew: stay where it was scrolled to.
     const same = this.page === this.rendered;
     const scrolled = same ? this.el.scrollTop : 0;
+    const place = same ? placeOf(this.el) : null;
     this.rendered = this.page;
     this.el.innerHTML = '';
     const page =
@@ -88,6 +88,7 @@ export class Menu {
       .querySelector<HTMLElement>('[data-autofocus]')
       ?.focus({ preventScroll: same || this.cb.touch });
     if (same || this.cb.touch) this.el.scrollTop = scrolled;
+    backToPlace(this.el, place);
   }
 
   private picker(): HTMLElement {
@@ -244,35 +245,11 @@ export class Menu {
     );
   }
 
-  private trackCards(): HTMLElement {
-    const s = getSettings();
-    return h(
-      'div',
-      { class: 'track-cards' },
-      ...TRACKS.map((id) => {
-        const available = !!TRACK_DEFS[id];
-        const b = h(
-          'button',
-          {
-            type: 'button',
-            class: `track-card ${id}${s.track === id && available ? ' active' : ''}`,
-            'aria-pressed': String(s.track === id && available),
-          },
-          h('span', { class: 'track-name' }, t(`track.${id}` as MessageKey)),
-        );
-        if (!available) {
-          b.disabled = true;
-          b.append(h('span', { class: 'badge' }, t('menu.soon')));
-        } else {
-          b.addEventListener('click', () => {
-            updateSettings({ track: id });
-            this.render();
-          });
-        }
-        return b;
-      }),
-      trackCredits(s.track),
-    );
+  private trackPicker(): HTMLElement {
+    return trackPicker(getSettings().track, (track) => {
+      updateSettings({ track });
+      this.render();
+    });
   }
 
   /** The multiplayer panel (kept while on that page, so the connection survives re-renders). */
@@ -299,35 +276,38 @@ export class Menu {
     const rec = recordFor(track);
     return h(
       'div',
-      { class: 'menu-page time-trial' },
+      { class: 'menu-page picker time-trial' },
       h(
         'div',
         { class: 'panel menu-panel wide' },
         h('h2', {}, t('menu.timeTrial')),
-        h('h3', {}, t('setup.track')),
-        this.trackCards(),
-        h(
-          'dl',
-          { class: 'tt-records' },
-          h('dt', {}, t('tt.bestLap')),
-          h('dd', {}, rec.bestLap === null ? t('tt.none') : formatTime(rec.bestLap)),
-          h('dt', {}, t('tt.bestRace')),
-          h('dd', {}, rec.bestRace === null ? t('tt.none') : formatTime(rec.bestRace)),
-        ),
+        this.trackPicker(),
         h(
           'div',
-          { class: 'row' },
-          this.button(t('common.back'), () => this.show('main')),
-          this.button(
-            t('setup.start'),
-            () =>
-              this.cb.startRace({
-                mode: 'timeTrial',
-                track,
-                difficulty: s.difficulty,
-                powerUps: false,
-              }),
-            { primary: true },
+          { class: 'picker-side' },
+          h(
+            'dl',
+            { class: 'tt-records' },
+            h('dt', {}, t('tt.bestLap')),
+            h('dd', {}, rec.bestLap === null ? t('tt.none') : formatTime(rec.bestLap)),
+            h('dt', {}, t('tt.bestRace')),
+            h('dd', {}, rec.bestRace === null ? t('tt.none') : formatTime(rec.bestRace)),
+          ),
+          h(
+            'div',
+            { class: 'row' },
+            this.button(t('common.back'), () => this.show('main')),
+            this.button(
+              t('setup.start'),
+              () =>
+                this.cb.startRace({
+                  mode: 'timeTrial',
+                  track,
+                  difficulty: s.difficulty,
+                  powerUps: false,
+                }),
+              { primary: true },
+            ),
           ),
         ),
       ),
@@ -336,7 +316,6 @@ export class Menu {
 
   private setupPage(): HTMLElement {
     const s = getSettings();
-    const tracks = this.trackCards();
     const diff = h(
       'div',
       { class: 'segmented', role: 'radiogroup', 'aria-label': t('setup.difficulty') },
@@ -361,27 +340,30 @@ export class Menu {
     const track = TRACK_DEFS[s.track] ? s.track : 'coastal';
     return h(
       'div',
-      { class: 'menu-page setup' },
+      { class: 'menu-page picker setup' },
       h(
         'div',
         { class: 'panel menu-panel wide' },
         h('h2', {}, t('menu.raceAi')),
-        h('h3', {}, t('setup.track')),
-        tracks,
-        h('h3', {}, t('setup.difficulty')),
-        diff,
-        this.toggle(t('menu.powerUps'), s.powerUps, (v) => {
-          updateSettings({ powerUps: v });
-          this.render();
-        }),
+        this.trackPicker(),
         h(
           'div',
-          { class: 'row' },
-          this.button(t('common.back'), () => this.show('main')),
-          this.button(
-            t('setup.start'),
-            () => this.cb.startRace({ track, difficulty: s.difficulty, powerUps: s.powerUps }),
-            { primary: true },
+          { class: 'picker-side' },
+          h('h3', {}, t('setup.difficulty')),
+          diff,
+          this.toggle(t('menu.powerUps'), s.powerUps, (v) => {
+            updateSettings({ powerUps: v });
+            this.render();
+          }),
+          h(
+            'div',
+            { class: 'row' },
+            this.button(t('common.back'), () => this.show('main')),
+            this.button(
+              t('setup.start'),
+              () => this.cb.startRace({ track, difficulty: s.difficulty, powerUps: s.powerUps }),
+              { primary: true },
+            ),
           ),
         ),
       ),

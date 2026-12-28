@@ -77,6 +77,8 @@ export const sw: Messages = {
   'driver.sienkiewicz.about':
     'Oblęgorek karibu na Kielce. Mshindi wa Nobel, mwandishi wa Trilojia na Quo Vadis.',
   'setup.track': 'Njia',
+  'setup.tracksUp': 'Njia zilizotangulia',
+  'setup.tracksDown': 'Njia zaidi',
   'setup.difficulty': 'Ugumu',
   'setup.start': 'Anza!',
   'difficulty.easy': 'Rahisi',

@@ -92,3 +92,19 @@ test('menu music starts on the first interaction and switches to the track song'
   await expect.poll(log).toContain('music-neon');
   expect(errors).toEqual([]);
 });
+
+test('the track list scrolls by itself: its title and Start stay on a low screen', async ({
+  page,
+}) => {
+  await page.goto('./?nobackdrop=1');
+  await page.getByRole('button', { name: 'Wyścig z AI' }).click();
+  const title = page.getByRole('heading', { name: 'Wyścig z AI' });
+  const start = page.getByRole('button', { name: 'Start!' });
+  const last = page.locator('.track-card').last();
+  await expect(last).not.toBeInViewport();
+  await page.locator('.track-card').first().hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(last).toBeInViewport({ ratio: 0.99 });
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(start).toBeInViewport({ ratio: 1 });
+});

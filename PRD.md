@@ -172,7 +172,7 @@ All tracks are spline-based roads with elevation, procedurally modeled, with a m
 | Use item (hold: throw oil ahead) | Shift / E | X / LB |
 | Pause / menu | Esc | Start |
 
-**Touch** (phones and tablets; section added after v1): the kart accelerates by itself. The left thumb steers with a slider that appears where it comes down and whose middle follows it past the end; the right thumb has drift (a drift pressed a moment before the turn waits for it), power-up (the button is the item slot) and brake / reverse. A connected gamepad replaces the thumbs. Phones are held sideways: upright, a solo race waits behind "turn your phone". A solo race pauses when the page goes to the background. The HUD moves to the top, clear of the thumbs, the notch and the home bar. Shadow maps are half as wide, and an even 30 fps (Low Power Mode) doesn't lower the resolution.
+**Touch** (phones and tablets; section added after v1): the kart accelerates by itself. The left thumb steers with a slider that appears where it comes down and whose middle follows it past the end; the right thumb has drift (a drift pressed a moment before the turn waits for it), power-up (the button is the item slot) and brake / reverse. A connected gamepad replaces the thumbs. Phones are held sideways: upright, a solo race waits behind "turn your phone". A solo race pauses when the page goes to the background. The list of tracks scrolls by itself, with buttons at its ends, so that Start and the settings beside it stay in reach however many tracks there are (on a computer, too). The HUD moves to the top, clear of the thumbs, the notch and the home bar. Shadow maps are half as wide, and an even 30 fps (Low Power Mode) doesn't lower the resolution.
 
 ## 14. Internationalization
 

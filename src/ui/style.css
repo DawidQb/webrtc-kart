@@ -325,9 +325,11 @@ table.results tr.me td {
 /* Menu */
 .menu {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
   overflow-y: auto;
+  /* Not `none`, as in other overlays: Safari on iOS doesn't scroll an element that is. */
+  pointer-events: auto;
   background: linear-gradient(
     90deg,
     rgba(5, 10, 25, 0.75),
@@ -340,10 +342,11 @@ table.results tr.me td {
   flex-direction: column;
   align-items: center;
   gap: 1rem;
+  /* (Auto margins, unlike centring, keep the top reachable on low screens.) */
+  margin-block: auto;
   padding: 1.5rem;
 }
 .menu-page.main {
-  align-self: center;
   margin-right: auto;
   margin-left: 6vw;
 }
@@ -481,7 +484,6 @@ table.results tr.me td {
   opacity: 0.75;
 }
 .menu-page.driver {
-  /* (Auto margins, unlike centring, keep the top reachable on low screens.) */
   margin: auto auto auto 2vw;
   padding-block: 0.75rem;
 }
@@ -543,11 +545,63 @@ table.results tr.me td {
 .driver-paint .btn {
   padding-block: 0.6rem;
 }
+/* A page with a list of tracks is as high as the screen at most: the list scrolls, the rest stays. */
+.menu-page.picker {
+  justify-content: center;
+  height: 100%;
+}
+.menu-page.picker > .panel {
+  max-height: 100%;
+  /* (For windows too low even for that.) */
+  overflow-y: auto;
+}
+.menu-page.picker > .panel > * {
+  flex: none;
+}
+.menu-page.picker > .panel > .track-picker {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 12rem;
+}
+.picker-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+}
+.picker-side > * {
+  flex: none;
+}
+/* What ends the page stays in reach. */
+.picker-side > .row:last-child {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: rgb(16, 22, 44);
+}
+.track-scroll {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
 .track-cards {
   display: grid;
+  flex: 0 1 auto;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
   width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4a80 transparent;
 }
 /* An odd card at the end fills its row. */
 .track-cards .track-card:last-child:nth-child(odd) {
@@ -560,6 +614,41 @@ table.results tr.me td {
   .track-cards .track-card:last-child:nth-child(odd) {
     grid-column: auto;
   }
+}
+.track-more {
+  position: absolute;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  padding: 0;
+  color: #fff;
+  background: rgba(16, 22, 44, 0.88);
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+.track-more[hidden] {
+  display: none;
+}
+.track-more:hover,
+.track-more:focus-visible {
+  background: #ff5533;
+  outline: none;
+}
+.track-more.up {
+  top: 6px;
+}
+.track-more.down {
+  bottom: 6px;
+}
+.track-more svg {
+  width: 24px;
+  height: 24px;
 }
 .track-card {
   height: 110px;
@@ -704,11 +793,13 @@ table.results tr.me td {
     linear-gradient(180deg, #6fb3e8 0%, #f6e3cf 60%, #b9b0a4 61%, #a79d90 100%);
 }
 .track-credits {
-  grid-column: 1 / -1;
-  /* Never what makes the panel wide. */
+  flex: none;
+  /* Never what makes the panel wide, nor high. */
   width: 0;
   min-width: 100%;
-  margin: -0.2rem 0 0;
+  max-height: 3.9em;
+  margin: 0;
+  overflow-y: auto;
   font-size: 0.7rem;
   opacity: 0.65;
 }
@@ -1081,6 +1172,16 @@ kbd {
   opacity: 0.85;
   margin: 10px 0 0;
 }
+.lobby .mp-hint,
+.lobby .mp-ping {
+  margin: 0;
+}
+@media (min-width: 760px) and (min-height: 501px) {
+  .lobby-players {
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+}
 .lobby .track-card.active:disabled,
 .lobby .segmented .active:disabled {
   opacity: 1;
@@ -1350,10 +1451,6 @@ kbd {
 
 /* Small screens: a phone upright or on its side (or a small window) */
 @media (max-width: 600px), (max-height: 500px) {
-  .menu {
-    /* (Auto margins, unlike centring, keep the top reachable.) */
-    align-items: flex-start;
-  }
   .menu-page,
   .menu-page.main,
   .menu-page.driver {
@@ -1409,8 +1506,19 @@ kbd {
     overflow-y: auto;
     align-items: safe center;
   }
-  /* Start (or Back) stays in reach while the tracks scroll by. */
-  .menu-panel > .row:last-child,
+  .menu-page.picker,
+  .menu-page.picker > .panel {
+    width: 100%;
+  }
+  .menu-page.picker > .panel {
+    max-width: 46rem;
+  }
+  .picker-side {
+    gap: 0.8rem;
+  }
+  .picker-side > .row:last-child {
+    padding-top: 0.4rem;
+  }
   .driver-paint {
     position: sticky;
     bottom: calc(var(--safe-b) * -1);
@@ -1466,6 +1574,45 @@ kbd {
   }
   .menu-page.main .menu-buttons {
     grid-row: span 2;
+  }
+  /* The tracks on the left, all the way down; everything else beside them. */
+  .menu-page.picker > .panel {
+    display: grid;
+    grid-template-areas: 'tracks title' 'tracks players' 'tracks side';
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0.6rem 1rem;
+    height: 100%;
+    max-width: 54rem;
+  }
+  .menu-page.picker > .panel > .track-picker {
+    grid-area: tracks;
+    min-height: 0;
+  }
+  .picker h2 {
+    grid-area: title;
+  }
+  .picker .track-picker h3,
+  .lobby h2 {
+    display: none;
+  }
+  .picker .track-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lobby-players {
+    grid-area: players;
+    width: 100%;
+    margin: 0;
+  }
+  .picker-side {
+    grid-area: side;
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .picker-side > .row:last-child {
+    margin-top: auto;
   }
   .screen .menu-buttons {
     flex-direction: row;

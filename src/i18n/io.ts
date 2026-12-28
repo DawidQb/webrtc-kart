@@ -76,6 +76,8 @@ export const io: Messages = {
   'driver.sienkiewicz.about':
     'Oblęgorek proxim Kielce. Nobel-laureato, autoro dil Trilogio e Quo Vadis.',
   'setup.track': 'Pisto',
+  'setup.tracksUp': 'Antea pisti',
+  'setup.tracksDown': 'Plusa pisti',
   'setup.difficulty': 'Desfacileso',
   'setup.start': 'Startez!',
   'difficulty.easy': 'Facila',

@@ -9,6 +9,7 @@ import {
   WINDOWS,
   type MaterialName,
 } from './names';
+import { BESIDE, LEAK, RUN, RUNS, runsTexture } from './runs';
 
 /**
  * What a face of the town is made of, as the number in its third texture coordinate: below
@@ -18,10 +19,13 @@ import {
 export const CODE = {
   material: (m: MaterialName) => 32 + MATERIALS.indexOf(m),
   /**
-   * Plaster that water runs down: how far to the side of the middle of the sill over it (in half
-   * widths of that; 5 for the eaves), and how many metres below it.
+   * Plaster that water runs down from the end of a sill: how far from there towards its middle
+   * (m), plus 64 times the number of a run and 1024 times how strong it is (to 7); and how many
+   * metres below it.
    */
   stained: 50,
+  /** Plaster below eaves: a number, plus 16 times how much runs down (to 7); and metres below. */
+  leaking: 51,
   /** Carved sandstone: how many strands of hair across, and metres along them. */
   carved: 52,
   /** Coloured glass, in slabs like the granite below. */
@@ -116,6 +120,7 @@ export function townMaterial(assets: KielceAssets | null): {
   const pictures = arrayTexture(assets?.pictures ?? null, true);
   const fronts = arrayTexture(assets?.fronts ?? null, true);
   fronts.wrapS = fronts.wrapT = THREE.ClampToEdgeWrapping;
+  const runs = runsTexture();
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide });
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
@@ -124,6 +129,7 @@ export function townMaterial(assets: KielceAssets | null): {
       matNormal: { value: normals },
       pictures: { value: pictures },
       fronts: { value: fronts },
+      runs: { value: runs },
       kiteTop,
     });
     s.vertexShader = s.vertexShader
@@ -153,6 +159,8 @@ uniform mediump sampler2DArray matColour;
 uniform mediump sampler2DArray matNormal;
 uniform mediump sampler2DArray pictures;
 uniform mediump sampler2DArray fronts;
+uniform mediump sampler2DArray runs;
+const float RUNS = ${RUNS.toFixed(1)};
 uniform float kiteTop;
 varying vec2 vSurface;
 flat varying float vCode;
@@ -201,7 +209,8 @@ vec3 inside(vec2 pane, float wide, float floor_, vec2 slide) {
         '#include <color_fragment>',
         `int code = int(vCode + 0.5);
 bool stained = code == 50;
-if (stained) code = 32;
+bool leaking = code == 51;
+if (stained || leaking) code = 32;
 vec3 faceN = normalize(vFace) * (gl_FrontFacing ? 1.0 : -1.0);
 vec3 faceT = abs(faceN.y) > 0.995 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(faceN.z, 0.0, -faceN.x));
 vec3 faceB = cross(faceN, faceT);
@@ -403,18 +412,42 @@ if ((code < 34 || code == 55 || code == 38) && abs(faceN.y) < 0.3 && above > -0.
   float wet = above + 0.55 * soft2(vec2(along * 2.3, above * 1.1)) + 0.35 * soft2(vec2(along * 0.5, 7.0));
   tone *= mix(vec3(1.0), vec3(0.66, 0.63, 0.57), smoothstep(1.15, 0.2, wet) * (1.0 - glass));
 }
-if (stained) {
-  // Black runs from both ends of the sill, fewer from its middle; and here and there from the
-  // eaves, where they are short: the wall may end soon, at the windows.
-  float side = abs(vSurface.x);
-  bool eaves = side > 4.0;
-  float where = eaves
-    ? 0.75 * smoothstep(0.35, 0.75, soft2(vec2(flatAt.x * 0.8, 5.0)))
-    : exp(-pow((side - 0.98) * 5.0, 2.0)) + 0.35 * step(side, 1.0);
-  float run = soft2(vec2(flatAt.x * 15.0, flatAt.y * 0.35)) * 0.7 + soft2(vec2(flatAt.x * 41.0, 3.0)) * 0.3;
-  float far = (eaves ? 0.1 : 0.35) + (eaves ? 0.7 : 1.5) * soft2(vec2(flatAt.x * 7.0, 11.0));
-  float dirt = smoothstep(eaves ? 0.2 : 0.3, eaves ? 1.0 : 0.68, run) * where * smoothstep(far, 0.0, vSurface.y);
-  tone *= mix(vec3(1.0), vec3(0.42, 0.4, 0.36), min(1.0, dirt));
+if (stained || leaking) {
+  float dirt = 0.0;
+  if (stained) {
+    // (How far from the end of the sill comes with a number: which run it is, and how strong.)
+    float id = floor(vSurface.x / 64.0 + 0.5);
+    float side = vSurface.x - id * 64.0;
+    float kind = mod(id, RUNS);
+    vec2 at = vec2(side + ${BESIDE.toFixed(2)}, vSurface.y) / vec2(${RUN.wide.toFixed(1)}, ${RUN.high.toFixed(1)});
+    dirt = texture(runs, vec3(clamp(at, 0.0, 1.0), kind)).r;
+    vec2 along = vec2(flatAt.x, vSurface.y) / vec2(${RUN.wide.toFixed(1)}, ${RUN.high.toFixed(1)});
+    dirt += texture(runs, vec3(along, mod(kind * 5.0 + 3.0, RUNS))).b * step(0.0, side);
+    // (What gets past the end of the sill does so in drops, not along a line.)
+    dirt *= max(smoothstep(-0.05, 0.0, side), smoothstep(0.02, 0.25, vSurface.y));
+    dirt *= floor(id / RUNS) / 7.0;
+  } else {
+    // Now and then the gutter leaks, or the board under the eaves.
+    // (The same all over the wall, but for what is lost on the way here.)
+    float number = floor(vSurface.x + 0.5);
+    float much = floor(number / RUNS) / 7.0;
+    vec2 at = vec2(flatAt.x / 2.9 + number * 0.37, vSurface.y);
+    vec2 id = vec2(floor(at.x), number);
+    float where = (fract(at.x) - 0.5) * 2.9 + (luck(id) - 0.5) * 0.7;
+    float size = ${LEAK.toFixed(1)} * mix(0.75, 1.15, luck(id + 3.1));
+    vec2 q = vec2(where / size + 0.5, at.y / (size * 2.0));
+    vec2 unit = vec2(1.0, 0.5) / size;
+    float there = step(luck(id + 7.7), 0.15 + 0.5 * much) * step(abs(q.x - 0.5), 0.5);
+    dirt = there * textureGrad(runs, vec3(q, floor(luck(id + 1.3) * RUNS)), dFdx(flatAt) * unit, dFdy(flatAt) * unit).g;
+    // And soot stays where no rain washes it off.
+    dirt += 0.35 * smoothstep(0.9, 0.0, at.y) * smoothstep(0.25, 0.8, soft2(vec2(flatAt.x * 0.6, 5.0 + number)));
+    dirt *= 0.3 + 0.7 * much;
+  }
+  // It gathers in the hollows of the plaster, and turns green where the sun never comes.
+  float hollow = 1.0 - texture(matColour, vec3(flatAt / 1.1, 0.0)).g / MEANS[0];
+  dirt = min(0.92, dirt * clamp(1.0 + 1.7 * hollow, 0.45, 1.6));
+  float damp = smoothstep(0.1, 0.8, -faceN.z) * soft2(vec2(flatAt.x * 0.13, 2.0));
+  tone *= mix(vec3(1.0), mix(vec3(0.15, 0.135, 0.115), vec3(0.15, 0.155, 0.095), damp), dirt);
 }
 rough = mix(rough, 0.06, glass);
 metal = max(metal, coat);

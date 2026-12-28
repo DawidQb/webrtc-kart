@@ -7,8 +7,9 @@ import { FRONTS } from '../src/tracks/kielce-hd/front-list';
 import { Fronts } from '../src/tracks/kielce-hd/fronts';
 import { HdMasonry } from '../src/tracks/kielce-hd/masonry';
 import { CODE } from '../src/tracks/kielce-hd/materials';
-import type { Put } from '../src/tracks/kielce-hd/relief';
+import { pierced, Wall, type Opening, type Put, type Rain } from '../src/tracks/kielce-hd/relief';
 import { buildRoofs } from '../src/tracks/kielce-hd/roofs';
+import { drawRuns, RUNS } from '../src/tracks/kielce-hd/runs';
 import { Nooks } from '../src/tracks/kielce-hd/shade';
 import { tiles } from '../src/tracks/kielce-hd/tiles';
 import { KIELCE_HD } from '../src/tracks/kielce-hd/town';
@@ -308,8 +309,93 @@ it('draws of the walls only what a shadow map, or the look for nooks, has a use 
   expect(eye(0)).toEqual({ widths: [3, 10, 30, 200], count: 48 });
 });
 
+describe('what rain leaves on plaster', () => {
+  it('runs down in many ways, always the same ones', () => {
+    const data = drawRuns(7);
+    expect(drawRuns(7)).toEqual(data);
+    const size = data.length / 4 / RUNS;
+    const [wide, high] = [160, 320];
+    expect(size).toBe(wide * high);
+    for (const c of [0, 1, 2]) {
+      const seen = new Set<string>();
+      for (let k = 0; k < RUNS; k++) {
+        const at = (x: number, y: number) => data[(k * size + y * wide + x) * 4 + c];
+        const row = (y: number) => Array.from({ length: wide }, (_, x) => at(x, y));
+        const sum = (y: number) => row(y).reduce((a, b) => a + b, 0);
+        seen.add(row(12).join());
+        // Dirtiest right below the sill, and nothing left at the foot of the picture.
+        expect(sum(6)).toBeGreaterThan(2 * sum(high / 2));
+        expect(sum(high - 1)).toBe(0);
+        // Those that stand alone end before the picture does.
+        if (c < 2) for (let y = 0; y < high; y++) expect(at(0, y) + at(wide - 1, y)).toBe(0);
+        // Something runs there, but the wall is still to be seen between it.
+        const dirty = row(6).filter((v) => v > 40).length;
+        expect(Math.max(...row(6))).toBeGreaterThan(c === 2 ? 5 : 40);
+        expect(dirty).toBeLessThan(wide * 0.8);
+      }
+      expect(seen.size).toBe(RUNS);
+    }
+  });
+
+  const windows = Array.from({ length: 12 }, (_, k): Opening => ({
+    u: 1.5 + 3 * k,
+    w: 1.2,
+    y0: 0.9,
+    y1: 2.3,
+    window: 'lace',
+  }));
+  /** The faces of a storey 36 m long by what they are made of, and how large they are. */
+  const wall = (rain?: Rain, height = 3) => {
+    const faces: { code: number; p: number[][]; uv: number[][] }[] = [];
+    const w = new Wall((p, uv, code) => faces.push({ p, uv, code }), [5, 0, 9], [41, 9], height, 1);
+    pierced(w, 0, 3, windows, undefined, rain);
+    return faces;
+  };
+  const area = (all: { p: number[][] }[]) =>
+    all.reduce((s, { p }) => s + (p[1][0] - p[0][0]) * (p[2][1] - p[1][1]), 0);
+  const front = (all: ReturnType<typeof wall>) =>
+    all.filter(({ code, p }) => p.every((v) => v[2] === 9) && code < CODE.window(0));
+
+  it('leaves a house alone that has just been painted', () => {
+    const codes = wall({ dirt: 0 }).map((f) => f.code);
+    expect(codes).not.toContain(CODE.stained);
+    expect(codes).not.toContain(CODE.leaking);
+  });
+
+  it('is never the same under two windows, and covers the wall once', () => {
+    const clean = front(wall({ dirt: 0 }));
+    for (const rain of [{ dirt: 1 }, { dirt: 0.5 }, { dirt: 1, above: windows }]) {
+      const faces = front(wall(rain, 'above' in rain ? 6 : 3));
+      // (They lap over each other by a hair.)
+      expect(Math.abs(area(faces) - area(clean))).toBeLessThan(0.02 * area(clean));
+      const runs = faces.filter((f) => f.code === CODE.stained && f.p[0][1] < 0.1);
+      expect(runs.length).toBeGreaterThan(4);
+      const ids = runs.map(({ uv }) => Math.round(uv[0][0] / 64));
+      expect(new Set(ids).size).toBeGreaterThan(ids.length * 0.7);
+      for (const { p, uv } of runs) {
+        const id = Math.round(uv[0][0] / 64);
+        expect(id).toBeGreaterThanOrEqual(RUNS);
+        expect(id).toBeLessThan(8 * RUNS);
+        // The end of the sill is where the number says 0, and what runs from it begins below it.
+        const zero = windows.some(({ u, w }) =>
+          [-1, 1].some((side) =>
+            [0, 1].every((k) => {
+              const end = 5 + u + side * (w / 2 + 0.06);
+              return Math.abs(side * (end - p[k][0]) - (uv[k][0] - 64 * id)) < 1e-6;
+            }),
+          ),
+        );
+        expect(zero).toBe(true);
+        expect(uv[2][1]).toBeCloseTo(0.9 - p[2][1], 6);
+      }
+      // Some sills stay clean at one end or both.
+      expect(runs.length).toBeLessThan(24);
+    }
+  });
+});
+
 it('has codes for the materials that do not collide', () => {
-  const fixed = [CODE.stained, CODE.paint];
+  const fixed = [CODE.stained, CODE.leaking, CODE.carved, CODE.paint];
   expect(new Set(fixed).size).toBe(fixed.length);
   expect(CODE.stained).toBeLessThan(CODE.front(0));
 });
